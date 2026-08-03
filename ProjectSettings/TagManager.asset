@@ -9,6 +9,7 @@ TagManager:
   - NailingSurface
   - Nail
   - HammerHead
+  - ChalkTip
   layers:
   - Default
   - TransparentFX

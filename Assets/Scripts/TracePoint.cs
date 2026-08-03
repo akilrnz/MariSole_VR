@@ -2,19 +2,26 @@ using UnityEngine;
 
 public class TracePoint : MonoBehaviour
 {
-    private bool completed = false;
+    private bool traced = false;
+
+    private PatternCompletionManager manager;
+
+    private void Start()
+    {
+        manager = GetComponentInParent<PatternCompletionManager>();
+    }
 
     private void OnTriggerEnter(Collider other)
     {
-        if (completed)
+        if (traced)
             return;
 
         if (!other.CompareTag("ChalkTip"))
             return;
 
-        completed = true;
+        traced = true;
 
-        Debug.Log(gameObject.name + " traced!");
+        manager?.PointCompleted();
 
         gameObject.SetActive(false);
     }
