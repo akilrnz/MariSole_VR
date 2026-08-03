@@ -5,6 +5,10 @@ TagManager:
   serializedVersion: 3
   tags:
   - Leather
+  - DrawingSurface
+  - NailingSurface
+  - Nail
+  - HammerHead
   layers:
   - Default
   - TransparentFX
