@@ -1,18 +1,22 @@
 using UnityEngine;
+using UnityEngine.XR.Interaction.Toolkit.Interactables;
 
 public class LeatherWorkflow : MonoBehaviour
 {
-    public GameObject patternTemplate;
+    public GameObject patternManager;
+
     public LeatherRespawn leather;
+
     public bool leatherConfirmed;
+    public XRGrabInteractable chalkGrab;
 
     private void Awake()
     {
         if (leather == null)
             leather = GetComponent<LeatherRespawn>();
 
-        if (!leatherConfirmed && patternTemplate != null)
-            patternTemplate.SetActive(false);
+        if (!leatherConfirmed && patternManager != null)
+            patternManager.SetActive(false);
     }
 
     public bool ConfirmLeather()
@@ -31,10 +35,14 @@ public class LeatherWorkflow : MonoBehaviour
 
         leatherConfirmed = true;
 
-        if (patternTemplate != null)
-            patternTemplate.SetActive(true);
+        if (patternManager != null)
+            patternManager.SetActive(true);
+
+        if (chalkGrab != null)
+            chalkGrab.enabled = true;
 
         Debug.Log("Leather Confirmed!");
+
         return true;
     }
 }
