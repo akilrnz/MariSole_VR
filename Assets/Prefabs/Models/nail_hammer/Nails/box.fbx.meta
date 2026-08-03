@@ -1,24 +1,9 @@
 fileFormatVersion: 2
-guid: 02d14214fe1156142bbbb45782430683
+guid: d8ac981587a23c4478b1dc736e1bf785
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects:
-  - first:
-      type: UnityEngine:Material
-      assembly: UnityEngine.CoreModule
-      name: Cylinder
-    second: {fileID: 2100000, guid: 6bae101c20916b34aafd3eac571b7923, type: 2}
-  - first:
-      type: UnityEngine:Material
-      assembly: UnityEngine.CoreModule
-      name: Cylinder_2
-    second: {fileID: 2100000, guid: 9e6117bc898b55743bd24e3d3b0b6a56, type: 2}
-  - first:
-      type: UnityEngine:Material
-      assembly: UnityEngine.CoreModule
-      name: material
-    second: {fileID: 2100000, guid: dba70734bf69bea49b71c92e3420bb4f, type: 2}
+  externalObjects: {}
   materials:
     materialImportMode: 2
     materialName: 0
