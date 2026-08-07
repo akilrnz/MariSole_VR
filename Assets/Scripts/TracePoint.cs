@@ -2,12 +2,12 @@ using UnityEngine;
 
 public class TracePoint : MonoBehaviour
 {
-    private bool traced = false;
+    private bool traced;
 
     private PatternCompletionManager manager;
     private AudioSource audioSource;
 
-    private void Start()
+    private void Awake()
     {
         manager = GetComponentInParent<PatternCompletionManager>();
         audioSource = GetComponent<AudioSource>();
@@ -31,8 +31,14 @@ public class TracePoint : MonoBehaviour
             );
         }
 
-        manager?.PointCompleted();
+        manager?.PointCompleted(this);
 
         gameObject.SetActive(false);
+    }
+
+    public void ResetPoint()
+    {
+        traced = false;
+        gameObject.SetActive(true);
     }
 }

@@ -4278,6 +4278,8 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::PatternCompletionManager
   patternManager: {fileID: 1601914614}
+  patternId: 
+  traceLineManager: {fileID: 0}
 --- !u!120 &355715211
 LineRenderer:
   serializedVersion: 3
@@ -8964,6 +8966,8 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::PatternCompletionManager
   patternManager: {fileID: 1601914614}
+  patternId: 
+  traceLineManager: {fileID: 0}
 --- !u!1 &804515720
 GameObject:
   m_ObjectHideFlags: 0
@@ -10503,6 +10507,10 @@ PrefabInstance:
     - target: {fileID: 1717954561962503725, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
       propertyPath: m_Name
       value: VR PLAYER
+      objectReference: {fileID: 0}
+    - target: {fileID: 1717954561962503725, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
+      propertyPath: m_IsActive
+      value: 1
       objectReference: {fileID: 0}
     - target: {fileID: 1717954561962503726, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
       propertyPath: m_LocalScale.x
@@ -12211,6 +12219,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::TraceDrawer
   minDistance: 0.005
+  useLegacyFreehandDrawing: 0
 --- !u!120 &1215358481
 LineRenderer:
   serializedVersion: 3
@@ -13166,7 +13175,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!114 &1263416309
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -13467,6 +13476,8 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::PatternCompletionManager
   patternManager: {fileID: 1601914614}
+  patternId: 
+  traceLineManager: {fileID: 0}
 --- !u!23 &1346207460
 MeshRenderer:
   m_ObjectHideFlags: 0
@@ -14433,6 +14444,8 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::PatternCompletionManager
   patternManager: {fileID: 1601914614}
+  patternId: 
+  traceLineManager: {fileID: 0}
 --- !u!1 &1530001615
 GameObject:
   m_ObjectHideFlags: 0

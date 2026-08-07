@@ -9,13 +9,21 @@ public class TraceDrawer : MonoBehaviour
 
     public float minDistance = 0.005f;
 
+    [Tooltip("Legacy freehand experiment. Leave disabled when using point-to-point tracing.")]
+    [SerializeField] private bool useLegacyFreehandDrawing;
+
     private bool canDraw = false;
 
-    private void Start()
+    private void Awake()
     {
         line = GetComponent<LineRenderer>();
-
         line.positionCount = 0;
+
+        if (!useLegacyFreehandDrawing)
+        {
+            line.enabled = false;
+            enabled = false;
+        }
     }
 
     private void Update()

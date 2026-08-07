@@ -15,27 +15,53 @@ public class PatternManager : MonoBehaviour
 
         if (patternGroups.Length > 0)
         {
-            patternGroups[0].SetActive(true);
+            ActivateCurrentPattern();
         }
     }
 
     public void PatternCompleted()
-{
-    Debug.Log("PATTERN MANAGER RECEIVED COMPLETION");
-
-    patternGroups[currentPattern].SetActive(false);
-
-    currentPattern++;
-
-    if (currentPattern < patternGroups.Length)
     {
-        patternGroups[currentPattern].SetActive(true);
+        Debug.Log("PATTERN MANAGER RECEIVED COMPLETION");
 
-        Debug.Log("Next Pattern Unlocked!");
+        if (currentPattern < patternGroups.Length)
+        {
+            patternGroups[currentPattern].SetActive(false);
+        }
+
+        currentPattern++;
+
+        if (currentPattern < patternGroups.Length)
+        {
+            ActivateCurrentPattern();
+
+            Debug.Log("Next Pattern Unlocked!");
+        }
+        else
+        {
+            Debug.Log("TRACING COMPLETE!");
+        }
     }
-    else
+
+    private void ActivateCurrentPattern()
     {
-        Debug.Log("TRACING COMPLETE!");
+        GameObject pattern = patternGroups[currentPattern];
+        pattern.SetActive(true);
+
+        // The patternGroups array contains the TracePointsParent objects in the
+        // current scene, while PatternCompletionManager lives on their parent
+        // pattern mesh (FrontVamp, SideQuart, Sockliner, etc.).
+        PatternCompletionManager completionManager =
+            pattern.GetComponentInParent<PatternCompletionManager>(true);
+
+        if (completionManager != null)
+        {
+            completionManager.PreparePattern();
+        }
+        else
+        {
+            Debug.LogError(
+                $"{pattern.name} has no PatternCompletionManager on itself or its parents."
+            );
+        }
     }
-}
 }
