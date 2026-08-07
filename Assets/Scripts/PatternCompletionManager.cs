@@ -2,6 +2,8 @@ using UnityEngine;
 
 public class PatternCompletionManager : MonoBehaviour
 {
+    public PatternManager patternManager;
+
     private int totalPoints;
     private int completedPoints;
 
@@ -32,5 +34,14 @@ public class PatternCompletionManager : MonoBehaviour
     private void PatternCompleted()
     {
         Debug.Log("PATTERN COMPLETE!");
+
+        if (patternManager != null)
+        {
+            patternManager.PatternCompleted();
+        }
+        else
+        {
+            Debug.LogError("Pattern Manager is NULL!");
+        }
     }
 }
