@@ -12,10 +12,14 @@ public sealed class MenuButtonHover : MonoBehaviour,
 {
     [SerializeField] private Color hoverBackground = new Color32(0x4B, 0x36, 0x1B, 0xFF);
     [SerializeField] private Color hoverText = Color.yellow;
+    [SerializeField] private Sprite hoverSprite;
+
 
     private Image background;
     private TMP_Text label;
     private Color normalBackground;
+    private Sprite normalSprite;
+
     private Color normalText;
     private bool isPointerOver;
     private bool isSelected;
@@ -69,24 +73,39 @@ public sealed class MenuButtonHover : MonoBehaviour,
 
         if (background != null)
             normalBackground = background.color;
+            normalSprite = background.sprite;
+
 
         if (label != null)
             normalText = label.color;
     }
 
-    private void ApplyHover()
+private void ApplyHover()
     {
         if (background != null)
-            background.color = hoverBackground;
+        {
+            if (hoverSprite != null)
+            {
+                background.sprite = hoverSprite;
+                background.color = Color.white;
+            }
+            else
+            {
+                background.color = hoverBackground;
+            }
+        }
 
         if (label != null)
             label.color = hoverText;
     }
 
-    private void ApplyNormal()
+private void ApplyNormal()
     {
         if (background != null)
+        {
+            background.sprite = normalSprite;
             background.color = normalBackground;
+        }
 
         if (label != null)
             label.color = normalText;

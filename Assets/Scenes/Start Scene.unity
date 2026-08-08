@@ -995,7 +995,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_Sprite: {fileID: 21300000, guid: 0489f82b44b581641a3fbb36ffb442fe, type: 3}
+  m_Sprite: {fileID: 21300000, guid: c9a38e9a3ad1c104db21ef6b1e0c273e, type: 3}
   m_Type: 0
   m_PreserveAspect: 0
   m_FillCenter: 1
@@ -1042,6 +1042,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::MenuButtonHover
   hoverBackground: {r: 0.29411766, g: 0.21176471, b: 0.105882354, a: 1}
   hoverText: {r: 1, g: 0.92156863, b: 0.015686275, a: 1}
+  hoverSprite: {fileID: 21300000, guid: 0489f82b44b581641a3fbb36ffb442fe, type: 3}
 --- !u!114 &299148715
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1416,7 +1417,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_Sprite: {fileID: 21300000, guid: c0054fb0c03efb345975993c6dc7c8d6, type: 3}
+  m_Sprite: {fileID: 21300000, guid: b400492ff23438546aec16fef4d0e52d, type: 3}
   m_Type: 0
   m_PreserveAspect: 0
   m_FillCenter: 1
@@ -1463,6 +1464,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::MenuButtonHover
   hoverBackground: {r: 0.29411766, g: 0.21176471, b: 0.105882354, a: 1}
   hoverText: {r: 1, g: 0.92156863, b: 0.015686275, a: 1}
+  hoverSprite: {fileID: 21300000, guid: c0054fb0c03efb345975993c6dc7c8d6, type: 3}
 --- !u!114 &448256134
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1879,6 +1881,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::MenuButtonHover
   hoverBackground: {r: 0.29411766, g: 0.21176471, b: 0.105882354, a: 1}
   hoverText: {r: 1, g: 0.92156863, b: 0.015686275, a: 1}
+  hoverSprite: {fileID: 0}
 --- !u!114 &656018496
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -3079,7 +3082,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_Sprite: {fileID: 21300000, guid: 0dab4439ab160b4468e91317631ed0cf, type: 3}
+  m_Sprite: {fileID: 21300000, guid: ef4232b6447f04e4694f44270aa01c8d, type: 3}
   m_Type: 0
   m_PreserveAspect: 0
   m_FillCenter: 1
@@ -3126,6 +3129,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::MenuButtonHover
   hoverBackground: {r: 0.29411766, g: 0.21176471, b: 0.105882354, a: 1}
   hoverText: {r: 1, g: 0.92156863, b: 0.015686275, a: 1}
+  hoverSprite: {fileID: 21300000, guid: 0dab4439ab160b4468e91317631ed0cf, type: 3}
 --- !u!114 &1101969941
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -3294,6 +3298,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::MenuButtonHover
   hoverBackground: {r: 0.29411766, g: 0.21176471, b: 0.105882354, a: 1}
   hoverText: {r: 1, g: 0.92156863, b: 0.015686275, a: 1}
+  hoverSprite: {fileID: 0}
 --- !u!114 &1144905155
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -4291,6 +4296,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::MenuButtonHover
   hoverBackground: {r: 0.29411766, g: 0.21176471, b: 0.105882354, a: 1}
   hoverText: {r: 1, g: 0.92156863, b: 0.015686275, a: 1}
+  hoverSprite: {fileID: 0}
 --- !u!114 &1517863466
 MonoBehaviour:
   m_ObjectHideFlags: 0
