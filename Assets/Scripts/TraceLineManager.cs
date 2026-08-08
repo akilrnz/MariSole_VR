@@ -90,7 +90,12 @@ public class TraceLineManager : MonoBehaviour
 
     public void CompletePattern()
     {
-        if (closeLoopOnPatternComplete &&
+        CompletePattern(closeLoopOnPatternComplete);
+    }
+
+    public void CompletePattern(bool closeLoop)
+    {
+        if (closeLoop &&
             hasFirstPoint &&
             hasPreviousPoint &&
             segmentNumber > 0 &&
