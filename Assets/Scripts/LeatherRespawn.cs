@@ -1,3 +1,4 @@
+using System;
 using UnityEngine;
 using UnityEngine.XR.Interaction.Toolkit;
 using UnityEngine.XR.Interaction.Toolkit.Interactables;
@@ -6,6 +7,8 @@ using UnityEngine.XR.Interaction.Toolkit.Interactables;
 [RequireComponent(typeof(XRGrabInteractable))]
 public class LeatherRespawn : MonoBehaviour
 {
+    public event Action LeatherPlaced;
+
     public Transform respawnPoint;
     public float respawnDelay = 5f;
 
@@ -88,6 +91,7 @@ public class LeatherRespawn : MonoBehaviour
         grabInteractable.enabled = false;
 
         Debug.Log("Leather Snapped!");
+        LeatherPlaced?.Invoke();
         return true;
     }
 

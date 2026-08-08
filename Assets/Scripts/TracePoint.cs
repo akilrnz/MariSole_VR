@@ -2,12 +2,13 @@ using UnityEngine;
 
 public class TracePoint : MonoBehaviour
 {
-    private bool traced = false;
+    private bool traced;
+    private bool canBeTraced;
 
     private PatternCompletionManager manager;
     private AudioSource audioSource;
 
-    private void Start()
+    private void Awake()
     {
         manager = GetComponentInParent<PatternCompletionManager>();
         audioSource = GetComponent<AudioSource>();
@@ -15,13 +16,17 @@ public class TracePoint : MonoBehaviour
 
     private void OnTriggerEnter(Collider other)
     {
-        if (traced)
+        if (traced || !canBeTraced)
             return;
 
         if (!other.CompareTag("ChalkTip"))
             return;
 
+        if (manager == null || !manager.TryCompletePoint(this))
+            return;
+
         traced = true;
+        canBeTraced = false;
 
         if (audioSource != null)
         {
@@ -31,8 +36,26 @@ public class TracePoint : MonoBehaviour
             );
         }
 
-        manager?.PointCompleted();
-
         gameObject.SetActive(false);
+    }
+
+    public void ResetPoint(bool canTraceImmediately)
+    {
+        traced = false;
+        canBeTraced = canTraceImmediately;
+        gameObject.SetActive(true);
+    }
+
+    public void UnlockForTracing()
+    {
+        if (!traced)
+        {
+            canBeTraced = true;
+        }
+    }
+
+    public void LockForTracing()
+    {
+        canBeTraced = false;
     }
 }

@@ -1,8 +1,11 @@
+using System;
 using UnityEngine;
 using UnityEngine.XR.Interaction.Toolkit.Interactables;
 
 public class LeatherWorkflow : MonoBehaviour
 {
+    public event Action TracingStarted;
+
     public GameObject patternManager;
 
     public LeatherRespawn leather;
@@ -42,6 +45,7 @@ public class LeatherWorkflow : MonoBehaviour
             chalkGrab.enabled = true;
 
         Debug.Log("Leather Confirmed!");
+        TracingStarted?.Invoke();
 
         return true;
     }
