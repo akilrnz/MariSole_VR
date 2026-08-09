@@ -1,0 +1,60 @@
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+
+[InitializeOnLoad]
+public static class ShoeSelectionPanelSceneBuilder
+{
+    static ShoeSelectionPanelSceneBuilder()
+    {
+        EditorApplication.delayCall += BuildPanelWhenSceneIsReady;
+        EditorSceneManager.sceneOpened += OnSceneOpened;
+    }
+
+    private static void OnSceneOpened(Scene scene, OpenSceneMode mode)
+    {
+        EditorApplication.delayCall += BuildPanelWhenSceneIsReady;
+    }
+
+    [MenuItem("MariSole/Workshop/Create Shoe Selection Canvas")]
+    private static void BuildPanelWhenSceneIsReady()
+    {
+        if (EditorApplication.isPlayingOrWillChangePlaymode)
+            return;
+
+        Scene scene = SceneManager.GetActiveScene();
+        if (!scene.IsValid() || scene.name != "Process-Testing")
+            return;
+
+        ShoeSelectionPanel existing =
+            Object.FindFirstObjectByType<ShoeSelectionPanel>(
+                FindObjectsInactive.Include
+            );
+        if (existing != null)
+        {
+            Selection.activeGameObject = existing.gameObject;
+            return;
+        }
+
+        if (Object.FindFirstObjectByType<LeatherWorkflow>(
+                FindObjectsInactive.Include
+            ) == null)
+        {
+            return;
+        }
+
+        ShoeSelectionPanel panel = ShoeSelectionPanel.Create(null);
+        Undo.RegisterCreatedObjectUndo(
+            panel.gameObject,
+            "Create shoe selection canvas"
+        );
+        EditorSceneManager.MarkSceneDirty(scene);
+        Selection.activeGameObject = panel.gameObject;
+
+        Debug.Log(
+            "Created an editable Shoe Selection Canvas in Process-Testing. " +
+            "Save the scene after positioning or redesigning it."
+        );
+    }
+}

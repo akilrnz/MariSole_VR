@@ -80,6 +80,11 @@ public sealed class ButtonClickSound : MonoBehaviour
             audioSource.PlayOneShot(clickClip);
     }
 
+    public static void Play()
+    {
+        instance?.PlayClick();
+    }
+
     private void OnDestroy()
     {
         if (instance != this)

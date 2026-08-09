@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Text;
 using UnityEngine;
 
 public class PatternManager : MonoBehaviour
@@ -6,9 +8,20 @@ public class PatternManager : MonoBehaviour
     public event Action<float> OverallProgressChanged;
     public event Action<int> PatternChecklistUpdated;
     public event Action TracingFinished;
+    public event Action<ShoeDefinition> PatternSetConfigured;
 
-    public GameObject[] patternGroups;
+    // Runtime-only. The selected ShoePatterns_DB root supplies these groups.
+    private GameObject[] patternGroups = Array.Empty<GameObject>();
 
+    [Header("Reusable Pattern Loading")]
+    [SerializeField] private Transform runtimePatternRoot;
+
+    private readonly List<GameObject> runtimePatterns = new();
+    private readonly List<string> patternDisplayNames = new();
+    private ShoeDefinition configuredShoe;
+    private bool tracingStarted;
+    private Transform shoePatternsDatabase;
+    private GameObject activeScenePatternRoot;
     private int currentPattern = 0;
     private int totalTracePoints;
     private int completedTracePoints;
@@ -19,9 +32,123 @@ public class PatternManager : MonoBehaviour
         : 0f;
     public int CompletedPatternCount => completedPatternCount;
     public int TotalPatterns => patternGroups?.Length ?? 0;
+    public ShoeDefinition ConfiguredShoe => configuredShoe;
+    public IReadOnlyList<string> PatternDisplayNames => patternDisplayNames;
+
+    private void Awake()
+    {
+        patternGroups = Array.Empty<GameObject>();
+        shoePatternsDatabase = GameObject.Find("ShoePatterns_DB")?.transform;
+        SetAllDatabaseRootsActive(false);
+    }
 
     private void Start()
     {
+        OverallProgressChanged?.Invoke(0f);
+    }
+
+    public bool ConfigureForShoe(ShoeDefinition shoe)
+    {
+        if (shoe == null)
+        {
+            Debug.LogError("No Shoe Definition was provided.", this);
+            return false;
+        }
+
+        if (!shoe.IsValid(out string reason))
+        {
+            Debug.LogError(reason, this);
+            return false;
+        }
+
+        ClearRuntimePatterns();
+        patternDisplayNames.Clear();
+
+        GameObject scenePatternRoot = FindDatabaseRoot(shoe);
+        if (scenePatternRoot != null)
+        {
+            activeScenePatternRoot = scenePatternRoot;
+            List<PatternCompletionManager> discoveredPatterns = new();
+            CollectPatternManagers(
+                activeScenePatternRoot.transform,
+                discoveredPatterns
+            );
+            PatternCompletionManager[] scenePatterns = discoveredPatterns.ToArray();
+            scenePatterns = OrderScenePatterns(shoe, scenePatterns);
+
+            List<PatternCompletionManager> configuredPatterns = new();
+            foreach (PatternCompletionManager scenePattern in scenePatterns)
+            {
+                int tracePointCount = scenePattern
+                    .GetComponentsInChildren<TracePoint>(true).Length;
+                if (tracePointCount == 0)
+                {
+                    Debug.LogWarning(
+                        $"Skipping {activeScenePatternRoot.name}/" +
+                        $"{scenePattern.gameObject.name}: it has no TracePoint children.",
+                        scenePattern
+                    );
+                    continue;
+                }
+
+                configuredPatterns.Add(scenePattern);
+            }
+            scenePatterns = configuredPatterns.ToArray();
+
+            if (scenePatterns.Length == 0)
+            {
+                Debug.LogError(
+                    $"{activeScenePatternRoot.name} has no configured patterns.",
+                    activeScenePatternRoot
+                );
+                return false;
+            }
+
+            patternGroups = new GameObject[scenePatterns.Length];
+            for (int i = 0; i < scenePatterns.Length; i++)
+            {
+                patternGroups[i] = FindTracePointGroup(scenePatterns[i]);
+                patternDisplayNames.Add(GetPatternDisplayName(shoe, scenePatterns[i]));
+            }
+
+            SetAllDatabaseRootsActive(false);
+        }
+        else if (HasCompletePrefabSet(shoe))
+        {
+            activeScenePatternRoot = null;
+            patternGroups = InstantiatePatternPrefabs(shoe);
+            foreach (ShoePatternDefinition pattern in shoe.Patterns)
+                patternDisplayNames.Add(pattern.DisplayName);
+        }
+        else
+        {
+            Debug.LogError(
+                $"No ShoePatterns_DB child matches Shoe ID '{shoe.ShoeId}', and " +
+                $"{shoe.DisplayName} does not have a complete pattern prefab set.",
+                this
+            );
+            return false;
+        }
+
+        configuredShoe = shoe;
+        tracingStarted = false;
+        ConfigureCompletionManagers(shoe);
+        InitializePatternSet();
+        Debug.Log(
+            $"Loaded {patternGroups.Length} tracing pattern(s) for " +
+            $"{shoe.DisplayName} from " +
+            $"{(activeScenePatternRoot != null ? activeScenePatternRoot.name : "prefabs")}: " +
+            string.Join(", ", patternDisplayNames),
+            this
+        );
+        PatternSetConfigured?.Invoke(shoe);
+        return true;
+    }
+
+    private void InitializePatternSet()
+    {
+        enabled = true;
+
         if (!HasValidPatternGroups())
         {
             enabled = false;
@@ -44,12 +171,278 @@ public class PatternManager : MonoBehaviour
             patternGroups[i].SetActive(false);
         }
 
-        if (patternGroups.Length > 0)
+        OverallProgressChanged?.Invoke(OverallProgress);
+    }
+
+    private GameObject[] InstantiatePatternPrefabs(ShoeDefinition shoe)
+    {
+        if (runtimePatternRoot == null)
         {
-            ActivateCurrentPattern();
+            GameObject root = new("Runtime Shoe Patterns");
+            runtimePatternRoot = root.transform;
         }
 
-        OverallProgressChanged?.Invoke(OverallProgress);
+        runtimePatternRoot.gameObject.SetActive(false);
+
+        GameObject[] instances = new GameObject[shoe.Patterns.Count];
+        for (int i = 0; i < shoe.Patterns.Count; i++)
+        {
+            GameObject instance = Instantiate(
+                shoe.Patterns[i].PatternPrefab,
+                runtimePatternRoot
+            );
+            instance.name = $"{shoe.ShoeId}_{shoe.Patterns[i].PatternId}";
+            runtimePatterns.Add(instance);
+            instances[i] = instance;
+        }
+
+        return instances;
+    }
+
+    public void HideAllShoeContent()
+    {
+        tracingStarted = false;
+
+        if (runtimePatternRoot != null)
+            runtimePatternRoot.gameObject.SetActive(false);
+
+        SetAllDatabaseRootsActive(false);
+    }
+
+    public void ShowSelectedPatternVisuals()
+    {
+        if (configuredShoe == null)
+            return;
+
+        SetAllDatabaseRootsActive(false);
+        if (activeScenePatternRoot != null)
+            activeScenePatternRoot.SetActive(true);
+
+        if (runtimePatternRoot != null)
+            runtimePatternRoot.gameObject.SetActive(true);
+
+        // Pattern meshes remain visible, but guide points wait for the chalk.
+        foreach (GameObject tracePointGroup in patternGroups)
+            tracePointGroup.SetActive(false);
+    }
+
+    public bool BeginTracing()
+    {
+        if (configuredShoe == null || patternGroups.Length == 0)
+        {
+            Debug.LogError("No selected shoe pattern set is ready for tracing.", this);
+            return false;
+        }
+
+        ShowSelectedPatternVisuals();
+        tracingStarted = true;
+        ActivateCurrentPattern();
+        return true;
+    }
+
+    private GameObject FindDatabaseRoot(ShoeDefinition shoe)
+    {
+        if (shoePatternsDatabase == null)
+            return null;
+
+        string normalizedId = Normalize(shoe.ShoeId);
+        string normalizedDisplayName = Normalize(shoe.DisplayName);
+
+        for (int i = 0; i < shoePatternsDatabase.childCount; i++)
+        {
+            GameObject candidate = shoePatternsDatabase.GetChild(i).gameObject;
+            string normalizedCandidate = Normalize(candidate.name);
+            if ((!string.IsNullOrEmpty(normalizedId) &&
+                 normalizedCandidate.Contains(normalizedId)) ||
+                (!string.IsNullOrEmpty(normalizedDisplayName) &&
+                 normalizedCandidate.Contains(normalizedDisplayName)))
+            {
+                return candidate;
+            }
+        }
+
+        return null;
+    }
+
+    private void SetAllDatabaseRootsActive(bool isActive)
+    {
+        if (shoePatternsDatabase == null)
+            return;
+
+        for (int i = 0; i < shoePatternsDatabase.childCount; i++)
+            shoePatternsDatabase.GetChild(i).gameObject.SetActive(isActive);
+    }
+
+    private static bool HasCompletePrefabSet(ShoeDefinition shoe)
+    {
+        foreach (ShoePatternDefinition pattern in shoe.Patterns)
+        {
+            if (pattern.PatternPrefab == null)
+                return false;
+        }
+
+        return shoe.Patterns.Count > 0;
+    }
+
+    private static string GetPatternDisplayName(
+        ShoeDefinition shoe,
+        PatternCompletionManager manager
+    )
+    {
+        ShoePatternDefinition definition = FindPatternDefinition(shoe, manager);
+        if (definition != null)
+            return definition.DisplayName;
+
+        return NicifyName(manager.gameObject.name);
+    }
+
+    private static ShoePatternDefinition FindPatternDefinition(
+        ShoeDefinition shoe,
+        PatternCompletionManager manager
+    )
+    {
+        string sceneName = NormalizeForMatch(manager.gameObject.name);
+        foreach (ShoePatternDefinition definition in shoe.Patterns)
+        {
+            string patternId = NormalizeForMatch(definition.PatternId);
+            string displayName = NormalizeForMatch(definition.DisplayName);
+            if (sceneName.Contains(patternId) ||
+                patternId.Contains(sceneName) ||
+                sceneName.Contains(displayName) ||
+                displayName.Contains(sceneName))
+            {
+                return definition;
+            }
+        }
+
+        return null;
+    }
+
+    private static string Normalize(string value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+            return string.Empty;
+
+        StringBuilder normalized = new();
+        foreach (char character in value)
+        {
+            if (char.IsLetterOrDigit(character))
+                normalized.Append(char.ToLowerInvariant(character));
+        }
+
+        return normalized.ToString();
+    }
+
+    private static string NormalizeForMatch(string value)
+    {
+        return Normalize(value).Replace("quarter", "quart");
+    }
+
+    private static string NicifyName(string value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+            return "Pattern";
+
+        StringBuilder result = new();
+        for (int i = 0; i < value.Length; i++)
+        {
+            char current = value[i];
+            if (i > 0 && char.IsUpper(current) && !char.IsWhiteSpace(value[i - 1]))
+                result.Append(' ');
+
+            result.Append(current);
+        }
+
+        return result.ToString();
+    }
+
+    private void ConfigureCompletionManagers(ShoeDefinition shoe)
+    {
+        for (int i = 0; i < patternGroups.Length; i++)
+        {
+            PatternCompletionManager manager =
+                patternGroups[i].GetComponentInParent<PatternCompletionManager>(true);
+            manager ??= patternGroups[i]
+                .GetComponentInChildren<PatternCompletionManager>(true);
+
+            if (manager == null)
+            {
+                Debug.LogError(
+                    $"{patternGroups[i].name} has no PatternCompletionManager.",
+                    patternGroups[i]
+                );
+                continue;
+            }
+
+            ShoePatternDefinition definition = FindPatternDefinition(shoe, manager);
+            string patternId = definition != null
+                ? definition.PatternId
+                : Normalize(manager.gameObject.name);
+            manager.Configure(this, $"{shoe.ShoeId}_{patternId}");
+        }
+    }
+
+    private static PatternCompletionManager[] OrderScenePatterns(
+        ShoeDefinition shoe,
+        PatternCompletionManager[] discovered
+    )
+    {
+        List<PatternCompletionManager> remaining = new(discovered);
+        List<PatternCompletionManager> ordered = new(discovered.Length);
+
+        foreach (ShoePatternDefinition definition in shoe.Patterns)
+        {
+            string patternId = NormalizeForMatch(definition.PatternId);
+            string displayName = NormalizeForMatch(definition.DisplayName);
+            int matchIndex = remaining.FindIndex(manager =>
+            {
+                string sceneName = NormalizeForMatch(manager.gameObject.name);
+                return sceneName.Contains(patternId) ||
+                       patternId.Contains(sceneName) ||
+                       sceneName.Contains(displayName) ||
+                       displayName.Contains(sceneName);
+            });
+
+            if (matchIndex < 0)
+                continue;
+
+            ordered.Add(remaining[matchIndex]);
+            remaining.RemoveAt(matchIndex);
+        }
+
+        ordered.AddRange(remaining);
+        return ordered.ToArray();
+    }
+
+    private static void CollectPatternManagers(
+        Transform parent,
+        List<PatternCompletionManager> results
+    )
+    {
+        if (parent.TryGetComponent(out PatternCompletionManager manager))
+            results.Add(manager);
+
+        for (int i = 0; i < parent.childCount; i++)
+            CollectPatternManagers(parent.GetChild(i), results);
+    }
+
+    private static GameObject FindTracePointGroup(
+        PatternCompletionManager manager
+    )
+    {
+        TracePoint firstPoint = manager.GetComponentInChildren<TracePoint>(true);
+        return firstPoint.transform.parent.gameObject;
+    }
+
+    private void ClearRuntimePatterns()
+    {
+        foreach (GameObject pattern in runtimePatterns)
+        {
+            if (pattern != null)
+                Destroy(pattern);
+        }
+
+        runtimePatterns.Clear();
     }
 
     public void ReportPointCompleted()
@@ -63,6 +456,9 @@ public class PatternManager : MonoBehaviour
 
     public void PatternCompleted()
     {
+        if (!tracingStarted)
+            return;
+
         Debug.Log("PATTERN MANAGER RECEIVED COMPLETION");
 
         if (!HasValidPatternGroups())
@@ -72,6 +468,13 @@ public class PatternManager : MonoBehaviour
 
         int completedPatternIndex = currentPattern;
         completedPatternCount++;
+        string completedPatternName = completedPatternIndex < patternDisplayNames.Count
+            ? patternDisplayNames[completedPatternIndex]
+            : patternGroups[completedPatternIndex].name;
+        WorkshopSessionManager.Instance?.RecordEvent(
+            "PatternCompleted",
+            completedPatternName
+        );
         PatternChecklistUpdated?.Invoke(completedPatternIndex);
 
         if (currentPattern < patternGroups.Length)
@@ -99,11 +502,22 @@ public class PatternManager : MonoBehaviour
         GameObject pattern = patternGroups[currentPattern];
         pattern.SetActive(true);
 
+        string displayName = currentPattern < patternDisplayNames.Count
+            ? patternDisplayNames[currentPattern]
+            : pattern.name;
+        Debug.Log(
+            $"Activated tracing pattern {currentPattern + 1}/{patternGroups.Length}: " +
+            displayName,
+            pattern
+        );
+
         // The patternGroups array contains the TracePointsParent objects in the
         // current scene, while PatternCompletionManager lives on their parent
         // pattern mesh (FrontVamp, SideQuart, Sockliner, etc.).
         PatternCompletionManager completionManager =
             pattern.GetComponentInParent<PatternCompletionManager>(true);
+        completionManager ??=
+            pattern.GetComponentInChildren<PatternCompletionManager>(true);
 
         if (completionManager != null)
         {

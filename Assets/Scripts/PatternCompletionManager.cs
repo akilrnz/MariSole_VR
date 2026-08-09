@@ -16,6 +16,17 @@ public class PatternCompletionManager : MonoBehaviour
     private int currentPointIndex = -1;
     private int traceDirection;
 
+    public void Configure(
+        PatternManager owner,
+        string stablePatternId
+    )
+    {
+        patternManager = owner;
+
+        if (!string.IsNullOrWhiteSpace(stablePatternId))
+            patternId = stablePatternId;
+    }
+
     public void PreparePattern()
     {
         // Arrange the TracePoint children in the Hierarchy in the exact order

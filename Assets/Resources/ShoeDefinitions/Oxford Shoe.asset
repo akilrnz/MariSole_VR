@@ -1,0 +1,34 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 354fb370b43d4770bafd8426d882d236, type: 3}
+  m_Name: Oxford Shoe
+  m_EditorClassIdentifier: Assembly-CSharp::ShoeDefinition
+  shoeId: oxford
+  displayName: Oxford Shoe
+  description: 
+  thumbnail: {fileID: 0}
+  patterns:
+  - patternId: shoeppart1
+    displayName: Shoe Part 1
+    patternPrefab: {fileID: 0}
+  - patternId: shoeppart2v2
+    displayName: Shoe Part 2
+    patternPrefab: {fileID: 0}
+  - patternId: shoerightppart3
+    displayName: Right Shoe Part 3
+    patternPrefab: {fileID: 0}
+  - patternId: shoeleftppart4
+    displayName: Left Shoe Part 4
+    patternPrefab: {fileID: 0}
+  leatherPrefab: {fileID: 0}
+  leatherMaterial: {fileID: 0}
+  finishedShoePrefab: {fileID: 0}

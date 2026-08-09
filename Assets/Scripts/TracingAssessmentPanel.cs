@@ -30,6 +30,15 @@ public class TracingAssessmentPanel : MonoBehaviour
                 checkmark.SetActive(completed);
             }
         }
+
+        public void SetVisible(bool visible)
+        {
+            if (label != null)
+                label.gameObject.SetActive(visible);
+
+            if (checkmark != null)
+                checkmark.transform.parent.gameObject.SetActive(visible);
+        }
     }
 
     [Header("Workflow")]
@@ -42,6 +51,7 @@ public class TracingAssessmentPanel : MonoBehaviour
 
     [Header("Status")]
     [SerializeField] private TMP_Text promptText;
+    [SerializeField] private TMP_Text confirmationMessage;
     [SerializeField] private TMP_Text percentageText;
     [SerializeField] private Slider progressBar;
 
@@ -136,13 +146,13 @@ public class TracingAssessmentPanel : MonoBehaviour
             new Vector2(0f, -225f),
             new Vector2(680f, 190f)
         );
-        CreateText(
+        TMP_Text confirmationCopy = CreateText(
             confirmSection,
             "Confirmation Message",
-            "When the leather is ready, press the CONFIRM button to start tracing.",
+            "Snap the leather onto the table to continue.",
             27f,
-            Vector2.zero,
-            new Vector2(620f, 130f),
+            new Vector2(0f, 25f),
+            new Vector2(620f, 80f),
             new Color(0.78f, 0.90f, 0.94f),
             TextAlignmentOptions.Center
         );
@@ -227,6 +237,7 @@ public class TracingAssessmentPanel : MonoBehaviour
         controller.confirmationSection = confirmSection.gameObject;
         controller.assessmentSection = assessmentSection.gameObject;
         controller.promptText = prompt;
+        controller.confirmationMessage = confirmationCopy;
         controller.percentageText = percent;
         controller.progressBar = slider;
         controller.patternChecklist = entries;
@@ -250,6 +261,8 @@ public class TracingAssessmentPanel : MonoBehaviour
             );
         }
 
+        DisableLegacyConfirmButtons();
+
         if (progressBar != null)
         {
             progressBar.minValue = 0f;
@@ -260,16 +273,13 @@ public class TracingAssessmentPanel : MonoBehaviour
 
     private void Start()
     {
+        DisableLegacyConfirmButtons();
         SubscribeToWorkflow();
         ResetChecklist();
         RefreshPanelState();
         UpdateProgress(patternManager != null ? patternManager.OverallProgress : 0f);
     }
 
-    /// <summary>
-    /// Connect this to the floating panel's Start/Confirm button if desired.
-    /// The existing ConfirmLeatherButton can continue calling the workflow too.
-    /// </summary>
     public void StartTracing()
     {
         if (leatherWorkflow == null || !leatherWorkflow.ConfirmLeather())
@@ -292,9 +302,13 @@ public class TracingAssessmentPanel : MonoBehaviour
 
         if (patternManager != null)
         {
+            patternManager.PatternSetConfigured += ConfigureChecklist;
             patternManager.OverallProgressChanged += UpdateProgress;
             patternManager.PatternChecklistUpdated += CompleteChecklistItem;
             patternManager.TracingFinished += OnTracingFinished;
+
+            if (patternManager.ConfiguredShoe != null)
+                ConfigureChecklist(patternManager.ConfiguredShoe);
         }
     }
 
@@ -309,13 +323,20 @@ public class TracingAssessmentPanel : MonoBehaviour
         SetSectionActive(confirmationSection, !tracingStarted);
         SetSectionActive(assessmentSection, tracingStarted);
 
+        if (confirmationMessage != null)
+        {
+            confirmationMessage.text = leatherPlaced
+                ? "Grab the chalk to start tracing."
+                : "Snap the leather onto the table to continue.";
+        }
+
         if (tracingStarted)
         {
-            SetPrompt("Tracing in progress");
+            SetPrompt(" ");
         }
         else if (leatherPlaced)
         {
-            SetPrompt("Leather is ready. Start tracing?");
+            SetPrompt("Leather is ready. Grab the chalk.");
         }
         else
         {
@@ -326,6 +347,42 @@ public class TracingAssessmentPanel : MonoBehaviour
     private void OnLeatherPlaced()
     {
         RefreshPanelState();
+    }
+
+    private void DisableLegacyConfirmButtons()
+    {
+        if (confirmationSection == null)
+        {
+            return;
+        }
+
+        if (confirmationMessage == null)
+        {
+            Transform messageTransform =
+                confirmationSection.transform.Find("Confirmation Message");
+            if (messageTransform != null)
+            {
+                confirmationMessage = messageTransform.GetComponent<TMP_Text>();
+            }
+        }
+
+        if (confirmationMessage != null &&
+            confirmationMessage.transform is RectTransform messageRect)
+        {
+            messageRect.anchoredPosition = new Vector2(0f, 25f);
+            messageRect.sizeDelta = new Vector2(620f, 80f);
+        }
+
+        // Confirmation now happens on the first chalk grab.
+        ConfirmLeatherButton[] allConfirmButtons =
+            FindObjectsByType<ConfirmLeatherButton>(
+                FindObjectsInactive.Include,
+                FindObjectsSortMode.None
+            );
+        foreach (ConfirmLeatherButton button in allConfirmButtons)
+        {
+            button.gameObject.SetActive(false);
+        }
     }
 
     private void OnTracingStarted()
@@ -359,6 +416,96 @@ public class TracingAssessmentPanel : MonoBehaviour
         }
 
         patternChecklist[patternIndex]?.SetCompleted(true);
+    }
+
+    public void RefreshForShoe(ShoeDefinition shoe)
+    {
+        ConfigureChecklist(shoe);
+        ResetChecklist();
+        UpdateProgress(patternManager != null ? patternManager.OverallProgress : 0f);
+        RefreshPanelState();
+    }
+
+    private void ConfigureChecklist(ShoeDefinition shoe)
+    {
+        if (shoe == null || assessmentSection == null)
+            return;
+
+        int requiredCount = patternManager != null
+            ? patternManager.PatternDisplayNames.Count
+            : shoe.Patterns.Count;
+        if (patternChecklist == null)
+            patternChecklist = Array.Empty<PatternChecklistEntry>();
+
+        if (patternChecklist.Length < requiredCount)
+        {
+            int originalLength = patternChecklist.Length;
+            Array.Resize(ref patternChecklist, requiredCount);
+
+            for (int i = originalLength; i < requiredCount; i++)
+                patternChecklist[i] = CreateChecklistEntry(i);
+        }
+
+        float spacing = requiredCount > 5 ? 34f : 45f;
+        float firstRowY = -25f;
+        for (int i = 0; i < patternChecklist.Length; i++)
+        {
+            PatternChecklistEntry entry = patternChecklist[i];
+            bool isRequired = i < requiredCount;
+            entry?.SetVisible(isRequired);
+
+            if (!isRequired || entry == null)
+                continue;
+
+            entry.label.text = patternManager != null &&
+                               i < patternManager.PatternDisplayNames.Count
+                ? patternManager.PatternDisplayNames[i]
+                : shoe.Patterns[i].DisplayName;
+            entry.label.fontSize = requiredCount > 5 ? 20f : 23f;
+            entry.label.rectTransform.anchoredPosition =
+                new Vector2(-65f, firstRowY - i * spacing);
+
+            RectTransform box =
+                entry.checkmark.transform.parent.GetComponent<RectTransform>();
+            box.anchoredPosition = new Vector2(265f, firstRowY - i * spacing);
+            entry.SetCompleted(false);
+        }
+    }
+
+    private PatternChecklistEntry CreateChecklistEntry(int index)
+    {
+        TMP_Text label = CreateText(
+            assessmentSection.transform,
+            $"Runtime Pattern {index + 1} Label",
+            $"Pattern {index + 1}",
+            23f,
+            Vector2.zero,
+            new Vector2(470f, 40f),
+            Color.white,
+            TextAlignmentOptions.MidlineLeft
+        );
+
+        Image box = CreateImage(
+            assessmentSection.transform,
+            $"Runtime Pattern {index + 1} Checkbox",
+            new Color(0.16f, 0.24f, 0.27f, 1f),
+            Vector2.zero,
+            new Vector2(30f, 30f)
+        );
+        Image checkmark = CreateImage(
+            box.rectTransform,
+            "Completed",
+            new Color(0.20f, 0.85f, 0.45f, 1f),
+            Vector2.zero,
+            new Vector2(21f, 21f)
+        );
+        checkmark.gameObject.SetActive(false);
+
+        return new PatternChecklistEntry
+        {
+            label = label,
+            checkmark = checkmark.gameObject
+        };
     }
 
     private void ResetChecklist()
@@ -424,6 +571,7 @@ public class TracingAssessmentPanel : MonoBehaviour
 
         if (patternManager != null)
         {
+            patternManager.PatternSetConfigured -= ConfigureChecklist;
             patternManager.OverallProgressChanged -= UpdateProgress;
             patternManager.PatternChecklistUpdated -= CompleteChecklistItem;
             patternManager.TracingFinished -= OnTracingFinished;

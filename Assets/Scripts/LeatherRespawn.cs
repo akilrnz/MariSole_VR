@@ -22,6 +22,7 @@ public class LeatherRespawn : MonoBehaviour
     private bool waitingForRespawn;
     private bool isConfirmed;
     private float dropTime;
+    private bool interactionAllowed = true;
 
     [SerializeField] private bool isPlaced;
 
@@ -116,6 +117,14 @@ public class LeatherRespawn : MonoBehaviour
         ResetToMaterialTable(true);
     }
 
+    public void SetInteractionEnabled(bool isEnabled)
+    {
+        interactionAllowed = isEnabled;
+
+        if (grabInteractable != null && !isPlaced && !isConfirmed)
+            grabInteractable.enabled = isEnabled;
+    }
+
     private void ResetToMaterialTable(bool moveToRespawnPoint)
     {
         waitingForRespawn = false;
@@ -136,7 +145,7 @@ public class LeatherRespawn : MonoBehaviour
 
         switcher?.SetStatic();
         snapZone?.SetGuideVisible(false);
-        grabInteractable.enabled = true;
+        grabInteractable.enabled = interactionAllowed;
     }
 
     private void SetRestingPhysics()

@@ -1,0 +1,283 @@
+using System.Collections.Generic;
+using TMPro;
+using UnityEngine;
+using UnityEngine.UI;
+
+public class ShoeSelectionPanel : MonoBehaviour
+{
+    private WorkshopSessionManager session;
+    [SerializeField] private TMP_Text feedbackText;
+    [SerializeField] private Transform buttonContainer;
+    [SerializeField] private ShoeSelectionButton buttonTemplate;
+    [SerializeField] private float buttonSpacing = 82f;
+    [SerializeField] private bool faceCamera = true;
+
+    public static ShoeSelectionPanel Create(WorkshopSessionManager owner)
+    {
+        ShoeSelectionPanel existing = FindFirstObjectByType<ShoeSelectionPanel>(
+            FindObjectsInactive.Include
+        );
+        if (existing != null)
+        {
+            existing.Bind(owner);
+            return existing;
+        }
+
+        GameObject canvasObject = new(
+            "Shoe Selection Canvas",
+            typeof(RectTransform),
+            typeof(Canvas),
+            typeof(CanvasScaler),
+            typeof(ShoeSelectionPanel)
+        );
+
+        Transform table = GameObject.Find("Tracing Table")?.transform;
+        if (table != null)
+        {
+            canvasObject.transform.SetParent(table, false);
+            canvasObject.transform.localPosition = new Vector3(0f, 1.15f, 0.45f);
+        }
+
+        RectTransform canvasRect = canvasObject.GetComponent<RectTransform>();
+        canvasRect.sizeDelta = new Vector2(720f, 500f);
+        canvasRect.localScale = Vector3.one * 0.0012f;
+
+        Canvas canvas = canvasObject.GetComponent<Canvas>();
+        canvas.renderMode = RenderMode.WorldSpace;
+        canvas.sortingOrder = 30;
+
+        CanvasScaler scaler = canvasObject.GetComponent<CanvasScaler>();
+        scaler.dynamicPixelsPerUnit = 10f;
+
+        ShoeSelectionPanel panel = canvasObject.GetComponent<ShoeSelectionPanel>();
+        panel.session = owner;
+        IReadOnlyList<ShoeDefinition> shoes = owner != null
+            ? owner.AvailableShoes
+            : Resources.LoadAll<ShoeDefinition>("ShoeDefinitions");
+        panel.BuildContent(canvasRect, shoes);
+        return panel;
+    }
+
+    private void Start()
+    {
+        session ??= WorkshopSessionManager.Instance ??
+                    FindFirstObjectByType<WorkshopSessionManager>(
+                        FindObjectsInactive.Include
+                    );
+        Bind(session);
+    }
+
+    public void Bind(WorkshopSessionManager owner)
+    {
+        if (owner == null)
+            return;
+
+        session = owner;
+        RefreshButtons(owner.AvailableShoes);
+    }
+
+    public void SelectShoe(ShoeDefinition shoe)
+    {
+        if (session != null && session.SelectShoe(shoe))
+        {
+            gameObject.SetActive(false);
+            return;
+        }
+
+        if (feedbackText != null)
+            feedbackText.text = "That shoe could not be loaded. Check its setup.";
+    }
+
+    private void BuildContent(
+        RectTransform canvasRect,
+        IReadOnlyList<ShoeDefinition> shoes
+    )
+    {
+        Image background = CreateImage(
+            canvasRect,
+            "Panel Background",
+            new Color(0.035f, 0.075f, 0.10f, 0.98f),
+            Vector2.zero,
+            new Vector2(700f, 480f)
+        );
+
+        TMP_Text title = CreateText(
+            background.rectTransform,
+            "Title",
+            "CHOOSE A SHOE TO MAKE",
+            36f,
+            new Vector2(0f, -48f),
+            new Vector2(650f, 55f),
+            new Color(0.95f, 0.78f, 0.24f)
+        );
+        title.fontStyle = FontStyles.Bold;
+
+        buttonContainer = background.rectTransform;
+        int shoeCount = shoes?.Count ?? 0;
+        float spacing = shoeCount > 4 ? 68f : 82f;
+        buttonSpacing = spacing;
+        float firstY = -135f;
+        for (int i = 0; i < shoeCount; i++)
+        {
+            CreateShoeButton(
+                background.rectTransform,
+                shoes[i],
+                new Vector2(0f, firstY - i * spacing)
+            );
+        }
+
+        string feedback = shoeCount == 0
+            ? "No Shoe Definitions were found."
+            : "Point at a shoe and select it to begin Pattern Making.";
+        feedbackText = CreateText(
+            background.rectTransform,
+            "Feedback",
+            feedback,
+            20f,
+            new Vector2(0f, -430f),
+            new Vector2(640f, 40f),
+            new Color(0.78f, 0.90f, 0.94f)
+        );
+    }
+
+    private void CreateShoeButton(
+        Transform parent,
+        ShoeDefinition shoe,
+        Vector2 anchoredPosition
+    )
+    {
+        Image image = CreateImage(
+            parent,
+            $"{shoe.DisplayName} Button",
+            new Color(0.10f, 0.55f, 0.65f, 1f),
+            anchoredPosition,
+            new Vector2(480f, 64f)
+        );
+
+        BoxCollider collider = image.gameObject.AddComponent<BoxCollider>();
+        collider.size = new Vector3(480f, 64f, 20f);
+
+        ShoeSelectionButton button =
+            image.gameObject.AddComponent<ShoeSelectionButton>();
+        button.Configure(this, shoe);
+        buttonTemplate ??= button;
+
+        TMP_Text label = CreateText(
+            image.rectTransform,
+            "Label",
+            shoe.DisplayName,
+            27f,
+            Vector2.zero,
+            new Vector2(450f, 58f),
+            Color.white
+        );
+        label.fontStyle = FontStyles.Bold;
+    }
+
+    private void RefreshButtons(IReadOnlyList<ShoeDefinition> shoes)
+    {
+        if (buttonContainer == null || shoes == null)
+            return;
+
+        ShoeSelectionButton[] buttons =
+            buttonContainer.GetComponentsInChildren<ShoeSelectionButton>(true);
+        if (buttonTemplate == null && buttons.Length > 0)
+            buttonTemplate = buttons[0];
+
+        if (buttonTemplate == null)
+            return;
+
+        float firstY = buttonTemplate.GetComponent<RectTransform>()
+            .anchoredPosition.y;
+        for (int i = 0; i < shoes.Count; i++)
+        {
+            ShoeSelectionButton button;
+            if (i < buttons.Length)
+            {
+                button = buttons[i];
+            }
+            else
+            {
+                GameObject clone = Instantiate(
+                    buttonTemplate.gameObject,
+                    buttonContainer
+                );
+                button = clone.GetComponent<ShoeSelectionButton>();
+            }
+
+            button.gameObject.name = $"{shoes[i].DisplayName} Button";
+            button.Configure(this, shoes[i]);
+            button.gameObject.SetActive(true);
+            button.GetComponent<RectTransform>().anchoredPosition =
+                new Vector2(0f, firstY - i * buttonSpacing);
+        }
+
+        for (int i = shoes.Count; i < buttons.Length; i++)
+            buttons[i].gameObject.SetActive(false);
+    }
+
+    private void LateUpdate()
+    {
+        if (!faceCamera || Camera.main == null)
+            return;
+
+        transform.rotation = Quaternion.LookRotation(
+            Camera.main.transform.forward,
+            Camera.main.transform.up
+        );
+    }
+
+    private static RectTransform CreateRect(
+        Transform parent,
+        string objectName,
+        Vector2 anchoredPosition,
+        Vector2 size
+    )
+    {
+        GameObject child = new(objectName, typeof(RectTransform));
+        RectTransform rect = child.GetComponent<RectTransform>();
+        rect.SetParent(parent, false);
+        rect.anchorMin = new Vector2(0.5f, 1f);
+        rect.anchorMax = new Vector2(0.5f, 1f);
+        rect.pivot = new Vector2(0.5f, 0.5f);
+        rect.anchoredPosition = anchoredPosition;
+        rect.sizeDelta = size;
+        return rect;
+    }
+
+    private static Image CreateImage(
+        Transform parent,
+        string objectName,
+        Color color,
+        Vector2 anchoredPosition,
+        Vector2 size
+    )
+    {
+        RectTransform rect = CreateRect(parent, objectName, anchoredPosition, size);
+        Image image = rect.gameObject.AddComponent<Image>();
+        image.color = color;
+        image.raycastTarget = false;
+        return image;
+    }
+
+    private static TMP_Text CreateText(
+        Transform parent,
+        string objectName,
+        string content,
+        float fontSize,
+        Vector2 anchoredPosition,
+        Vector2 size,
+        Color color
+    )
+    {
+        RectTransform rect = CreateRect(parent, objectName, anchoredPosition, size);
+        TextMeshProUGUI text = rect.gameObject.AddComponent<TextMeshProUGUI>();
+        text.text = content;
+        text.fontSize = fontSize;
+        text.color = color;
+        text.alignment = TextAlignmentOptions.Center;
+        text.textWrappingMode = TextWrappingModes.Normal;
+        text.raycastTarget = false;
+        return text;
+    }
+}
