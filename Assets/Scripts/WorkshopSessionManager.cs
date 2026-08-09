@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 [RequireComponent(typeof(WorkshopEventLogger))]
 public class WorkshopSessionManager : MonoBehaviour
@@ -24,8 +25,14 @@ public class WorkshopSessionManager : MonoBehaviour
     public WorkshopProcess CurrentProcess { get; private set; } =
         WorkshopProcess.ShoeSelection;
 
-    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
-    private static void EnsureSessionExists()
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+    private static void RegisterSceneBootstrap()
+    {
+        SceneManager.sceneLoaded -= OnSceneLoaded;
+        SceneManager.sceneLoaded += OnSceneLoaded;
+    }
+
+    private static void OnSceneLoaded(Scene scene, LoadSceneMode mode)
     {
         if (FindFirstObjectByType<LeatherWorkflow>(FindObjectsInactive.Include) == null ||
             FindFirstObjectByType<WorkshopSessionManager>(FindObjectsInactive.Include) != null)
