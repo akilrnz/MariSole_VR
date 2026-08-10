@@ -80,7 +80,32 @@ public sealed class CuttingAssessmentPanel : MonoBehaviour
             ? "Passed. Continue to the next process, or retry for a better score."
             : $"A score of {result.passingScore:0}% is required. Please retry.";
 
+        retryButton.gameObject.SetActive(true);
         continueButton.gameObject.SetActive(result.Passed);
+        gameObject.SetActive(true);
+    }
+
+    public void ShowProgress(
+        string patternName,
+        int patternNumber,
+        int totalPatterns,
+        float patternProgress,
+        float overallProgress,
+        float averageDeviationMillimeters,
+        string instruction)
+    {
+        retryAction = null;
+        continueAction = null;
+        titleText.text = "CUTTING IN PROGRESS";
+        resultText.text =
+            $"Active Pattern: <b>{patternName}</b>\n" +
+            $"Pattern: {patternNumber}/{totalPatterns}\n" +
+            $"Pattern Progress: {patternProgress:0}%\n" +
+            $"Overall Progress: {overallProgress:0}%\n" +
+            $"Live Average Deviation: {averageDeviationMillimeters:0.0} mm";
+        feedbackText.text = instruction;
+        retryButton.gameObject.SetActive(false);
+        continueButton.gameObject.SetActive(false);
         gameObject.SetActive(true);
     }
 

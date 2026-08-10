@@ -202,6 +202,23 @@ public sealed class ScissorsPrimaryButton : MonoBehaviour
     public bool IsTriggerPressed => isTriggerPressed;
     public Transform CutPoint { get; private set; }
 
+    public void SendHapticImpulse(float amplitude, float duration)
+    {
+        if (!isHeld || !heldController.isValid)
+            return;
+
+        if (!heldController.TryGetHapticCapabilities(out HapticCapabilities capabilities) ||
+            !capabilities.supportsImpulse)
+        {
+            return;
+        }
+
+        heldController.SendHapticImpulse(
+            0u,
+            Mathf.Clamp01(amplitude),
+            Mathf.Max(0f, duration));
+    }
+
     public void Configure(XRGrabInteractable interactable)
     {
         if (grabInteractable != interactable)

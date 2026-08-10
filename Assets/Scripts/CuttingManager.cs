@@ -28,14 +28,22 @@ public sealed class CuttingAssessmentResult
 public sealed class CuttingManager : MonoBehaviour
 {
     [Header("Cut Validation")]
-    [SerializeField, Min(0.001f)] private float validTolerance = 0.012f;
-    [SerializeField, Min(0.001f)] private float sampleSpacing = 0.004f;
+    [SerializeField, Min(0.001f)] private float validTolerance = 0.025f;
+    [SerializeField, Min(0.001f)] private float sampleSpacing = 0.010f;
     [SerializeField, Range(0f, 100f)] private float passingScore = 70f;
+
+    [Header("Haptic Guidance")]
+    [SerializeField, Min(0.001f)] private float guidanceTolerance = 0.050f;
+    [SerializeField, Min(0.05f)] private float guidancePulseInterval = 0.25f;
+    [SerializeField, Range(0f, 1f)] private float guidancePulseStrength = 0.35f;
+    [SerializeField, Range(0f, 1f)] private float acceptedCutPulseStrength = 0.80f;
 
     [Header("Guide Colors")]
     [SerializeField] private Color waitingColor = Color.white;
     [SerializeField] private Color activeColor = new(1f, 0.78f, 0.1f, 1f);
     [SerializeField] private Color cutColor = new(0.15f, 1f, 0.35f, 1f);
+    [SerializeField, Min(0.001f)] private float normalGuideWidth = 0.005f;
+    [SerializeField, Min(0.001f)] private float activeGuideWidth = 0.012f;
 
     private readonly List<CutPattern> patterns = new();
     private WorkshopSessionManager session;
@@ -46,6 +54,8 @@ public sealed class CuttingManager : MonoBehaviour
     private bool cuttingActive;
     private bool awaitingDecision;
     private bool previousTriggerPressed;
+    private bool offPathRecordedThisPress;
+    private bool sequenceViolationRecordedThisPress;
     private bool hasPreviousSample;
     private Vector3 previousSample;
     private float deviationSum;
@@ -56,6 +66,8 @@ public sealed class CuttingManager : MonoBehaviour
     private int sequenceViolations;
     private float totalOutlineLength;
     private float cutOutlineLength;
+    private float nextGuidancePulseTime;
+    private float nextPanelRefreshTime;
     private CuttingAssessmentResult latestResult;
 
     public CuttingAssessmentResult LatestResult => latestResult;
@@ -104,6 +116,8 @@ public sealed class CuttingManager : MonoBehaviour
         bool triggerPressed = scissors.IsTriggerPressed;
         Vector3 cutPosition = scissors.CutPoint.position;
 
+        UpdateHapticGuidance(cutPosition);
+
         if (triggerPressed && !previousTriggerPressed)
         {
             RecordCutSample(cutPosition);
@@ -120,9 +134,19 @@ public sealed class CuttingManager : MonoBehaviour
         }
 
         if (!triggerPressed)
+        {
             hasPreviousSample = false;
+            offPathRecordedThisPress = false;
+            sequenceViolationRecordedThisPress = false;
+        }
 
         previousTriggerPressed = triggerPressed;
+
+        if (Time.time >= nextPanelRefreshTime)
+        {
+            nextPanelRefreshTime = Time.time + 0.2f;
+            UpdateProgressPanel();
+        }
     }
 
     private void Subscribe()
@@ -172,6 +196,8 @@ public sealed class CuttingManager : MonoBehaviour
 
         if (cuttingActive)
         {
+            assessmentPanel ??= CuttingAssessmentPanel.Create();
+            UpdateProgressPanel();
             session?.RecordEvent(
                 "CuttingStarted",
                 $"Cutting assessment started with {patterns.Count} pattern(s)."
@@ -216,6 +242,8 @@ public sealed class CuttingManager : MonoBehaviour
         activePatternIndex = 0;
         awaitingDecision = false;
         previousTriggerPressed = false;
+        offPathRecordedThisPress = false;
+        sequenceViolationRecordedThisPress = false;
         hasPreviousSample = false;
         deviationSum = 0f;
         maximumDeviation = 0f;
@@ -224,19 +252,25 @@ public sealed class CuttingManager : MonoBehaviour
         offPathSamples = 0;
         sequenceViolations = 0;
         cutOutlineLength = 0f;
+        nextGuidancePulseTime = 0f;
+        nextPanelRefreshTime = 0f;
         latestResult = null;
 
         foreach (CutPattern pattern in patterns)
         {
             pattern.Reset();
             foreach (TraceLineSegment segment in pattern.Segments)
-                SetSegmentColor(segment, waitingColor);
+                SetSegmentVisual(segment, waitingColor, normalGuideWidth);
         }
 
         if (patterns.Count > 0)
-            SetPatternColor(patterns[0], activeColor, includeCutSegments: false);
+            SetPatternColor(
+                patterns[0],
+                activeColor,
+                includeCutSegments: false,
+                activeGuide: true);
 
-        assessmentPanel?.Hide();
+        UpdateProgressPanel();
     }
 
     private void RecordCutSample(Vector3 cutPosition)
@@ -252,17 +286,25 @@ public sealed class CuttingManager : MonoBehaviour
             onlyAllowed: false,
             includeCutSegments: true);
 
+        // Do not let controller travel through open space destroy the path
+        // score. Far trigger presses are assessed separately as off-path
+        // mistakes; path accuracy measures movement in the guidance zone.
+        if (nearestDistance > guidanceTolerance)
+        {
+            if (!offPathRecordedThisPress)
+            {
+                offPathSamples++;
+                offPathRecordedThisPress = true;
+            }
+            return;
+        }
+
         sampleCount++;
         deviationSum += nearestDistance;
         maximumDeviation = Mathf.Max(maximumDeviation, nearestDistance);
 
         if (nearestDistance <= validTolerance)
             withinToleranceSamples++;
-        else
-        {
-            offPathSamples++;
-            return;
-        }
 
         int allowedIndex = FindNearestSegment(
             pattern,
@@ -274,7 +316,13 @@ public sealed class CuttingManager : MonoBehaviour
         if (allowedIndex < 0 || allowedDistance > validTolerance)
         {
             if (nearestIndex >= 0 && !pattern.CutIndices.Contains(nearestIndex))
-                sequenceViolations++;
+            {
+                if (!sequenceViolationRecordedThisPress)
+                {
+                    sequenceViolations++;
+                    sequenceViolationRecordedThisPress = true;
+                }
+            }
             return;
         }
 
@@ -357,10 +405,17 @@ public sealed class CuttingManager : MonoBehaviour
 
         TraceLineSegment segment = pattern.Segments[index];
         cutOutlineLength += Vector3.Distance(segment.StartPoint, segment.EndPoint);
-        SetSegmentColor(segment, cutColor);
+        SetSegmentVisual(segment, cutColor, normalGuideWidth);
+        scissors?.SendHapticImpulse(acceptedCutPulseStrength, 0.08f);
 
         if (pattern.CutIndices.Count >= pattern.Segments.Count)
+        {
             CompleteActivePattern();
+            return;
+        }
+
+        RefreshActiveGuideColors(pattern);
+        UpdateProgressPanel();
     }
 
     private void CompleteActivePattern()
@@ -372,7 +427,12 @@ public sealed class CuttingManager : MonoBehaviour
         if (activePatternIndex < patterns.Count)
         {
             CutPattern next = patterns[activePatternIndex];
-            SetPatternColor(next, activeColor, includeCutSegments: false);
+            SetPatternColor(
+                next,
+                activeColor,
+                includeCutSegments: false,
+                activeGuide: true);
+            UpdateProgressPanel();
             Debug.Log($"NEXT CUTTING PATTERN: {next.PatternId}", this);
             return;
         }
@@ -401,7 +461,7 @@ public sealed class CuttingManager : MonoBehaviour
             ? deviationSum / sampleCount
             : validTolerance * 2f;
         float accuracy = sampleCount > 0
-            ? Mathf.Clamp01(1f - averageDeviation / (validTolerance * 2f)) * 100f
+            ? Mathf.Clamp01(1f - averageDeviation / (validTolerance * 3f)) * 100f
             : 0f;
         float coverage = totalOutlineLength > 0f
             ? Mathf.Clamp01(cutOutlineLength / totalOutlineLength) * 100f
@@ -438,6 +498,83 @@ public sealed class CuttingManager : MonoBehaviour
         session?.RecordEvent("CuttingRetried", "The user started another cutting attempt.");
     }
 
+    private void UpdateHapticGuidance(Vector3 cutPosition)
+    {
+        if (scissors == null || activePatternIndex < 0 ||
+            activePatternIndex >= patterns.Count || Time.time < nextGuidancePulseTime)
+        {
+            return;
+        }
+
+        CutPattern pattern = patterns[activePatternIndex];
+        int validSegment = FindNearestSegment(
+            pattern,
+            cutPosition,
+            out float distance,
+            onlyAllowed: true,
+            includeCutSegments: false);
+
+        if (validSegment < 0 || distance > guidanceTolerance)
+            return;
+
+        float proximity = 1f - Mathf.Clamp01(distance / guidanceTolerance);
+        float strength = Mathf.Lerp(
+            guidancePulseStrength * 0.5f,
+            guidancePulseStrength,
+            proximity);
+        scissors.SendHapticImpulse(strength, 0.045f);
+        nextGuidancePulseTime = Time.time + guidancePulseInterval;
+    }
+
+    private void RefreshActiveGuideColors(CutPattern pattern)
+    {
+        for (int i = 0; i < pattern.Segments.Count; i++)
+        {
+            Color color;
+            if (pattern.CutIndices.Contains(i))
+                color = cutColor;
+            else if (IsAllowedNextSegment(pattern, i))
+                color = activeColor;
+            else
+                color = waitingColor;
+
+            float width = color == activeColor ? activeGuideWidth : normalGuideWidth;
+            SetSegmentVisual(pattern.Segments[i], color, width);
+        }
+    }
+
+    private void UpdateProgressPanel()
+    {
+        if (assessmentPanel == null || awaitingDecision || patterns.Count == 0 ||
+            activePatternIndex < 0 || activePatternIndex >= patterns.Count)
+        {
+            return;
+        }
+
+        CutPattern pattern = patterns[activePatternIndex];
+        float patternProgress = pattern.Segments.Count > 0
+            ? (float)pattern.CutIndices.Count / pattern.Segments.Count * 100f
+            : 0f;
+        float overallProgress = totalOutlineLength > 0f
+            ? cutOutlineLength / totalOutlineLength * 100f
+            : 0f;
+        float averageDeviationMillimeters = sampleCount > 0
+            ? deviationSum / sampleCount * 1000f
+            : 0f;
+        string instruction = pattern.CutIndices.Count == 0
+            ? "Start anywhere on the yellow outline. A gentle vibration means the blades are positioned correctly."
+            : "Follow the yellow section. A stronger vibration confirms an accepted cut.";
+
+        assessmentPanel.ShowProgress(
+            pattern.PatternId,
+            activePatternIndex + 1,
+            patterns.Count,
+            patternProgress,
+            overallProgress,
+            averageDeviationMillimeters,
+            instruction);
+    }
+
     private void ContinueAfterAssessment()
     {
         if (latestResult == null)
@@ -459,6 +596,8 @@ public sealed class CuttingManager : MonoBehaviour
     {
         previousTriggerPressed = false;
         hasPreviousSample = false;
+        offPathRecordedThisPress = false;
+        sequenceViolationRecordedThisPress = false;
     }
 
     private static float DistanceToSegment(Vector3 point, Vector3 start, Vector3 end)
@@ -477,25 +616,36 @@ public sealed class CuttingManager : MonoBehaviour
         return (index % count + count) % count;
     }
 
-    private static void SetPatternColor(
+    private void SetPatternColor(
         CutPattern pattern,
         Color color,
-        bool includeCutSegments)
+        bool includeCutSegments,
+        bool activeGuide = false)
     {
         for (int i = 0; i < pattern.Segments.Count; i++)
         {
             if (includeCutSegments || !pattern.CutIndices.Contains(i))
-                SetSegmentColor(pattern.Segments[i], color);
+            {
+                SetSegmentVisual(
+                    pattern.Segments[i],
+                    color,
+                    activeGuide ? activeGuideWidth : normalGuideWidth);
+            }
         }
     }
 
-    private static void SetSegmentColor(TraceLineSegment segment, Color color)
+    private static void SetSegmentVisual(
+        TraceLineSegment segment,
+        Color color,
+        float width)
     {
         if (segment == null || !segment.TryGetComponent(out LineRenderer line))
             return;
 
         line.startColor = color;
         line.endColor = color;
+        line.startWidth = width;
+        line.endWidth = width;
     }
 
     private sealed class CutPattern
