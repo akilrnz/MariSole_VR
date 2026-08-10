@@ -1,7 +1,9 @@
 using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
+using UnityEngine.XR.Interaction.Toolkit.UI;
 
 public class ShoeSelectionPanel : MonoBehaviour
 {
@@ -11,6 +13,11 @@ public class ShoeSelectionPanel : MonoBehaviour
     [SerializeField] private ShoeSelectionButton buttonTemplate;
     [SerializeField] private float buttonSpacing = 82f;
     [SerializeField] private bool faceCamera = true;
+
+    private void Awake()
+    {
+        EnsureXrUiInfrastructure();
+    }
 
     public static ShoeSelectionPanel Create(WorkshopSessionManager owner)
     {
@@ -28,6 +35,7 @@ public class ShoeSelectionPanel : MonoBehaviour
             typeof(RectTransform),
             typeof(Canvas),
             typeof(CanvasScaler),
+            typeof(TrackedDeviceGraphicRaycaster),
             typeof(ShoeSelectionPanel)
         );
 
@@ -154,8 +162,9 @@ public class ShoeSelectionPanel : MonoBehaviour
             new Vector2(480f, 64f)
         );
 
-        BoxCollider collider = image.gameObject.AddComponent<BoxCollider>();
-        collider.size = new Vector3(480f, 64f, 20f);
+        image.raycastTarget = true;
+        Button uiButton = image.gameObject.AddComponent<Button>();
+        uiButton.targetGraphic = image;
 
         ShoeSelectionButton button =
             image.gameObject.AddComponent<ShoeSelectionButton>();
@@ -225,6 +234,41 @@ public class ShoeSelectionPanel : MonoBehaviour
             Camera.main.transform.forward,
             Camera.main.transform.up
         );
+    }
+
+    private void EnsureXrUiInfrastructure()
+    {
+        Canvas canvas = GetComponent<Canvas>();
+        if (canvas != null)
+        {
+            if (GetComponent<TrackedDeviceGraphicRaycaster>() == null)
+                gameObject.AddComponent<TrackedDeviceGraphicRaycaster>();
+
+            if (canvas.renderMode == RenderMode.WorldSpace && canvas.worldCamera == null)
+                canvas.worldCamera = Camera.main;
+        }
+
+        EventSystem eventSystem = EventSystem.current;
+        if (eventSystem == null)
+        {
+            GameObject eventSystemObject = new(
+                "XR EventSystem",
+                typeof(EventSystem),
+                typeof(XRUIInputModule)
+            );
+            eventSystem = eventSystemObject.GetComponent<EventSystem>();
+        }
+
+        XRUIInputModule xrInputModule = eventSystem.GetComponent<XRUIInputModule>();
+        if (xrInputModule == null)
+            xrInputModule = eventSystem.gameObject.AddComponent<XRUIInputModule>();
+
+        foreach (BaseInputModule inputModule in
+                 eventSystem.GetComponents<BaseInputModule>())
+        {
+            if (inputModule != xrInputModule)
+                inputModule.enabled = false;
+        }
     }
 
     private static RectTransform CreateRect(

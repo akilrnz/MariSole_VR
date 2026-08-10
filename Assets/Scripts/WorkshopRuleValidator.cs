@@ -52,4 +52,30 @@ public static class WorkshopRuleValidator
 
         return WorkshopRuleResult.Pass($"{requested} action accepted.");
     }
+
+    public static WorkshopRuleResult ValidateCutting(
+        bool allPatternsCut,
+        float score,
+        float passingScore
+    )
+    {
+        if (!allPatternsCut)
+        {
+            return WorkshopRuleResult.Fail(
+                "Complete every required pattern outline before continuing."
+            );
+        }
+
+        if (score < passingScore)
+        {
+            return WorkshopRuleResult.Fail(
+                $"Cutting score {score:0.0}% is below the required " +
+                $"{passingScore:0.0}%. Retry the cutting process."
+            );
+        }
+
+        return WorkshopRuleResult.Pass(
+            $"Cutting completed with a score of {score:0.0}%."
+        );
+    }
 }

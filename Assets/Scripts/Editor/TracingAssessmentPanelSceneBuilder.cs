@@ -25,7 +25,7 @@ public static class TracingAssessmentPanelSceneBuilder
         }
 
         Scene scene = SceneManager.GetActiveScene();
-        if (!scene.IsValid() || scene.name != "Process-Testing")
+        if (!scene.IsValid() || scene.name != "WorkShop SImulation Module")
         {
             return;
         }
@@ -46,7 +46,7 @@ public static class TracingAssessmentPanelSceneBuilder
         Selection.activeGameObject = panel;
 
         Debug.Log(
-            "Created Tracing Assessment Canvas in Process-Testing. " +
+            "Created Tracing Assessment Canvas in WorkShop SImulation Module. " +
             "Save the scene to keep it."
         );
     }

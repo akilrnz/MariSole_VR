@@ -1,0 +1,522 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+[Serializable]
+public sealed class CuttingAssessmentResult
+{
+    public float finalScore;
+    public float pathAccuracyScore;
+    public float coveragePercent;
+    public float averageDeviationMillimeters;
+    public float maximumDeviationMillimeters;
+    public float withinTolerancePercent;
+    public int offPathSamples;
+    public int sequenceViolations;
+    public int completedPatterns;
+    public int totalPatterns;
+    public float passingScore;
+
+    public bool Passed => finalScore >= passingScore;
+}
+
+/// <summary>
+/// Validates scissors movement against the closed outlines produced by tracing.
+/// The scissors CutPoint is sampled only while the tool is held and its index
+/// trigger is pressed.
+/// </summary>
+public sealed class CuttingManager : MonoBehaviour
+{
+    [Header("Cut Validation")]
+    [SerializeField, Min(0.001f)] private float validTolerance = 0.012f;
+    [SerializeField, Min(0.001f)] private float sampleSpacing = 0.004f;
+    [SerializeField, Range(0f, 100f)] private float passingScore = 70f;
+
+    [Header("Guide Colors")]
+    [SerializeField] private Color waitingColor = Color.white;
+    [SerializeField] private Color activeColor = new(1f, 0.78f, 0.1f, 1f);
+    [SerializeField] private Color cutColor = new(0.15f, 1f, 0.35f, 1f);
+
+    private readonly List<CutPattern> patterns = new();
+    private WorkshopSessionManager session;
+    private TraceLineManager traceLineManager;
+    private ScissorsPrimaryButton scissors;
+    private CuttingAssessmentPanel assessmentPanel;
+    private int activePatternIndex;
+    private bool cuttingActive;
+    private bool awaitingDecision;
+    private bool previousTriggerPressed;
+    private bool hasPreviousSample;
+    private Vector3 previousSample;
+    private float deviationSum;
+    private float maximumDeviation;
+    private int sampleCount;
+    private int withinToleranceSamples;
+    private int offPathSamples;
+    private int sequenceViolations;
+    private float totalOutlineLength;
+    private float cutOutlineLength;
+    private CuttingAssessmentResult latestResult;
+
+    public CuttingAssessmentResult LatestResult => latestResult;
+    public bool AwaitingDecision => awaitingDecision;
+
+    public void Configure(WorkshopSessionManager owner)
+    {
+        if (session == owner)
+            return;
+
+        Unsubscribe();
+        session = owner;
+        Subscribe();
+
+        if (session != null && session.CurrentProcess == WorkshopProcess.Cutting)
+            BeginCutting();
+    }
+
+    private void OnEnable()
+    {
+        if (session == null)
+            session = WorkshopSessionManager.Instance;
+
+        Subscribe();
+    }
+
+    private void OnDisable()
+    {
+        Unsubscribe();
+    }
+
+    private void Update()
+    {
+        if (!cuttingActive || awaitingDecision)
+            return;
+
+        if (scissors == null)
+            scissors = FindFirstObjectByType<ScissorsPrimaryButton>();
+
+        if (scissors == null || scissors.CutPoint == null || !scissors.IsHeld)
+        {
+            ResetSamplingState();
+            return;
+        }
+
+        bool triggerPressed = scissors.IsTriggerPressed;
+        Vector3 cutPosition = scissors.CutPoint.position;
+
+        if (triggerPressed && !previousTriggerPressed)
+        {
+            RecordCutSample(cutPosition);
+            previousSample = cutPosition;
+            hasPreviousSample = true;
+        }
+        else if (triggerPressed &&
+                 (!hasPreviousSample ||
+                  Vector3.Distance(previousSample, cutPosition) >= sampleSpacing))
+        {
+            RecordCutSample(cutPosition);
+            previousSample = cutPosition;
+            hasPreviousSample = true;
+        }
+
+        if (!triggerPressed)
+            hasPreviousSample = false;
+
+        previousTriggerPressed = triggerPressed;
+    }
+
+    private void Subscribe()
+    {
+        if (session == null)
+            return;
+
+        session.ProcessChanged -= OnProcessChanged;
+        session.ProcessChanged += OnProcessChanged;
+    }
+
+    private void Unsubscribe()
+    {
+        if (session != null)
+            session.ProcessChanged -= OnProcessChanged;
+    }
+
+    private void OnProcessChanged(WorkshopProcess process)
+    {
+        if (process == WorkshopProcess.Cutting)
+            BeginCutting();
+        else
+            cuttingActive = false;
+    }
+
+    private void BeginCutting()
+    {
+        TracingAssessmentPanel tracingPanel =
+            FindFirstObjectByType<TracingAssessmentPanel>(FindObjectsInactive.Include);
+        if (tracingPanel != null)
+            tracingPanel.gameObject.SetActive(false);
+
+        traceLineManager = FindFirstObjectByType<TraceLineManager>();
+        scissors = FindFirstObjectByType<ScissorsPrimaryButton>();
+
+        if (traceLineManager == null || traceLineManager.CompletedSegments.Count == 0)
+        {
+            Debug.LogError(
+                "Cutting cannot start because no completed traced outlines were found.",
+                this);
+            return;
+        }
+
+        BuildPatterns(traceLineManager.CompletedSegments);
+        ResetAttempt();
+        cuttingActive = patterns.Count > 0;
+
+        if (cuttingActive)
+        {
+            session?.RecordEvent(
+                "CuttingStarted",
+                $"Cutting assessment started with {patterns.Count} pattern(s)."
+            );
+            Debug.Log(
+                $"CUTTING STARTED: Cut {patterns[0].PatternId} along the yellow outline.",
+                this);
+        }
+    }
+
+    private void BuildPatterns(IReadOnlyList<TraceLineSegment> segments)
+    {
+        patterns.Clear();
+        totalOutlineLength = 0f;
+        var byId = new Dictionary<string, CutPattern>();
+
+        foreach (TraceLineSegment segment in segments)
+        {
+            if (segment == null)
+                continue;
+
+            string patternId = string.IsNullOrWhiteSpace(segment.PatternId)
+                ? "Pattern"
+                : segment.PatternId;
+
+            if (!byId.TryGetValue(patternId, out CutPattern pattern))
+            {
+                pattern = new CutPattern(patternId);
+                byId.Add(patternId, pattern);
+                patterns.Add(pattern);
+            }
+
+            pattern.Segments.Add(segment);
+            float length = Vector3.Distance(segment.StartPoint, segment.EndPoint);
+            pattern.TotalLength += length;
+            totalOutlineLength += length;
+        }
+    }
+
+    private void ResetAttempt()
+    {
+        activePatternIndex = 0;
+        awaitingDecision = false;
+        previousTriggerPressed = false;
+        hasPreviousSample = false;
+        deviationSum = 0f;
+        maximumDeviation = 0f;
+        sampleCount = 0;
+        withinToleranceSamples = 0;
+        offPathSamples = 0;
+        sequenceViolations = 0;
+        cutOutlineLength = 0f;
+        latestResult = null;
+
+        foreach (CutPattern pattern in patterns)
+        {
+            pattern.Reset();
+            foreach (TraceLineSegment segment in pattern.Segments)
+                SetSegmentColor(segment, waitingColor);
+        }
+
+        if (patterns.Count > 0)
+            SetPatternColor(patterns[0], activeColor, includeCutSegments: false);
+
+        assessmentPanel?.Hide();
+    }
+
+    private void RecordCutSample(Vector3 cutPosition)
+    {
+        if (activePatternIndex < 0 || activePatternIndex >= patterns.Count)
+            return;
+
+        CutPattern pattern = patterns[activePatternIndex];
+        int nearestIndex = FindNearestSegment(
+            pattern,
+            cutPosition,
+            out float nearestDistance,
+            onlyAllowed: false,
+            includeCutSegments: true);
+
+        sampleCount++;
+        deviationSum += nearestDistance;
+        maximumDeviation = Mathf.Max(maximumDeviation, nearestDistance);
+
+        if (nearestDistance <= validTolerance)
+            withinToleranceSamples++;
+        else
+        {
+            offPathSamples++;
+            return;
+        }
+
+        int allowedIndex = FindNearestSegment(
+            pattern,
+            cutPosition,
+            out float allowedDistance,
+            onlyAllowed: true,
+            includeCutSegments: false);
+
+        if (allowedIndex < 0 || allowedDistance > validTolerance)
+        {
+            if (nearestIndex >= 0 && !pattern.CutIndices.Contains(nearestIndex))
+                sequenceViolations++;
+            return;
+        }
+
+        CutSegment(pattern, allowedIndex);
+    }
+
+    private int FindNearestSegment(
+        CutPattern pattern,
+        Vector3 point,
+        out float nearestDistance,
+        bool onlyAllowed,
+        bool includeCutSegments)
+    {
+        nearestDistance = float.PositiveInfinity;
+        int nearestIndex = -1;
+
+        for (int i = 0; i < pattern.Segments.Count; i++)
+        {
+            if (!includeCutSegments && pattern.CutIndices.Contains(i))
+                continue;
+
+            if (onlyAllowed && !IsAllowedNextSegment(pattern, i))
+                continue;
+
+            TraceLineSegment segment = pattern.Segments[i];
+            float distance = DistanceToSegment(
+                point,
+                segment.StartPoint,
+                segment.EndPoint);
+            if (distance >= nearestDistance)
+                continue;
+
+            nearestDistance = distance;
+            nearestIndex = i;
+        }
+
+        return nearestIndex;
+    }
+
+    private static bool IsAllowedNextSegment(CutPattern pattern, int index)
+    {
+        int segmentCount = pattern.Segments.Count;
+        if (segmentCount == 0)
+            return false;
+
+        if (pattern.CutIndices.Count == 0)
+            return true;
+
+        if (pattern.CutIndices.Count == 1)
+        {
+            return index == Wrap(pattern.CurrentSegment + 1, segmentCount) ||
+                   index == Wrap(pattern.CurrentSegment - 1, segmentCount);
+        }
+
+        return index == Wrap(
+            pattern.CurrentSegment + pattern.Direction,
+            segmentCount);
+    }
+
+    private void CutSegment(CutPattern pattern, int index)
+    {
+        if (!pattern.CutIndices.Add(index))
+            return;
+
+        if (pattern.CutIndices.Count == 1)
+        {
+            pattern.CurrentSegment = index;
+        }
+        else
+        {
+            if (pattern.Direction == 0)
+            {
+                pattern.Direction = index == Wrap(
+                    pattern.CurrentSegment + 1,
+                    pattern.Segments.Count) ? 1 : -1;
+            }
+
+            pattern.CurrentSegment = index;
+        }
+
+        TraceLineSegment segment = pattern.Segments[index];
+        cutOutlineLength += Vector3.Distance(segment.StartPoint, segment.EndPoint);
+        SetSegmentColor(segment, cutColor);
+
+        if (pattern.CutIndices.Count >= pattern.Segments.Count)
+            CompleteActivePattern();
+    }
+
+    private void CompleteActivePattern()
+    {
+        CutPattern completed = patterns[activePatternIndex];
+        session?.RecordEvent("CutPatternCompleted", completed.PatternId);
+        activePatternIndex++;
+
+        if (activePatternIndex < patterns.Count)
+        {
+            CutPattern next = patterns[activePatternIndex];
+            SetPatternColor(next, activeColor, includeCutSegments: false);
+            Debug.Log($"NEXT CUTTING PATTERN: {next.PatternId}", this);
+            return;
+        }
+
+        FinishCuttingAttempt();
+    }
+
+    private void FinishCuttingAttempt()
+    {
+        cuttingActive = false;
+        awaitingDecision = true;
+        latestResult = CalculateResult();
+        session?.RecordEvent(
+            "CuttingAssessmentCompleted",
+            $"Score {latestResult.finalScore:0.0}%, " +
+            $"average deviation {latestResult.averageDeviationMillimeters:0.0} mm."
+        );
+
+        assessmentPanel ??= CuttingAssessmentPanel.Create();
+        assessmentPanel.Show(latestResult, RetryCutting, ContinueAfterAssessment);
+    }
+
+    private CuttingAssessmentResult CalculateResult()
+    {
+        float averageDeviation = sampleCount > 0
+            ? deviationSum / sampleCount
+            : validTolerance * 2f;
+        float accuracy = sampleCount > 0
+            ? Mathf.Clamp01(1f - averageDeviation / (validTolerance * 2f)) * 100f
+            : 0f;
+        float coverage = totalOutlineLength > 0f
+            ? Mathf.Clamp01(cutOutlineLength / totalOutlineLength) * 100f
+            : 0f;
+        float withinTolerance = sampleCount > 0
+            ? (float)withinToleranceSamples / sampleCount * 100f
+            : 0f;
+        float compliance = Mathf.Clamp(
+            100f - offPathSamples * 2f - sequenceViolations * 5f,
+            0f,
+            100f);
+        float finalScore = accuracy * 0.50f + coverage * 0.35f + compliance * 0.15f;
+
+        return new CuttingAssessmentResult
+        {
+            finalScore = finalScore,
+            pathAccuracyScore = accuracy,
+            coveragePercent = coverage,
+            averageDeviationMillimeters = averageDeviation * 1000f,
+            maximumDeviationMillimeters = maximumDeviation * 1000f,
+            withinTolerancePercent = withinTolerance,
+            offPathSamples = offPathSamples,
+            sequenceViolations = sequenceViolations,
+            completedPatterns = patterns.Count,
+            totalPatterns = patterns.Count,
+            passingScore = passingScore
+        };
+    }
+
+    private void RetryCutting()
+    {
+        ResetAttempt();
+        cuttingActive = true;
+        session?.RecordEvent("CuttingRetried", "The user started another cutting attempt.");
+    }
+
+    private void ContinueAfterAssessment()
+    {
+        if (latestResult == null)
+            return;
+
+        WorkshopRuleResult result = WorkshopRuleValidator.ValidateCutting(
+            latestResult.completedPatterns == latestResult.totalPatterns,
+            latestResult.finalScore,
+            latestResult.passingScore);
+
+        if (!session.TryCompleteCurrentProcess(result.IsValid, result.Message))
+            return;
+
+        awaitingDecision = false;
+        assessmentPanel?.Hide();
+    }
+
+    private void ResetSamplingState()
+    {
+        previousTriggerPressed = false;
+        hasPreviousSample = false;
+    }
+
+    private static float DistanceToSegment(Vector3 point, Vector3 start, Vector3 end)
+    {
+        Vector3 segment = end - start;
+        float lengthSquared = segment.sqrMagnitude;
+        if (lengthSquared <= Mathf.Epsilon)
+            return Vector3.Distance(point, start);
+
+        float t = Mathf.Clamp01(Vector3.Dot(point - start, segment) / lengthSquared);
+        return Vector3.Distance(point, start + segment * t);
+    }
+
+    private static int Wrap(int index, int count)
+    {
+        return (index % count + count) % count;
+    }
+
+    private static void SetPatternColor(
+        CutPattern pattern,
+        Color color,
+        bool includeCutSegments)
+    {
+        for (int i = 0; i < pattern.Segments.Count; i++)
+        {
+            if (includeCutSegments || !pattern.CutIndices.Contains(i))
+                SetSegmentColor(pattern.Segments[i], color);
+        }
+    }
+
+    private static void SetSegmentColor(TraceLineSegment segment, Color color)
+    {
+        if (segment == null || !segment.TryGetComponent(out LineRenderer line))
+            return;
+
+        line.startColor = color;
+        line.endColor = color;
+    }
+
+    private sealed class CutPattern
+    {
+        public string PatternId { get; }
+        public List<TraceLineSegment> Segments { get; } = new();
+        public HashSet<int> CutIndices { get; } = new();
+        public float TotalLength { get; set; }
+        public int CurrentSegment { get; set; } = -1;
+        public int Direction { get; set; }
+
+        public CutPattern(string patternId)
+        {
+            PatternId = patternId;
+        }
+
+        public void Reset()
+        {
+            CutIndices.Clear();
+            CurrentSegment = -1;
+            Direction = 0;
+        }
+    }
+}

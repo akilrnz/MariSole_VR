@@ -1,34 +1,40 @@
 using UnityEngine;
-using UnityEngine.XR.Interaction.Toolkit;
 using UnityEngine.XR.Interaction.Toolkit.Interactables;
+using UnityEngine.UI;
 using TMPro;
 
-[RequireComponent(typeof(XRSimpleInteractable))]
+[RequireComponent(typeof(Button))]
 public class ShoeSelectionButton : MonoBehaviour
 {
-    private XRSimpleInteractable interactable;
+    private Button uiButton;
     private ShoeSelectionPanel panel;
     [SerializeField] private ShoeDefinition shoe;
 
     private void Awake()
     {
-        interactable = GetComponent<XRSimpleInteractable>();
+        EnsureUiButton();
 
-        if (TryGetComponent(out Collider buttonCollider))
-        {
-            interactable.colliders.Clear();
-            interactable.colliders.Add(buttonCollider);
-        }
+        // These buttons used to be 3D interactables, which made Grip (Select)
+        // click them. Disable the legacy components so XR UI Press (Trigger)
+        // is the only interaction path.
+        if (TryGetComponent(out XRSimpleInteractable legacyInteractable))
+            legacyInteractable.enabled = false;
+
+        if (TryGetComponent(out Collider legacyCollider))
+            legacyCollider.enabled = false;
     }
 
     private void OnEnable()
     {
-        interactable.selectEntered.AddListener(OnSelected);
+        EnsureUiButton();
+        uiButton.onClick.RemoveListener(OnSelected);
+        uiButton.onClick.AddListener(OnSelected);
     }
 
     private void OnDisable()
     {
-        interactable.selectEntered.RemoveListener(OnSelected);
+        if (uiButton != null)
+            uiButton.onClick.RemoveListener(OnSelected);
     }
 
     public void Configure(ShoeSelectionPanel owner, ShoeDefinition definition)
@@ -41,10 +47,24 @@ public class ShoeSelectionButton : MonoBehaviour
             label.text = shoe.DisplayName;
     }
 
-    private void OnSelected(SelectEnterEventArgs args)
+    private void OnSelected()
     {
         ButtonClickSound.Play();
         panel ??= GetComponentInParent<ShoeSelectionPanel>();
         panel?.SelectShoe(shoe);
+    }
+
+    private void EnsureUiButton()
+    {
+        uiButton = GetComponent<Button>();
+        if (uiButton == null)
+            uiButton = gameObject.AddComponent<Button>();
+
+        Graphic graphic = GetComponent<Graphic>();
+        if (graphic != null)
+        {
+            graphic.raycastTarget = true;
+            uiButton.targetGraphic = graphic;
+        }
     }
 }

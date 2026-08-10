@@ -11,7 +11,7 @@ public sealed class StartMenuController : MonoBehaviour
 
     [Header("Scenes")]
     [SerializeField] private string tutorialSceneName = "Workshop";
-    [SerializeField] private string historySceneName = "Workshop";
+    [SerializeField] private string historySceneName = "History Module";
     [SerializeField] private string simulationSceneName = "WorkShop SImulation Module";
 
     [Header("Panels")]

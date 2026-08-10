@@ -3478,7 +3478,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::StartMenuController
   tutorialSceneName: Workshop
-  historySceneName: Workshop
+  historySceneName: History Module
   simulationSceneName: WorkShop SImulation Module
   mainPanel: {fileID: 1163744328}
   optionsPanel: {fileID: 96565793}

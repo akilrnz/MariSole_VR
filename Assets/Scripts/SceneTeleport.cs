@@ -14,7 +14,7 @@ using UnityEngine.XR.Interaction.Toolkit.UI;
 public class SceneTeleport : MonoBehaviour
 {
     [Header("Destination")]
-    [SerializeField] private string sceneName = "Process-Testing";
+    [SerializeField] private string sceneName = "WorkShop SImulation Module";
 
     [Header("Platform Marker")]
     [SerializeField] private GameObject arrowPrefab;

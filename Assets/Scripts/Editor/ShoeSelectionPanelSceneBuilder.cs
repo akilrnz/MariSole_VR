@@ -24,7 +24,7 @@ public static class ShoeSelectionPanelSceneBuilder
             return;
 
         Scene scene = SceneManager.GetActiveScene();
-        if (!scene.IsValid() || scene.name != "Process-Testing")
+        if (!scene.IsValid() || scene.name != "WorkShop SImulation Module")
             return;
 
         ShoeSelectionPanel existing =
@@ -53,7 +53,7 @@ public static class ShoeSelectionPanelSceneBuilder
         Selection.activeGameObject = panel.gameObject;
 
         Debug.Log(
-            "Created an editable Shoe Selection Canvas in Process-Testing. " +
+            "Created an editable Shoe Selection Canvas in WorkShop SImulation Module. " +
             "Save the scene after positioning or redesigning it."
         );
     }
