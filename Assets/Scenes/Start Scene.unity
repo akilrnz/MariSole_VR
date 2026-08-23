@@ -3477,9 +3477,9 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: e73cd7d288c1f904cacd71ad8074cf06, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::StartMenuController
-  tutorialSceneName: Workshop
+  tutorialSceneName: Tutorial Module
   historySceneName: History Module
-  simulationSceneName: WorkShop SImulation Module
+  simulationSceneName: Workshop Module
   mainPanel: {fileID: 1163744328}
   optionsPanel: {fileID: 96565793}
   aboutPanel: {fileID: 79910497}

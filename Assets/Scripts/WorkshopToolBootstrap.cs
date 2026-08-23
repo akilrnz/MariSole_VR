@@ -54,7 +54,8 @@ public static class WorkshopToolBootstrap
             if (candidate == null)
                 continue;
 
-            if (candidate.name.Equals("Tools", StringComparison.OrdinalIgnoreCase))
+            if (candidate.name.Equals("Tools", StringComparison.OrdinalIgnoreCase) ||
+                candidate.name.Equals("ToolsGrabbingTable", StringComparison.OrdinalIgnoreCase))
             {
                 for (int childIndex = 0; childIndex < candidate.childCount; childIndex++)
                     toolRoots.Add(candidate.GetChild(childIndex).gameObject);

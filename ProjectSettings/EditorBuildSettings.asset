@@ -17,6 +17,12 @@ EditorBuildSettings:
   - enabled: 0
     path: Assets/Scenes/Testing.unity
     guid: e4034ea1221989645b37c1e7f53d7bff
+  - enabled: 1
+    path: Assets/Scenes/Tutorial Module.unity
+    guid: 34c16dca7f25a114e80ccb8903d7e9ce
+  - enabled: 1
+    path: Assets/Scenes/Workshop Module.unity
+    guid: 8d9ef500d69034a4b9ef2f337b7df25a
   m_configObjects:
     com.unity.input.settings.actions: {fileID: -944628639613478452, guid: 052faaac586de48259a63d0c4782560b, type: 3}
     com.unity.xr.management.loader_settings: {fileID: 11400000, guid: ff0bae0bc90701a42ba2ea7732fdbc68, type: 2}

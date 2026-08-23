@@ -10,9 +10,9 @@ public sealed class StartMenuController : MonoBehaviour
     private const string SelectedModeKey = "SelectedGameMode";
 
     [Header("Scenes")]
-    [SerializeField] private string tutorialSceneName = "Workshop";
+    [SerializeField] private string tutorialSceneName = "Tutorial Module";
     [SerializeField] private string historySceneName = "History Module";
-    [SerializeField] private string simulationSceneName = "WorkShop SImulation Module";
+    [SerializeField] private string simulationSceneName = "Workshop Module";
 
     [Header("Panels")]
     [SerializeField] private GameObject mainPanel;
