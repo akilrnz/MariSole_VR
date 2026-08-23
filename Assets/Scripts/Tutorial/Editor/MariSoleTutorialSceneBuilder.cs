@@ -9,6 +9,7 @@ using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 using UnityEngine.XR.Interaction.Toolkit;
 using UnityEngine.XR.Interaction.Toolkit.Interactables;
+using UnityEngine.XR.Interaction.Toolkit.Interactors;
 using UnityEngine.XR.Interaction.Toolkit.UI;
 
 public static class MariSoleTutorialSceneBuilder
@@ -177,10 +178,67 @@ public static class MariSoleTutorialSceneBuilder
         mainCanvas.transform.rotation = Quaternion.LookRotation(Vector3.ProjectOnPlane(camera.transform.forward, Vector3.up).normalized, Vector3.up);
 
         EnsureBuildScenes();
+        ConfigureHandPokeInteractorsInternal();
         EditorSceneManager.MarkSceneDirty(scene);
         EditorSceneManager.SaveScene(scene);
         Selection.activeGameObject = system;
         Debug.Log("MariSole VR Tutorial System built and saved. Existing workshop geometry, lighting, materials, and environment assets were not modified.");
+    }
+
+    [MenuItem("MariSole/Tutorial/Configure Hand Poke Interactors")]
+    public static void ConfigureHandPokeInteractors()
+    {
+        Scene scene = SceneManager.GetActiveScene();
+        if (!scene.IsValid() || scene.name != SceneName)
+        {
+            Debug.LogError("Open the 'Tutorial Module' scene before configuring hand poke interaction.");
+            return;
+        }
+
+        if (!ConfigureHandPokeInteractorsInternal())
+            return;
+
+        EditorSceneManager.MarkSceneDirty(scene);
+        EditorSceneManager.SaveScene(scene);
+        Debug.Log("Left and right XR Poke Interactors are aligned to the animated index fingertips and saved.");
+    }
+
+    private static bool ConfigureHandPokeInteractorsInternal()
+    {
+        XRPokeInteractor leftPoke = FindExact("Poke Interactor", "Left Controller")?.GetComponent<XRPokeInteractor>();
+        XRPokeInteractor rightPoke = FindExact("Poke Interactor", "Right Controller")?.GetComponent<XRPokeInteractor>();
+        Transform leftTip = FindExact("hands:b_l_index_ignore")?.transform;
+        Transform rightTip = FindExact("hands:b_r_index_ignore")?.transform;
+
+        if (leftPoke == null || rightPoke == null || leftTip == null || rightTip == null)
+        {
+            Debug.LogError("Could not find both XR Poke Interactors and animated index fingertip bones.");
+            return false;
+        }
+
+        ConfigurePoke(leftPoke, leftTip, "Left Hand Index Poke Point");
+        ConfigurePoke(rightPoke, rightTip, "Right Hand Index Poke Point");
+        return true;
+    }
+
+    private static void ConfigurePoke(XRPokeInteractor poke, Transform fingertip, string pointName)
+    {
+        DeleteChildrenNamed(fingertip, pointName);
+        GameObject point = Child(fingertip, pointName);
+        point.transform.localPosition = Vector3.zero;
+        point.transform.localRotation = Quaternion.identity;
+        point.transform.localScale = Vector3.one;
+
+        Undo.RecordObject(poke, "Align XR poke to hand fingertip");
+        poke.attachTransform = point.transform;
+        poke.pokeDepth = 0.08f;
+        poke.pokeWidth = 0.012f;
+        poke.pokeSelectWidth = 0.018f;
+        poke.pokeHoverRadius = 0.02f;
+        poke.pokeInteractionOffset = 0.003f;
+        poke.enableUIInteraction = true;
+        poke.clickUIOnDown = true;
+        EditorUtility.SetDirty(poke);
     }
 
     private static void ConfigureAllTableTools(GameObject table)
@@ -198,6 +256,18 @@ public static class MariSoleTutorialSceneBuilder
                 AddBoundsCollider(tool);
             if (tool.GetComponent<XRGrabInteractable>() == null)
                 Undo.AddComponent<XRGrabInteractable>(tool);
+
+            if (tool.name.ToLowerInvariant().Contains("scissor") && tool.transform.Find("CutPoint") == null)
+            {
+                GameObject cutPoint = Child(tool.transform, "CutPoint");
+                Renderer[] bladeRenderers = tool.GetComponentsInChildren<Renderer>(true);
+                if (bladeRenderers.Length > 0)
+                {
+                    Vector3 center = Vector3.zero;
+                    foreach (Renderer bladeRenderer in bladeRenderers) center += bladeRenderer.bounds.center;
+                    cutPoint.transform.position = center / bladeRenderers.Length;
+                }
+            }
         }
     }
 
@@ -404,6 +474,21 @@ public static class MariSoleTutorialSceneBuilder
         foreach (Transform candidate in Object.FindObjectsByType<Transform>(FindObjectsInactive.Include, FindObjectsSortMode.None))
             if (candidate.name == name)
                 return candidate.gameObject;
+        return null;
+    }
+
+    private static GameObject FindExact(string name, string ancestorName)
+    {
+        foreach (Transform candidate in Object.FindObjectsByType<Transform>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+        {
+            if (candidate.name != name) continue;
+            Transform ancestor = candidate.parent;
+            while (ancestor != null)
+            {
+                if (ancestor.name == ancestorName) return candidate.gameObject;
+                ancestor = ancestor.parent;
+            }
+        }
         return null;
     }
 

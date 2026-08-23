@@ -214,7 +214,14 @@ public sealed class MariSoleTutorialManager : MonoBehaviour
             panels[panelIndex].SetActive(true);
 
         if (objectivesCanvas != null)
+        {
             objectivesCanvas.SetActive(next != MariSoleTutorialState.Welcome && next != MariSoleTutorialState.Complete);
+            if (objectivesCanvas.activeSelf && playerCamera != null && objectivesCanvas.transform.parent == playerCamera.transform)
+            {
+                objectivesCanvas.transform.localPosition = new Vector3(-0.88f, -0.17f, 1.8f);
+                objectivesCanvas.transform.localRotation = Quaternion.identity;
+            }
+        }
 
         for (int i = 0; i < movementMarkers.Length; i++)
         {
@@ -277,7 +284,7 @@ public sealed class MariSoleTutorialManager : MonoBehaviour
         if (completed[index])
             return $"<color=#2F7D32>✓ {label}</color>";
         if (current)
-            return $"<b><color=#C47A2C>◉ {label}</color></b>";
+            return $"<b><color=#C47A2C>● {label}</color></b>";
         return $"<color=#6D6259>○ {label}</color>";
     }
 
