@@ -51,20 +51,17 @@ public static class MariSoleTutorialSceneBuilder
         GameObject panelsRoot = Child(system.transform, "TutorialPanels");
         GameObject markersRoot = Child(system.transform, "MovementMarkers (References Existing Markers)");
         GameObject grabRoot = Child(system.transform, "GrabTutorial");
-        GameObject interactionRoot = Child(system.transform, "InteractionTutorial");
 
         GameObject uiRoot = new("TutorialUI");
         Canvas mainCanvas = CreateWorldCanvas(uiRoot.transform, "Main Tutorial Canvas", new Vector2(820, 610), 0.0018f);
         var panelObjects = new List<GameObject>
         {
-            CreatePanel(mainCanvas.transform, "WelcomePanel", "WELCOME TO MARISOLE", "<b>Welcome, Shoemaker!</b>\n\nWelcome to the MariSole virtual shoemaking workshop.\n\nBefore starting, let's learn the basic VR controls.", "START"),
-            CreatePanel(mainCanvas.transform, "LookPanel", "LOOK AROUND", "<b>EXPLORE YOUR SURROUNDINGS</b>\n\nMove your head to look around the workshop.\n\nWhen you're ready, look toward the highlighted arrow.", null),
-            CreatePanel(mainCanvas.transform, "ControllerPanel", "KNOW YOUR CONTROLLER", "Your VR controllers let you move and interact.\n\n<b>LEFT CONTROLLER</b>\nThumbstick — move around\n\n<b>RIGHT CONTROLLER</b>\nGrip — grab objects\nTrigger — interact", "CONTINUE"),
-            CreatePanel(mainCanvas.transform, "MovementPanel", "MOVEMENT", "<b>MOVE AROUND</b>\n\nUse the LEFT THUMBSTICK.\nPush forward and follow the glowing arrows.\n\nReach Marker 1, Marker 2, then Marker 3 in order.", null),
-            CreatePanel(mainCanvas.transform, "GrabPanel", "GRAB", "<b>PICK UP AN OBJECT</b>\n\nLook at the highlighted hammer on the tool table.\n\nHold the GRIP button to pick it up. Try it now!", null),
-            CreatePanel(mainCanvas.transform, "ReleasePanel", "RELEASE", "<b>LET GO OF THE OBJECT</b>\n\nRelease the GRIP button and place the hammer inside the glowing placement zone on the workbench.", null),
-            CreatePanel(mainCanvas.transform, "InteractPanel", "INTERACT", "<b>USE AN OBJECT</b>\n\nPoint at the highlighted tutorial button.\nPress the TRIGGER button to interact.", null),
-            CreatePanel(mainCanvas.transform, "CompletePanel", "TUTORIAL COMPLETE", "<b>GREAT JOB, SHOEMAKER!</b>\n\n✓ Look Around   ✓ Move Around\n✓ Grab   ✓ Release   ✓ Interact\n\nYou are ready to begin the shoemaking experience.", "ENTER WORKSHOP")
+            CreatePanel(mainCanvas.transform, "WelcomePanel", "WELCOME TO MARISOLE", "<b>Welcome, Shoemaker!</b>\n\nBefore exploring the virtual workshop, let's learn how to walk and use your VR controllers.", "START"),
+            CreatePanel(mainCanvas.transform, "MovementPanel", "LEARN HOW TO WALK", "Use the <b>LEFT CONTROLLER THUMBSTICK</b> to move.\n\nFollow the existing glowing arrows and reach Marker 1, Marker 2, then Marker 3 in order.", null),
+            CreatePanel(mainCanvas.transform, "LookPanel", "GREAT! YOU CAN NOW EXPLORE", "<b>LEARN HOW TO LOOK AROUND</b>\n\nPush the <b>RIGHT CONTROLLER JOYSTICK</b> left or right to turn and explore the virtual room.", null),
+            CreatePanel(mainCanvas.transform, "ClickPanel", "LEARN HOW TO CLICK BUTTONS", "Point your controller or index finger toward a button.\n\nUse the <b>TRIGGER</b> or poke the button with your index finger.\n\nTry the button below.", "TRY CLICKING"),
+            CreatePanel(mainCanvas.transform, "GrabPanel", "LEARN HOW TO GRAB", "Grabbing is essential for handling materials in the shoemaking simulation.\n\nGo to the <b>ToolsGrabbingTable</b> and pick up the highlighted existing tool using the <b>GRIP</b> button.", null),
+            CreatePanel(mainCanvas.transform, "CompletePanel", "TUTORIAL COMPLETE", "<b>GREAT JOB, SHOEMAKER!</b>\n\n✓ Walked through all markers\n✓ Looked around using the right joystick\n✓ Clicked a VR button\n✓ Grabbed an existing workshop tool\n\nYou are ready for the workshop simulation.", "ENTER WORKSHOP")
         };
         mainCanvas.transform.SetParent(panelsRoot.transform, true);
 
@@ -80,7 +77,7 @@ public static class MariSoleTutorialSceneBuilder
         TMP_Text objectiveList = Text(objectives.transform, "Objectives", string.Empty, 28, FontStyles.Normal, TextAlignmentOptions.TopLeft);
         objectiveList.richText = true;
         SetRect(objectiveList.rectTransform, new Vector2(16, -10), new Vector2(385, 390));
-        TMP_Text progress = Text(objectives.transform, "Progress", "Progress: 0 / 7", 31, FontStyles.Bold, TextAlignmentOptions.Center);
+        TMP_Text progress = Text(objectives.transform, "Progress", "Progress: 0 / 6", 31, FontStyles.Bold, TextAlignmentOptions.Center);
         SetRect(progress.rectTransform, new Vector2(0, -250), new Vector2(400, 60));
 
         EnsureEventSystem(uiRoot.transform);
@@ -91,31 +88,29 @@ public static class MariSoleTutorialSceneBuilder
         for (int i = 0; i < markerObjects.Length; i++)
         {
             GameObject markerObject = markerObjects[i];
-            markerObject.name = $"Movement Marker #{i + 1}";
-            Transform previousArrow = markerObject.transform.Find($"Existing Arrow Asset - Marker {i + 1}");
-            if (previousArrow != null) Object.DestroyImmediate(previousArrow.gameObject);
             Collider collider = markerObject.GetComponent<Collider>() ?? markerObject.AddComponent<SphereCollider>();
             collider.isTrigger = true;
 
-            GameObject arrow = arrowPrefab != null
-                ? (GameObject)PrefabUtility.InstantiatePrefab(arrowPrefab, markerObject.transform)
-                : GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            arrow.name = $"Existing Arrow Asset - Marker {i + 1}";
-            arrow.transform.SetParent(markerObject.transform, false);
-            arrow.transform.localPosition = new Vector3(0, 8f, 0);
-            arrow.transform.localRotation = Quaternion.Euler(0, 0, 90);
-            arrow.transform.localScale = Vector3.one * 24f;
+            Transform existingArrow = markerObject.transform.Find($"Existing Arrow Asset - Marker {i + 1}");
+            GameObject arrow = existingArrow != null ? existingArrow.gameObject : null;
+            if (arrow == null)
+            {
+                arrow = arrowPrefab != null
+                    ? (GameObject)PrefabUtility.InstantiatePrefab(arrowPrefab, markerObject.transform)
+                    : GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+                arrow.name = $"Existing Arrow Asset - Marker {i + 1}";
+                arrow.transform.SetParent(markerObject.transform, false);
+                arrow.transform.localPosition = new Vector3(0, 8f, 0);
+                arrow.transform.localRotation = Quaternion.Euler(0, 0, 90);
+                arrow.transform.localScale = Vector3.one * 24f;
+            }
 
-            MariSoleMovementMarker previousMarker = markerObject.GetComponent<MariSoleMovementMarker>();
-            if (previousMarker != null) Object.DestroyImmediate(previousMarker);
-            markers[i] = markerObject.AddComponent<MariSoleMovementMarker>();
+            markers[i] = markerObject.GetComponent<MariSoleMovementMarker>() ??
+                         markerObject.AddComponent<MariSoleMovementMarker>();
             markers[i].Configure(manager, i, arrow);
             GameObject reference = Child(markersRoot.transform, $"Marker {i + 1} → {markerObject.name}");
             reference.transform.position = markerObject.transform.position;
         }
-
-        GameObject lookTarget = Child(system.transform, "Look Target (Marker 1 Arrow)");
-        lookTarget.transform.position = marker1.transform.position + Vector3.up * 1.35f;
 
         GameObject hammer = table.transform.Find("Hammer")?.gameObject;
         if (hammer == null) hammer = table.transform.GetChild(0).gameObject;
@@ -130,25 +125,18 @@ public static class MariSoleTutorialSceneBuilder
 
         GameObject grabReference = Child(grabRoot.transform, $"Tutorial Grab Target → {hammer.name}");
         grabReference.transform.position = hammer.transform.position;
-        GameObject zoneObject = Child(grabRoot.transform, "PlacementZone");
-        zoneObject.transform.position = table.transform.position + new Vector3(0f, 0.48f, 0f);
-        BoxCollider zoneCollider = zoneObject.AddComponent<BoxCollider>();
-        zoneCollider.isTrigger = true;
-        zoneCollider.size = new Vector3(2.35f, 0.45f, 1.35f);
-        var zone = zoneObject.AddComponent<MariSolePlacementZone>();
-        zone.Configure(hammer.transform);
-        AddZoneVisual(zoneObject.transform, new Vector3(2.35f, 0.025f, 1.35f));
-
-        GameObject interaction = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-        interaction.name = "InteractionTarget";
-        interaction.transform.SetParent(interactionRoot.transform, false);
-        interaction.transform.position = table.transform.position + new Vector3(0.95f, 0.62f, 0f);
-        interaction.transform.localScale = new Vector3(0.22f, 0.08f, 0.22f);
-        interaction.GetComponent<Renderer>().sharedMaterial = CreateMaterial("TutorialInteractionLeather", Leather, true);
-        XRSimpleInteractable simple = interaction.AddComponent<XRSimpleInteractable>();
-        GameObject interactIndicator = CreateIndicator(interaction.transform, "INTERACT Indicator", arrowPrefab, "INTERACT");
-        MariSoleHighlight interactHighlight = interaction.AddComponent<MariSoleHighlight>();
-        interactHighlight.Configure(interactIndicator);
+        GameObject tableGlow = Child(grabRoot.transform, "Glowing Grab Placement (On ToolsGrabbingTable)");
+        Bounds grabBounds = CalculateWorldBounds(hammer);
+        tableGlow.transform.position = new Vector3(
+            grabBounds.center.x,
+            grabBounds.min.y + 0.004f,
+            grabBounds.center.z);
+        Vector3 glowSize = new(
+            Mathf.Max(0.35f, grabBounds.size.x + 0.18f),
+            0.018f,
+            Mathf.Max(0.35f, grabBounds.size.z + 0.18f));
+        AddZoneVisual(tableGlow.transform, glowSize);
+        tableGlow.SetActive(false);
 
         SerializedObject serialized = new(manager);
         serialized.FindProperty("playerCamera").objectReferenceValue = camera;
@@ -160,17 +148,14 @@ public static class MariSoleTutorialSceneBuilder
         panels.arraySize = panelObjects.Count;
         for (int i = 0; i < panelObjects.Count; i++) panels.GetArrayElementAtIndex(i).objectReferenceValue = panelObjects[i];
         serialized.FindProperty("startButton").objectReferenceValue = panelObjects[0].GetComponentInChildren<Button>(true);
-        serialized.FindProperty("continueButton").objectReferenceValue = panelObjects[2].GetComponentInChildren<Button>(true);
-        serialized.FindProperty("enterWorkshopButton").objectReferenceValue = panelObjects[7].GetComponentInChildren<Button>(true);
-        serialized.FindProperty("lookTarget").objectReferenceValue = lookTarget.transform;
+        serialized.FindProperty("clickPracticeButton").objectReferenceValue = panelObjects[3].GetComponentInChildren<Button>(true);
+        serialized.FindProperty("enterWorkshopButton").objectReferenceValue = panelObjects[5].GetComponentInChildren<Button>(true);
         SerializedProperty markerArray = serialized.FindProperty("movementMarkers");
         markerArray.arraySize = 3;
         for (int i = 0; i < 3; i++) markerArray.GetArrayElementAtIndex(i).objectReferenceValue = markers[i];
         serialized.FindProperty("grabTarget").objectReferenceValue = grab;
-        serialized.FindProperty("placementZone").objectReferenceValue = zone;
-        serialized.FindProperty("interactionTarget").objectReferenceValue = simple;
         serialized.FindProperty("grabHighlight").objectReferenceValue = grabHighlight;
-        serialized.FindProperty("interactionHighlight").objectReferenceValue = interactHighlight;
+        serialized.FindProperty("tablePlacementGlow").objectReferenceValue = tableGlow;
         serialized.FindProperty("nextSceneName").stringValue = "Workshop Module";
         serialized.ApplyModifiedPropertiesWithoutUndo();
 
@@ -287,6 +272,18 @@ public static class MariSoleTutorialSceneBuilder
         BoxCollider collider = root.AddComponent<BoxCollider>();
         collider.center = bounds.center;
         collider.size = bounds.size;
+    }
+
+    private static Bounds CalculateWorldBounds(GameObject root)
+    {
+        Renderer[] renderers = root.GetComponentsInChildren<Renderer>(true);
+        if (renderers.Length == 0)
+            return new Bounds(root.transform.position, Vector3.one * 0.35f);
+
+        Bounds bounds = renderers[0].bounds;
+        for (int i = 1; i < renderers.Length; i++)
+            bounds.Encapsulate(renderers[i].bounds);
+        return bounds;
     }
 
     private static Canvas CreateWorldCanvas(Transform parent, string name, Vector2 size, float scale)
