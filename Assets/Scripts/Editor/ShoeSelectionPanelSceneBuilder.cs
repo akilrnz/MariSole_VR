@@ -33,6 +33,18 @@ public static class ShoeSelectionPanelSceneBuilder
             );
         if (existing != null)
         {
+            GameObject board = GameObject.Find("ShoeSelectionBoard");
+            if (board != null && !existing.transform.IsChildOf(board.transform))
+            {
+                Undo.SetTransformParent(
+                    existing.transform,
+                    board.transform,
+                    "Attach shoe selection canvas to board");
+                existing.transform.localPosition = Vector3.zero;
+                existing.transform.localRotation = Quaternion.identity;
+                EditorSceneManager.MarkSceneDirty(scene);
+            }
+
             Selection.activeGameObject = existing.gameObject;
             return;
         }

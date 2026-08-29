@@ -531,14 +531,27 @@ public class TracingAssessmentPanel : MonoBehaviour
 
     private void LateUpdate()
     {
+        if (GetComponentInParent<WorkshopAssistantAnchor>() != null)
+        {
+            transform.localRotation = Quaternion.identity;
+            return;
+        }
+
         if (Camera.main == null)
         {
             return;
         }
 
-        Vector3 cameraForward = Camera.main.transform.forward;
-        Vector3 cameraUp = Camera.main.transform.up;
-        transform.rotation = Quaternion.LookRotation(cameraForward, cameraUp);
+        Vector3 cameraForward = Vector3.ProjectOnPlane(
+            Camera.main.transform.forward,
+            Vector3.up);
+        if (cameraForward.sqrMagnitude > 0.0001f)
+            transform.rotation = Quaternion.LookRotation(cameraForward, Vector3.up);
+    }
+
+    public void SetGuidancePrompt(string message)
+    {
+        SetPrompt(message);
     }
 
     private void SetPrompt(string message)

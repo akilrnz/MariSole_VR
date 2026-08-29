@@ -68,6 +68,7 @@ public class PatternManager : MonoBehaviour
         if (scenePatternRoot != null)
         {
             activeScenePatternRoot = scenePatternRoot;
+            EnsureDirectPatternManagers(activeScenePatternRoot.transform);
             List<PatternCompletionManager> discoveredPatterns = new();
             CollectPatternManagers(
                 activeScenePatternRoot.transform,
@@ -77,10 +78,22 @@ public class PatternManager : MonoBehaviour
             scenePatterns = OrderScenePatterns(shoe, scenePatterns);
 
             List<PatternCompletionManager> configuredPatterns = new();
+            TracePoint tracePointTemplate =
+                shoePatternsDatabase.GetComponentInChildren<TracePoint>(true);
             foreach (PatternCompletionManager scenePattern in scenePatterns)
             {
                 int tracePointCount = scenePattern
                     .GetComponentsInChildren<TracePoint>(true).Length;
+                if (tracePointCount == 0 &&
+                    RuntimePatternTracePointGenerator.TryGenerate(
+                        scenePattern,
+                        tracePointTemplate
+                    ))
+                {
+                    tracePointCount = scenePattern
+                        .GetComponentsInChildren<TracePoint>(true).Length;
+                }
+
                 if (tracePointCount == 0)
                 {
                     Debug.LogWarning(
@@ -424,6 +437,30 @@ public class PatternManager : MonoBehaviour
 
         for (int i = 0; i < parent.childCount; i++)
             CollectPatternManagers(parent.GetChild(i), results);
+    }
+
+    private static void EnsureDirectPatternManagers(Transform shoeRoot)
+    {
+        // Each direct child of a ShoePatterns_DB shoe root represents one
+        // pattern. This lets a newly added mesh join the tracing sequence even
+        // before the scene author manually adds PatternCompletionManager.
+        for (int i = 0; i < shoeRoot.childCount; i++)
+        {
+            Transform patternRoot = shoeRoot.GetChild(i);
+            if (patternRoot.GetComponentInChildren<PatternCompletionManager>(true) != null ||
+                patternRoot.GetComponentInChildren<MeshFilter>(true) == null)
+            {
+                continue;
+            }
+
+            PatternCompletionManager manager =
+                patternRoot.gameObject.AddComponent<PatternCompletionManager>();
+            Debug.Log(
+                $"Added runtime PatternCompletionManager to " +
+                $"{shoeRoot.name}/{patternRoot.name}.",
+                manager
+            );
+        }
     }
 
     private static GameObject FindTracePointGroup(

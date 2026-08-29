@@ -12,7 +12,7 @@ public class ShoeSelectionPanel : MonoBehaviour
     [SerializeField] private Transform buttonContainer;
     [SerializeField] private ShoeSelectionButton buttonTemplate;
     [SerializeField] private float buttonSpacing = 82f;
-    [SerializeField] private bool faceCamera = true;
+    [SerializeField] private bool faceCamera = false;
 
     private void Awake()
     {
@@ -39,8 +39,9 @@ public class ShoeSelectionPanel : MonoBehaviour
             typeof(ShoeSelectionPanel)
         );
 
+        Transform board = GameObject.Find("ShoeSelectionBoard")?.transform;
         Transform table = GameObject.Find("Tracing Table")?.transform;
-        if (table != null)
+        if (table != null && board == null)
         {
             canvasObject.transform.SetParent(table, false);
             canvasObject.transform.localPosition = new Vector3(0f, 1.15f, 0.45f);
@@ -49,6 +50,17 @@ public class ShoeSelectionPanel : MonoBehaviour
         RectTransform canvasRect = canvasObject.GetComponent<RectTransform>();
         canvasRect.sizeDelta = new Vector2(720f, 500f);
         canvasRect.localScale = Vector3.one * 0.0012f;
+
+        if (board != null)
+        {
+            canvasObject.transform.SetPositionAndRotation(
+                board.position,
+                board.rotation
+            );
+            // Preserve the intended world size even when the board mesh uses
+            // a large or non-uniform scale.
+            canvasObject.transform.SetParent(board, true);
+        }
 
         Canvas canvas = canvasObject.GetComponent<Canvas>();
         canvas.renderMode = RenderMode.WorldSpace;
@@ -66,8 +78,21 @@ public class ShoeSelectionPanel : MonoBehaviour
         return panel;
     }
 
+    private void AttachToDedicatedBoard()
+    {
+        Transform board = GameObject.Find("ShoeSelectionBoard")?.transform;
+        if (board == null || transform == board || transform.IsChildOf(board))
+            return;
+
+        // The scene-authored canvas is already visually positioned on the
+        // board. Preserve that world pose and scale when organizing it under
+        // the board at runtime.
+        transform.SetParent(board, true);
+    }
+
     private void Start()
     {
+        AttachToDedicatedBoard();
         session ??= WorkshopSessionManager.Instance ??
                     FindFirstObjectByType<WorkshopSessionManager>(
                         FindObjectsInactive.Include

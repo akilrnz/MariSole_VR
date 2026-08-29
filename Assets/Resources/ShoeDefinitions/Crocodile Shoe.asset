@@ -14,20 +14,35 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::ShoeDefinition
   shoeId: crocodile
   displayName: Crocodile Shoe
-  description: Current workshop shoe using the existing four-pattern tracing set.
+  description: Current workshop shoe using the existing pattern tracing set.
   thumbnail: {fileID: 0}
   patterns:
   - patternId: front_vamp
     displayName: Front Vamp
     patternPrefab: {fileID: 919132149155446097, guid: ebcdab807412a3b47b1bb83d833a8ad1, type: 3}
+  - patternId: rsideoutv3
+    displayName: Right Side Outer
+    patternPrefab: {fileID: 0}
   - patternId: side_quarter_1
     displayName: Side Quarter 1
     patternPrefab: {fileID: 0}
   - patternId: side_quarter_2
     displayName: Side Quarter 2
     patternPrefab: {fileID: 0}
+  - patternId: collar
+    displayName: Collar
+    patternPrefab: {fileID: 0}
   - patternId: sockliner
     displayName: Sockliner
+    patternPrefab: {fileID: 0}
+  - patternId: side_inner_1
+    displayName: Side 1
+    patternPrefab: {fileID: 0}
+  - patternId: side_inner_2
+    displayName: Side 2
+    patternPrefab: {fileID: 0}
+  - patternId: tongue
+    displayName: Tongue
     patternPrefab: {fileID: 0}
   leatherPrefab: {fileID: 0}
   leatherMaterial: {fileID: 0}

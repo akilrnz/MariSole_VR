@@ -20,7 +20,7 @@ MonoBehaviour:
   - patternId: shoeppart1
     displayName: Shoe Part 1
     patternPrefab: {fileID: 0}
-  - patternId: shoeppart2v2
+  - patternId: shoeppart2
     displayName: Shoe Part 2
     patternPrefab: {fileID: 0}
   - patternId: shoerightppart3

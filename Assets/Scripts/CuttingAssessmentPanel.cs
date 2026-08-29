@@ -53,6 +53,7 @@ public sealed class CuttingAssessmentPanel : MonoBehaviour
 
         CuttingAssessmentPanel panel = canvasObject.GetComponent<CuttingAssessmentPanel>();
         panel.Build(canvasRect);
+        WorkshopAssistantAnchor.FindOrCreate().AttachPanel(panel.transform);
         canvasObject.SetActive(false);
         return panel;
     }
@@ -170,12 +171,20 @@ public sealed class CuttingAssessmentPanel : MonoBehaviour
 
     private void LateUpdate()
     {
+        if (GetComponentInParent<WorkshopAssistantAnchor>() != null)
+        {
+            transform.localRotation = Quaternion.identity;
+            return;
+        }
+
         if (Camera.main == null)
             return;
 
-        transform.rotation = Quaternion.LookRotation(
+        Vector3 flatForward = Vector3.ProjectOnPlane(
             Camera.main.transform.forward,
-            Camera.main.transform.up);
+            Vector3.up);
+        if (flatForward.sqrMagnitude > 0.0001f)
+            transform.rotation = Quaternion.LookRotation(flatForward, Vector3.up);
     }
 
     private void OnRetryClicked()

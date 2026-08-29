@@ -7,6 +7,7 @@ using UnityEngine.XR.Interaction.Toolkit.Interactables;
 [RequireComponent(typeof(XRGrabInteractable))]
 public class LeatherRespawn : MonoBehaviour
 {
+    public event Action LeatherGrabbed;
     public event Action LeatherPlaced;
 
     public Transform respawnPoint;
@@ -63,6 +64,7 @@ public class LeatherRespawn : MonoBehaviour
 
         switcher?.SetHanging();
         snapZone?.SetGuideVisible(true);
+        LeatherGrabbed?.Invoke();
     }
 
     private void OnRelease(SelectExitEventArgs args)
