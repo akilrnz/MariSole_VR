@@ -1,7 +1,6 @@
 using TMPro;
 using UnityEngine;
 using UnityEngine.SceneManagement;
-using UnityEngine.UI;
 using UnityEngine.XR;
 using UnityEngine.XR.Interaction.Toolkit;
 using UnityEngine.XR.Interaction.Toolkit.Interactables;
@@ -13,7 +12,7 @@ public enum MariSoleTutorialState
     Marker2,
     Marker3,
     Look,
-    Click,
+    TimedPrompt,
     Grab,
     Complete
 }
@@ -27,17 +26,24 @@ public sealed class MariSoleTutorialManager : MonoBehaviour
     [SerializeField] private GameObject objectivesCanvas;
     [SerializeField] private TMP_Text objectivesText;
     [SerializeField] private TMP_Text progressText;
+    [SerializeField] private TMP_Text countdownText;
     [SerializeField] private GameObject[] panels = new GameObject[6];
-    [SerializeField] private Button startButton;
-    [SerializeField] private Button clickPracticeButton;
-    [SerializeField] private Button enterWorkshopButton;
+    [SerializeField] private XRSimpleInteractable enterWorkshopButton;
+
+    [Header("Automatic panel timing")]
+    [SerializeField, Min(0.5f)] private float welcomeSeconds = 5f;
+    [SerializeField, Min(0.5f)] private float lookSeconds = 8f;
+    [SerializeField, Min(0.5f)] private float instructionSeconds = 6f;
+    [SerializeField, Min(0.1f)] private float panelFollowSpeed = 6f;
+    [SerializeField, Min(0.5f)] private float panelDistance = 1.9f;
+    [SerializeField] private float panelVerticalOffset = -0.05f;
 
     [Header("Ordered objectives")]
     [SerializeField] private MariSoleMovementMarker[] movementMarkers =
         new MariSoleMovementMarker[3];
-    [SerializeField] private XRGrabInteractable grabTarget;
-    [SerializeField] private MariSoleHighlight grabHighlight;
-    [SerializeField] private GameObject tablePlacementGlow;
+    [SerializeField] private XRGrabInteractable[] grabTargets =
+        System.Array.Empty<XRGrabInteractable>();
+    [SerializeField] private GameObject tableGrabIndicator;
 
     [Header("Completion")]
     [SerializeField] private string nextSceneName = "Workshop Module";
@@ -49,6 +55,9 @@ public sealed class MariSoleTutorialManager : MonoBehaviour
     private MariSoleTutorialState state = MariSoleTutorialState.Welcome;
     private InputDevice rightController;
     private float turnStickTimer;
+    private float stateTimer;
+    private int displayedCountdownSecond = -1;
+    private bool panelPositionInitialized;
 
     public MariSoleTutorialState CurrentState => state;
 
@@ -66,13 +75,11 @@ public sealed class MariSoleTutorialManager : MonoBehaviour
     {
         if (state == MariSoleTutorialState.Look)
             UpdateRightStickLookObjective();
+
+        UpdateTimedStep();
     }
 
-    public void StartTutorial()
-    {
-        if (state == MariSoleTutorialState.Welcome)
-            SetState(MariSoleTutorialState.Marker1);
-    }
+    private void LateUpdate() => FollowPlayer();
 
     public void ReachMarker(int markerIndex)
     {
@@ -92,17 +99,9 @@ public sealed class MariSoleTutorialManager : MonoBehaviour
             MariSoleMarkerVisualState.Completed);
 
         SetState(markerIndex < 2
-            ? (MariSoleTutorialState)((int)MariSoleTutorialState.Marker1 + markerIndex + 1)
+            ? (MariSoleTutorialState)(
+                (int)MariSoleTutorialState.Marker1 + markerIndex + 1)
             : MariSoleTutorialState.Look);
-    }
-
-    public void CompleteClickPractice()
-    {
-        if (state != MariSoleTutorialState.Click)
-            return;
-
-        completed[4] = true;
-        SetState(MariSoleTutorialState.Grab);
     }
 
     public void EnterWorkshop()
@@ -122,18 +121,67 @@ public sealed class MariSoleTutorialManager : MonoBehaviour
 
     private void BindEvents()
     {
-        startButton?.onClick.AddListener(StartTutorial);
-        clickPracticeButton?.onClick.AddListener(CompleteClickPractice);
-        enterWorkshopButton?.onClick.AddListener(EnterWorkshop);
-        grabTarget?.selectEntered.AddListener(OnGrabbed);
+        enterWorkshopButton?.selectEntered.AddListener(OnEnterWorkshopSelected);
+        foreach (XRGrabInteractable target in grabTargets)
+            target?.selectEntered.AddListener(OnGrabbed);
     }
 
     private void UnbindEvents()
     {
-        startButton?.onClick.RemoveListener(StartTutorial);
-        clickPracticeButton?.onClick.RemoveListener(CompleteClickPractice);
-        enterWorkshopButton?.onClick.RemoveListener(EnterWorkshop);
-        grabTarget?.selectEntered.RemoveListener(OnGrabbed);
+        enterWorkshopButton?.selectEntered.RemoveListener(OnEnterWorkshopSelected);
+        foreach (XRGrabInteractable target in grabTargets)
+            target?.selectEntered.RemoveListener(OnGrabbed);
+    }
+
+    private void OnEnterWorkshopSelected(SelectEnterEventArgs args) =>
+        EnterWorkshop();
+
+    private void UpdateTimedStep()
+    {
+        float duration = state switch
+        {
+            MariSoleTutorialState.Welcome => welcomeSeconds,
+            MariSoleTutorialState.Look => lookSeconds,
+            MariSoleTutorialState.TimedPrompt => instructionSeconds,
+            _ => 0f
+        };
+
+        if (duration <= 0f)
+        {
+            if (countdownText != null)
+                countdownText.gameObject.SetActive(false);
+            return;
+        }
+
+        stateTimer += Time.unscaledDeltaTime;
+        float remaining = Mathf.Max(0f, duration - stateTimer);
+        int remainingSecond = Mathf.CeilToInt(remaining);
+        if (countdownText != null && displayedCountdownSecond != remainingSecond)
+        {
+            displayedCountdownSecond = remainingSecond;
+            countdownText.gameObject.SetActive(true);
+            countdownText.text = state == MariSoleTutorialState.Complete
+                ? $"Entering workshop in {remainingSecond}..."
+                : $"Continuing in {remainingSecond}...";
+        }
+
+        if (stateTimer < duration)
+            return;
+
+        switch (state)
+        {
+            case MariSoleTutorialState.Welcome:
+                SetState(MariSoleTutorialState.Marker1);
+                break;
+            case MariSoleTutorialState.Look:
+                completed[3] = true;
+                SetState(MariSoleTutorialState.TimedPrompt);
+                break;
+            case MariSoleTutorialState.TimedPrompt:
+                completed[4] = true;
+                SetState(MariSoleTutorialState.Grab);
+                break;
+        }
     }
 
     private void UpdateRightStickLookObjective()
@@ -155,7 +203,8 @@ public sealed class MariSoleTutorialManager : MonoBehaviour
             return;
 
         completed[3] = true;
-        SetState(MariSoleTutorialState.Click);
+        turnStickTimer = 0f;
+        UpdateObjectives();
     }
 
     private void OnGrabbed(SelectEnterEventArgs args)
@@ -164,30 +213,28 @@ public sealed class MariSoleTutorialManager : MonoBehaviour
             return;
 
         completed[5] = true;
+        if (tableGrabIndicator != null)
+            tableGrabIndicator.SetActive(false);
         SetState(MariSoleTutorialState.Complete);
     }
 
     private void SetState(MariSoleTutorialState next)
     {
+        bool keepPanelTimer = state != next &&
+                              GetPanelIndex(state) == GetPanelIndex(next);
         state = next;
         turnStickTimer = 0f;
+        if (!keepPanelTimer)
+        {
+            stateTimer = 0f;
+            displayedCountdownSecond = -1;
+        }
 
         foreach (GameObject panel in panels)
             if (panel != null)
                 panel.SetActive(false);
 
-        int panelIndex = next switch
-        {
-            MariSoleTutorialState.Welcome => 0,
-            MariSoleTutorialState.Marker1 or
-            MariSoleTutorialState.Marker2 or
-            MariSoleTutorialState.Marker3 => 1,
-            MariSoleTutorialState.Look => 2,
-            MariSoleTutorialState.Click => 3,
-            MariSoleTutorialState.Grab => 4,
-            MariSoleTutorialState.Complete => 5,
-            _ => -1
-        };
+        int panelIndex = GetPanelIndex(next);
 
         if (panelIndex >= 0 && panels[panelIndex] != null)
             panels[panelIndex].SetActive(true);
@@ -212,15 +259,30 @@ public sealed class MariSoleTutorialManager : MonoBehaviour
         }
 
         bool grabStep = next == MariSoleTutorialState.Grab;
-        grabHighlight?.SetHighlighted(grabStep);
-        if (tablePlacementGlow != null)
-            tablePlacementGlow.SetActive(grabStep);
+        if (tableGrabIndicator != null)
+            tableGrabIndicator.SetActive(grabStep);
 
-        PresentCurrentPanel();
+        FollowPlayer(true);
         UpdateObjectives();
     }
 
-    private void PresentCurrentPanel()
+    private static int GetPanelIndex(MariSoleTutorialState tutorialState)
+    {
+        return tutorialState switch
+        {
+            MariSoleTutorialState.Welcome => 0,
+            MariSoleTutorialState.Marker1 or
+            MariSoleTutorialState.Marker2 or
+            MariSoleTutorialState.Marker3 => 1,
+            MariSoleTutorialState.Look => 2,
+            MariSoleTutorialState.TimedPrompt => 3,
+            MariSoleTutorialState.Grab => 4,
+            MariSoleTutorialState.Complete => 5,
+            _ => -1
+        };
+    }
+
+    private void FollowPlayer(bool immediate = false)
     {
         if (playerCamera == null || mainPanelAnchor == null)
             return;
@@ -231,9 +293,24 @@ public sealed class MariSoleTutorialManager : MonoBehaviour
         if (forward.sqrMagnitude < 0.1f)
             forward = Vector3.forward;
 
-        float distance = state == MariSoleTutorialState.Welcome ? 2.25f : 1.9f;
-        mainPanelAnchor.position = playerCamera.transform.position + forward * distance;
-        mainPanelAnchor.rotation = Quaternion.LookRotation(forward, Vector3.up);
+        float distance = state == MariSoleTutorialState.Welcome
+            ? panelDistance + 0.35f
+            : panelDistance;
+        Vector3 targetPosition = playerCamera.transform.position +
+                                 forward * distance +
+                                 Vector3.up * panelVerticalOffset;
+        Quaternion targetRotation = Quaternion.LookRotation(forward, Vector3.up);
+
+        if (immediate || !panelPositionInitialized)
+        {
+            mainPanelAnchor.SetPositionAndRotation(targetPosition, targetRotation);
+            panelPositionInitialized = true;
+            return;
+        }
+
+        float blend = 1f - Mathf.Exp(-panelFollowSpeed * Time.unscaledDeltaTime);
+        mainPanelAnchor.position = Vector3.Lerp(mainPanelAnchor.position, targetPosition, blend);
+        mainPanelAnchor.rotation = Quaternion.Slerp(mainPanelAnchor.rotation, targetRotation, blend);
     }
 
     private void UpdateObjectives()
@@ -247,7 +324,7 @@ public sealed class MariSoleTutorialManager : MonoBehaviour
             Line(1, "  Marker 2", state == MariSoleTutorialState.Marker2) + "\n" +
             Line(2, "  Marker 3", state == MariSoleTutorialState.Marker3) + "\n" +
             Line(3, "Look / Turn Around", state == MariSoleTutorialState.Look) + "\n" +
-            Line(4, "Click a Button", state == MariSoleTutorialState.Click) + "\n" +
+            Line(4, "Timed Controller Tip", state == MariSoleTutorialState.TimedPrompt) + "\n" +
             Line(5, "Grab a Tool", state == MariSoleTutorialState.Grab);
 
         int count = 0;
