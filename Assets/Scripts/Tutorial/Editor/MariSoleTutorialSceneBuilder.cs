@@ -38,7 +38,7 @@ public static class MariSoleTutorialSceneBuilder
         GameObject marker1 = FindExact("Movement Marker #1");
         GameObject marker2 = FindExact("Movement Marker #2") ?? FindExact("Sphere");
         GameObject marker3 = FindExact("Movement Marker #3") ?? FindExact("Movement marker #3");
-        if (camera == null || table == null || marker1 == null || marker2 == null || marker3 == null)
+        if (camera == null || table == null || marker1 == null || marker2 == null)
         {
             Debug.LogError("Required existing XR camera, tool table, or movement markers were not found. Nothing was changed outside the generated tutorial roots.");
             return;
@@ -46,6 +46,10 @@ public static class MariSoleTutorialSceneBuilder
 
         GameObject system = new("TutorialSystem");
         Undo.RegisterCreatedObjectUndo(system, "Build MariSole tutorial");
+        AudioSource narrationSource = system.AddComponent<AudioSource>();
+        narrationSource.playOnAwake = false;
+        narrationSource.loop = false;
+        narrationSource.spatialBlend = 0f;
         var manager = system.AddComponent<MariSoleTutorialManager>();
 
         GameObject panelsRoot = Child(system.transform, "TutorialPanels");
@@ -56,12 +60,12 @@ public static class MariSoleTutorialSceneBuilder
         Canvas mainCanvas = CreateWorldCanvas(uiRoot.transform, "Main Tutorial Canvas", new Vector2(820, 610), 0.0018f);
         var panelObjects = new List<GameObject>
         {
-            CreatePanel(mainCanvas.transform, "WelcomePanel", "WELCOME TO MARISOLE", "<b>Welcome, Shoemaker!</b>\n\nBefore exploring the virtual workshop, let's learn how to walk and use your VR controllers."),
-            CreatePanel(mainCanvas.transform, "MovementPanel", "LEARN HOW TO WALK", "Use the <b>LEFT CONTROLLER THUMBSTICK</b> to move.\n\nReach Marker 1, Marker 2, then Marker 3. This panel advances only after all three markers are completed."),
-            CreatePanel(mainCanvas.transform, "LookPanel", "GREAT! YOU CAN NOW EXPLORE", "<b>LEARN HOW TO LOOK AROUND</b>\n\nPush the <b>RIGHT CONTROLLER JOYSTICK</b> left or right to turn and explore the virtual room."),
-            CreatePanel(mainCanvas.transform, "TimedPromptPanel", "CONTROLLER TIP", "Use the <b>TRIGGER</b> to select interface controls whenever they appear.\n\nThis tutorial will continue automatically—no button press is needed."),
-            CreatePanel(mainCanvas.transform, "GrabPanel", "LEARN HOW TO GRAB", "Go to the table marked by the arrow and pick up <b>ANY TOOL</b> using the <b>GRIP</b> button. The arrow disappears after a tool is grabbed."),
-            CreatePanel(mainCanvas.transform, "CompletePanel", "TUTORIAL COMPLETE", "<b>GREAT JOB, SHOEMAKER!</b>\n\n✓ Walked through all markers\n✓ Looked around using the right joystick\n✓ Reviewed the controller tip\n✓ Grabbed a tool from the table\n\nYou are ready for the workshop simulation.", "ENTER WORKSHOP")
+            CreatePanel(mainCanvas.transform, "WelcomePanel", "WELCOME TO MARISOLE", "<b>Welcome, Shoemaker!</b>\n\nBefore exploring the virtual workshop, let's learn how to move and use your VR controllers."),
+            CreatePanel(mainCanvas.transform, "Marker1Panel", "MOVE TO THE HIGHLIGHTED AREA", "Use the <b>LEFT CONTROLLER THUMBSTICK</b> to move toward the highlighted area."),
+            CreatePanel(mainCanvas.transform, "LookPanel", "LOOK AROUND", "Move the <b>RIGHT CONTROLLER THUMBSTICK</b> left or right and hold it briefly to look around."),
+            CreatePanel(mainCanvas.transform, "Marker2Panel", "MOVE TO THE NEXT HIGHLIGHTED AREA", "Now, use the <b>LEFT CONTROLLER THUMBSTICK</b> to move toward the next highlighted area."),
+            CreatePanel(mainCanvas.transform, "GrabPanel", "LEARN HOW TO GRAB", "Pick up any tool using the <b>GRIP</b> button on either controller."),
+            CreatePanel(mainCanvas.transform, "CompletePanel", "TUTORIAL COMPLETE", "<b>GREAT JOB, SHOEMAKER!</b>\n\nYou are now ready to experience MariSole's History and Workshop Modules.\n\nTo exit this tutorial, point either controller at the exit button. When the pointer is over the button, press the trigger button.", "EXIT TUTORIAL")
         };
         TMP_Text countdown = Text(mainCanvas.transform, "Auto Advance Timer", string.Empty, 29, FontStyles.Bold, TextAlignmentOptions.Center);
         countdown.color = Leather;
@@ -81,14 +85,24 @@ public static class MariSoleTutorialSceneBuilder
         TMP_Text objectiveList = Text(objectives.transform, "Objectives", string.Empty, 28, FontStyles.Normal, TextAlignmentOptions.TopLeft);
         objectiveList.richText = true;
         SetRect(objectiveList.rectTransform, new Vector2(16, -10), new Vector2(385, 390));
-        TMP_Text progress = Text(objectives.transform, "Progress", "Progress: 0 / 6", 31, FontStyles.Bold, TextAlignmentOptions.Center);
+        TMP_Text progress = Text(objectives.transform, "Progress", "Progress: 0 / 4", 31, FontStyles.Bold, TextAlignmentOptions.Center);
         SetRect(progress.rectTransform, new Vector2(0, -250), new Vector2(400, 60));
 
         EnsureEventSystem(uiRoot.transform);
 
         GameObject arrowPrefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/Models/3D RightArrow.fbx");
-        GameObject[] markerObjects = { marker1, marker2, marker3 };
-        var markers = new MariSoleMovementMarker[3];
+        if (marker3 != null)
+        {
+            DeleteChildrenNamed(marker3.transform, "Existing Arrow Asset - Marker 3");
+            MariSoleMovementMarker oldMarker = marker3.GetComponent<MariSoleMovementMarker>();
+            if (oldMarker != null)
+                Object.DestroyImmediate(oldMarker);
+            Undo.RecordObject(marker3, "Disable unused tutorial marker");
+            marker3.SetActive(false);
+        }
+
+        GameObject[] markerObjects = { marker1, marker2 };
+        var markers = new MariSoleMovementMarker[2];
         for (int i = 0; i < markerObjects.Length; i++)
         {
             GameObject markerObject = markerObjects[i];
@@ -146,14 +160,37 @@ public static class MariSoleTutorialSceneBuilder
         for (int i = 0; i < panelObjects.Count; i++) panels.GetArrayElementAtIndex(i).objectReferenceValue = panelObjects[i];
         serialized.FindProperty("enterWorkshopButton").objectReferenceValue = panelObjects[5].GetComponentInChildren<XRSimpleInteractable>(true);
         SerializedProperty markerArray = serialized.FindProperty("movementMarkers");
-        markerArray.arraySize = 3;
-        for (int i = 0; i < 3; i++) markerArray.GetArrayElementAtIndex(i).objectReferenceValue = markers[i];
+        markerArray.arraySize = 2;
+        for (int i = 0; i < 2; i++) markerArray.GetArrayElementAtIndex(i).objectReferenceValue = markers[i];
         SerializedProperty grabArray = serialized.FindProperty("grabTargets");
         grabArray.arraySize = grabTargets.Length;
         for (int i = 0; i < grabTargets.Length; i++)
             grabArray.GetArrayElementAtIndex(i).objectReferenceValue = grabTargets[i];
         serialized.FindProperty("tableGrabIndicator").objectReferenceValue = tableIndicator;
-        serialized.FindProperty("nextSceneName").stringValue = "Workshop Module";
+        serialized.FindProperty("narrationSource").objectReferenceValue = narrationSource;
+        serialized.FindProperty("welcomeNarration").objectReferenceValue =
+            AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Audio/Tutorial Audio/Welcome.mp3");
+        serialized.FindProperty("highlightedAreaNarration").objectReferenceValue =
+            AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Audio/Tutorial Audio/Step 1 - Move.mp3");
+        serialized.FindProperty("highlightedAreaCongratsNarration").objectReferenceValue =
+            AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Audio/Tutorial Audio/Step 1 - End.mp3");
+        serialized.FindProperty("lookAroundNarration").objectReferenceValue =
+            AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Audio/Tutorial Audio/Step 2 - Start Look Around.mp3");
+        serialized.FindProperty("lookAroundCongratsNarration").objectReferenceValue =
+            AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Audio/Tutorial Audio/Step 2 - End.mp3");
+        serialized.FindProperty("nextAreaNarration").objectReferenceValue =
+            AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Audio/Tutorial Audio/Step 3 - Start Next Mark.mp3");
+        serialized.FindProperty("nextAreaCongratsNarration").objectReferenceValue =
+            AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Audio/Tutorial Audio/Step 3 - End.mp3");
+        serialized.FindProperty("grabNarration").objectReferenceValue =
+            AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Audio/Tutorial Audio/Step 4 - Start Grab Object.mp3");
+        serialized.FindProperty("grabSecondPromptNarration").objectReferenceValue =
+            AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Audio/Tutorial Audio/Step 4 - One More Tool.mp3");
+        serialized.FindProperty("grabCongratsNarration").objectReferenceValue =
+            AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Audio/Tutorial Audio/Step 4 - Great Work.mp3");
+        serialized.FindProperty("tutorialCompleteNarration").objectReferenceValue =
+            AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Audio/Tutorial Audio/Step 5 - Tutorial Done.mp3");
+        serialized.FindProperty("nextSceneName").stringValue = "Start Scene";
         serialized.ApplyModifiedPropertiesWithoutUndo();
 
         mainCanvas.transform.position = camera.transform.position + camera.transform.forward * 2.25f;
@@ -319,7 +356,10 @@ public static class MariSoleTutorialSceneBuilder
             BoxCollider collider = buttonObject.GetComponent<BoxCollider>();
             collider.center = Vector3.zero;
             collider.size = new Vector3(390f, 82f, 12f);
-            collider.isTrigger = true;
+            collider.isTrigger = false;
+            XRSimpleInteractable interactable = buttonObject.GetComponent<XRSimpleInteractable>();
+            interactable.colliders.Clear();
+            interactable.colliders.Add(collider);
             TMP_Text label = Text(buttonObject.transform, "Label", buttonLabel, 35, FontStyles.Bold, TextAlignmentOptions.Center);
             label.color = Color.white;
             SetRect(label.rectTransform, Vector2.zero, new Vector2(370, 70));
