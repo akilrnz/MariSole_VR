@@ -127,6 +127,17 @@ public class LeatherRespawn : MonoBehaviour
             grabInteractable.enabled = isEnabled;
     }
 
+    public void HideExcessAfterCutting()
+    {
+        waitingForRespawn = false;
+        isHeld = false;
+        interactionAllowed = false;
+        grabInteractable.enabled = false;
+        SetRestingPhysics();
+        switcher?.HideAll();
+        snapZone?.SetGuideVisible(false);
+    }
+
     private void ResetToMaterialTable(bool moveToRespawnPoint)
     {
         waitingForRespawn = false;

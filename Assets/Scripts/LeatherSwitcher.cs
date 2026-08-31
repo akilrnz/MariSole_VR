@@ -27,4 +27,13 @@ public class LeatherSwitcher : MonoBehaviour
         if (leatherHanging != null)
             leatherHanging.SetActive(true);
     }
+
+    public void HideAll()
+    {
+        if (leatherStatic != null)
+            leatherStatic.SetActive(false);
+
+        if (leatherHanging != null)
+            leatherHanging.SetActive(false);
+    }
 }

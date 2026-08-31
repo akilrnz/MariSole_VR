@@ -17,17 +17,14 @@ MonoBehaviour:
   description: 
   thumbnail: {fileID: 0}
   patterns:
-  - patternId: shoeppart1
-    displayName: Shoe Part 1
+  - patternId: shoepart1
+    displayName: Toe Cap
     patternPrefab: {fileID: 0}
-  - patternId: shoeppart2
-    displayName: Shoe Part 2
+  - patternId: shoepart2
+    displayName: Left Quarter
     patternPrefab: {fileID: 0}
-  - patternId: shoerightppart3
-    displayName: Right Shoe Part 3
-    patternPrefab: {fileID: 0}
-  - patternId: shoeleftppart4
-    displayName: Left Shoe Part 4
+  - patternId: shoepart3
+    displayName: Right Quarter
     patternPrefab: {fileID: 0}
   leatherPrefab: {fileID: 0}
   leatherMaterial: {fileID: 0}

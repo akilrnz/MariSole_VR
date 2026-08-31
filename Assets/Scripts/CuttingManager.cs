@@ -588,8 +588,39 @@ public sealed class CuttingManager : MonoBehaviour
         if (!session.TryCompleteCurrentProcess(result.IsValid, result.Message))
             return;
 
+        FinalizeCutPieces();
         awaitingDecision = false;
         assessmentPanel?.Hide();
+    }
+
+    private void FinalizeCutPieces()
+    {
+        foreach (CutPattern pattern in patterns)
+        {
+            foreach (TraceLineSegment segment in pattern.Segments)
+            {
+                if (segment != null &&
+                    segment.TryGetComponent(out LineRenderer line))
+                {
+                    line.enabled = false;
+                }
+            }
+        }
+
+        LeatherRespawn leather = FindFirstObjectByType<LeatherRespawn>(
+            FindObjectsInactive.Include
+        );
+        leather?.HideExcessAfterCutting();
+
+        PatternManager patternManager = FindFirstObjectByType<PatternManager>(
+            FindObjectsInactive.Include
+        );
+        patternManager?.PrepareCutPiecesForHandoff();
+
+        session?.RecordEvent(
+            "CutPiecesReady",
+            $"Created {patterns.Count} grabbable cut pattern piece(s) for tray handoff."
+        );
     }
 
     private void ResetSamplingState()

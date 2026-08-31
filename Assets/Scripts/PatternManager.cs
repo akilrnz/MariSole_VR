@@ -18,6 +18,7 @@ public class PatternManager : MonoBehaviour
 
     private readonly List<GameObject> runtimePatterns = new();
     private readonly List<string> patternDisplayNames = new();
+    private readonly List<PatternCompletionManager> configuredPatternManagers = new();
     private ShoeDefinition configuredShoe;
     private bool tracingStarted;
     private Transform shoePatternsDatabase;
@@ -63,6 +64,7 @@ public class PatternManager : MonoBehaviour
 
         ClearRuntimePatterns();
         patternDisplayNames.Clear();
+        configuredPatternManagers.Clear();
 
         GameObject scenePatternRoot = FindDatabaseRoot(shoe);
         if (scenePatternRoot != null)
@@ -107,6 +109,7 @@ public class PatternManager : MonoBehaviour
                 configuredPatterns.Add(scenePattern);
             }
             scenePatterns = configuredPatterns.ToArray();
+            configuredPatternManagers.AddRange(scenePatterns);
 
             if (scenePatterns.Length == 0)
             {
@@ -147,6 +150,7 @@ public class PatternManager : MonoBehaviour
         tracingStarted = false;
         ConfigureCompletionManagers(shoe);
         InitializePatternSet();
+        SetPatternMeshRenderersVisible(false);
         Debug.Log(
             $"Loaded {patternGroups.Length} tracing pattern(s) for " +
             $"{shoe.DisplayName} from " +
@@ -234,6 +238,8 @@ public class PatternManager : MonoBehaviour
         if (runtimePatternRoot != null)
             runtimePatternRoot.gameObject.SetActive(true);
 
+        SetPatternMeshRenderersVisible(false);
+
         // Pattern meshes remain visible, but guide points wait for the chalk.
         foreach (GameObject tracePointGroup in patternGroups)
             tracePointGroup.SetActive(false);
@@ -251,6 +257,58 @@ public class PatternManager : MonoBehaviour
         tracingStarted = true;
         ActivateCurrentPattern();
         return true;
+    }
+
+    public void PrepareCutPiecesForHandoff()
+    {
+        if (configuredShoe == null)
+            return;
+
+        if (activeScenePatternRoot != null)
+            activeScenePatternRoot.SetActive(true);
+
+        foreach (GameObject tracePointGroup in patternGroups)
+        {
+            if (tracePointGroup != null)
+                tracePointGroup.SetActive(false);
+        }
+
+        SetPatternMeshRenderersVisible(true);
+        Material cutPieceMaterial = ResolveCutPieceMaterial();
+
+        foreach (PatternCompletionManager manager in configuredPatternManagers)
+        {
+            if (manager == null)
+                continue;
+
+            ShoePatternDefinition definition =
+                FindPatternDefinition(configuredShoe, manager);
+            string patternId = definition != null
+                ? definition.PatternId
+                : Normalize(manager.gameObject.name);
+            CutPatternPiece piece = manager.GetComponent<CutPatternPiece>();
+            if (piece == null)
+                piece = manager.gameObject.AddComponent<CutPatternPiece>();
+
+            piece.Configure(
+                $"{configuredShoe.ShoeId}_{patternId}",
+                cutPieceMaterial
+            );
+        }
+    }
+
+    private Material ResolveCutPieceMaterial()
+    {
+        if (configuredShoe.LeatherMaterial != null)
+            return configuredShoe.LeatherMaterial;
+
+        LeatherRespawn leather = FindFirstObjectByType<LeatherRespawn>(
+            FindObjectsInactive.Include
+        );
+        Renderer leatherRenderer = leather != null
+            ? leather.GetComponentInChildren<Renderer>(true)
+            : null;
+        return leatherRenderer != null ? leatherRenderer.sharedMaterial : null;
     }
 
     private GameObject FindDatabaseRoot(ShoeDefinition shoe)
@@ -469,6 +527,27 @@ public class PatternManager : MonoBehaviour
     {
         TracePoint firstPoint = manager.GetComponentInChildren<TracePoint>(true);
         return firstPoint.transform.parent.gameObject;
+    }
+
+    private void SetPatternMeshRenderersVisible(bool visible)
+    {
+        foreach (PatternCompletionManager manager in configuredPatternManagers)
+        {
+            if (manager == null)
+                continue;
+
+            Renderer[] renderers = manager.GetComponentsInChildren<Renderer>(true);
+            foreach (Renderer renderer in renderers)
+            {
+                if (renderer is LineRenderer ||
+                    renderer.GetComponentInParent<TracePoint>(true) != null)
+                {
+                    continue;
+                }
+
+                renderer.enabled = visible;
+            }
+        }
     }
 
     private void ClearRuntimePatterns()
