@@ -69,6 +69,9 @@ public sealed class CuttingManager : MonoBehaviour
     private float nextGuidancePulseTime;
     private float nextPanelRefreshTime;
     private CuttingAssessmentResult latestResult;
+    private PatternTray handoffTray;
+    private GluingTableTrayZone gluingTrayZone;
+    private bool handoffActive;
 
     public CuttingAssessmentResult LatestResult => latestResult;
     public bool AwaitingDecision => awaitingDecision;
@@ -97,6 +100,7 @@ public sealed class CuttingManager : MonoBehaviour
     private void OnDisable()
     {
         Unsubscribe();
+        UnsubscribeHandoff();
     }
 
     private void Update()
@@ -585,15 +589,76 @@ public sealed class CuttingManager : MonoBehaviour
             latestResult.finalScore,
             latestResult.passingScore);
 
-        if (!session.TryCompleteCurrentProcess(result.IsValid, result.Message))
+        if (!result.IsValid)
             return;
 
-        FinalizeCutPieces();
         awaitingDecision = false;
-        assessmentPanel?.Hide();
+        BeginCutPieceHandoff();
     }
 
-    private void FinalizeCutPieces()
+    private void BeginCutPieceHandoff()
+    {
+        handoffActive = true;
+        SetTraceOutlinesVisible(false);
+        assessmentPanel ??= CuttingAssessmentPanel.Create();
+        assessmentPanel.ShowHandoff(
+            "PREPARING CUT PIECES",
+            "Cutting is complete.",
+            "Please wait while the excess leather is removed."
+        );
+
+        LeatherRespawn leather = FindFirstObjectByType<LeatherRespawn>(
+            FindObjectsInactive.Include
+        );
+        if (leather != null)
+            leather.FadeOutExcess(1.25f, RevealCutPieces);
+        else
+            RevealCutPieces();
+    }
+
+    private void RevealCutPieces()
+    {
+        PatternManager patternManager = FindFirstObjectByType<PatternManager>(
+            FindObjectsInactive.Include
+        );
+        patternManager?.PrepareCutPiecesForHandoff();
+
+        handoffTray = FindFirstObjectByType<PatternTray>(FindObjectsInactive.Include);
+        gluingTrayZone = FindFirstObjectByType<GluingTableTrayZone>(
+            FindObjectsInactive.Include
+        );
+
+        if (handoffTray == null || gluingTrayZone == null)
+        {
+            string missing = handoffTray == null && gluingTrayZone == null
+                ? "PatternTray and GluingTableTrayZone"
+                : handoffTray == null ? "PatternTray" : "GluingTableTrayZone";
+            Debug.LogError(
+                $"Cut-piece handoff needs {missing}. Run " +
+                "Tools > MariSole > Create Pattern Tray Handoff Setup in Edit Mode.",
+                this
+            );
+            assessmentPanel?.ShowHandoff(
+                "TRAY SETUP REQUIRED",
+                $"Missing: <b>{missing}</b>",
+                "Stop Play Mode and create the editable tray handoff setup from the MariSole Tools menu."
+            );
+            return;
+        }
+
+        handoffTray.gameObject.SetActive(true);
+        gluingTrayZone.gameObject.SetActive(true);
+        handoffTray.Configure(patterns.Count);
+        SubscribeHandoff();
+        UpdateTrayPanel(0, patterns.Count);
+
+        session?.RecordEvent(
+            "CutPiecesReady",
+            $"Created {patterns.Count} grabbable cut pattern piece(s) for tray handoff."
+        );
+    }
+
+    private void SetTraceOutlinesVisible(bool visible)
     {
         foreach (CutPattern pattern in patterns)
         {
@@ -602,24 +667,81 @@ public sealed class CuttingManager : MonoBehaviour
                 if (segment != null &&
                     segment.TryGetComponent(out LineRenderer line))
                 {
-                    line.enabled = false;
+                    line.enabled = visible;
                 }
             }
         }
+    }
 
-        LeatherRespawn leather = FindFirstObjectByType<LeatherRespawn>(
-            FindObjectsInactive.Include
+    private void SubscribeHandoff()
+    {
+        UnsubscribeHandoff();
+        if (handoffTray != null)
+        {
+            handoffTray.PieceCountChanged += UpdateTrayPanel;
+            handoffTray.AllPiecesCollected += OnAllPiecesCollected;
+        }
+        if (gluingTrayZone != null)
+            gluingTrayZone.CompleteTrayPlaced += OnCompleteTrayPlaced;
+    }
+
+    private void UnsubscribeHandoff()
+    {
+        if (handoffTray != null)
+        {
+            handoffTray.PieceCountChanged -= UpdateTrayPanel;
+            handoffTray.AllPiecesCollected -= OnAllPiecesCollected;
+        }
+        if (gluingTrayZone != null)
+            gluingTrayZone.CompleteTrayPlaced -= OnCompleteTrayPlaced;
+    }
+
+    private void UpdateTrayPanel(int collected, int required)
+    {
+        if (!handoffActive)
+            return;
+
+        assessmentPanel?.ShowHandoff(
+            "COLLECT THE CUT PIECES",
+            $"Patterns in tray: <b>{collected}/{required}</b>",
+            "Grab each leather cutout with Grip and place it inside the PatternTray."
         );
-        leather?.HideExcessAfterCutting();
+    }
 
-        PatternManager patternManager = FindFirstObjectByType<PatternManager>(
-            FindObjectsInactive.Include
+    private void OnAllPiecesCollected()
+    {
+        gluingTrayZone?.SetReady(true);
+        assessmentPanel?.ShowHandoff(
+            "MOVE TO BONDING",
+            $"All <b>{patterns.Count}</b> patterns are in the tray.",
+            "Grab the PatternTray and place it in the highlighted zone on the Gluing Table."
         );
-        patternManager?.PrepareCutPiecesForHandoff();
-
         session?.RecordEvent(
-            "CutPiecesReady",
-            $"Created {patterns.Count} grabbable cut pattern piece(s) for tray handoff."
+            "AllCutPiecesInTray",
+            $"All {patterns.Count} cut pieces were collected."
+        );
+        gluingTrayZone?.TryComplete();
+    }
+
+    private void OnCompleteTrayPlaced(PatternTray tray)
+    {
+        if (!handoffActive || tray != handoffTray)
+            return;
+
+        if (!session.TryCompleteCurrentProcess(
+            true,
+            "All cut patterns were collected and delivered to the Gluing Table."
+        ))
+        {
+            return;
+        }
+
+        handoffActive = false;
+        UnsubscribeHandoff();
+        assessmentPanel?.Hide();
+        session?.RecordEvent(
+            "PatternTrayDelivered",
+            "The complete PatternTray reached the Gluing Table."
         );
     }
 

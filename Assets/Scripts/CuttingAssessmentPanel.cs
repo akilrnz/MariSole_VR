@@ -115,6 +115,18 @@ public sealed class CuttingAssessmentPanel : MonoBehaviour
         gameObject.SetActive(false);
     }
 
+    public void ShowHandoff(string title, string status, string instruction)
+    {
+        retryAction = null;
+        continueAction = null;
+        titleText.text = title;
+        resultText.text = status;
+        feedbackText.text = instruction;
+        retryButton.gameObject.SetActive(false);
+        continueButton.gameObject.SetActive(false);
+        gameObject.SetActive(true);
+    }
+
     private void Build(RectTransform root)
     {
         Image background = CreateImage(

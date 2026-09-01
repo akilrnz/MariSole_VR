@@ -1,4 +1,6 @@
 using System;
+using System.Collections;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.XR.Interaction.Toolkit;
 using UnityEngine.XR.Interaction.Toolkit.Interactables;
@@ -24,6 +26,7 @@ public class LeatherRespawn : MonoBehaviour
     private bool isConfirmed;
     private float dropTime;
     private bool interactionAllowed = true;
+    private Coroutine fadeRoutine;
 
     [SerializeField] private bool isPlaced;
 
@@ -138,6 +141,95 @@ public class LeatherRespawn : MonoBehaviour
         snapZone?.SetGuideVisible(false);
     }
 
+    public void FadeOutExcess(float duration, Action onComplete)
+    {
+        if (fadeRoutine != null)
+            StopCoroutine(fadeRoutine);
+
+        fadeRoutine = StartCoroutine(FadeOutRoutine(duration, onComplete));
+    }
+
+    private IEnumerator FadeOutRoutine(float duration, Action onComplete)
+    {
+        Renderer[] renderers = GetComponentsInChildren<Renderer>(true);
+        var materials = new List<Material>();
+        var startingColors = new List<Color>();
+        var originalMaterials = new List<Material[]>(renderers.Length);
+
+        foreach (Renderer renderer in renderers)
+        {
+            originalMaterials.Add(renderer.sharedMaterials);
+            Material[] instances = renderer.materials;
+            foreach (Material material in instances)
+            {
+                ConfigureTransparent(material);
+                Color color = GetMaterialColor(material);
+                materials.Add(material);
+                startingColors.Add(color);
+            }
+        }
+
+        float elapsed = 0f;
+        float safeDuration = Mathf.Max(0.05f, duration);
+        while (elapsed < safeDuration)
+        {
+            elapsed += Time.deltaTime;
+            float alpha = 1f - Mathf.Clamp01(elapsed / safeDuration);
+            for (int i = 0; i < materials.Count; i++)
+            {
+                Color color = startingColors[i];
+                color.a *= alpha;
+                SetMaterialColor(materials[i], color);
+            }
+            yield return null;
+        }
+
+        HideExcessAfterCutting();
+        for (int i = 0; i < renderers.Length; i++)
+            renderers[i].sharedMaterials = originalMaterials[i];
+        foreach (Material material in materials)
+            Destroy(material);
+
+        fadeRoutine = null;
+        onComplete?.Invoke();
+    }
+
+    private static void ConfigureTransparent(Material material)
+    {
+        if (material == null)
+            return;
+
+        if (material.HasProperty("_Surface"))
+            material.SetFloat("_Surface", 1f);
+        if (material.HasProperty("_SrcBlend"))
+            material.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
+        if (material.HasProperty("_DstBlend"))
+            material.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+        if (material.HasProperty("_ZWrite"))
+            material.SetFloat("_ZWrite", 0f);
+
+        material.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+        material.EnableKeyword("_ALPHABLEND_ON");
+        material.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+    }
+
+    private static Color GetMaterialColor(Material material)
+    {
+        if (material.HasProperty("_BaseColor"))
+            return material.GetColor("_BaseColor");
+        return material.HasProperty("_Color")
+            ? material.GetColor("_Color")
+            : Color.white;
+    }
+
+    private static void SetMaterialColor(Material material, Color color)
+    {
+        if (material.HasProperty("_BaseColor"))
+            material.SetColor("_BaseColor", color);
+        else if (material.HasProperty("_Color"))
+            material.SetColor("_Color", color);
+    }
+
     private void ResetToMaterialTable(bool moveToRespawnPoint)
     {
         waitingForRespawn = false;
@@ -163,8 +255,11 @@ public class LeatherRespawn : MonoBehaviour
 
     private void SetRestingPhysics()
     {
-        rigidBody.linearVelocity = Vector3.zero;
-        rigidBody.angularVelocity = Vector3.zero;
+        if (!rigidBody.isKinematic)
+        {
+            rigidBody.linearVelocity = Vector3.zero;
+            rigidBody.angularVelocity = Vector3.zero;
+        }
         rigidBody.useGravity = false;
         rigidBody.isKinematic = true;
     }
