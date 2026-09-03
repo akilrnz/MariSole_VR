@@ -38,9 +38,14 @@ public sealed class StartMenuController : MonoBehaviour
     [SerializeField] private Button workshopPreviewBackButton;
     [SerializeField] private List<Button> returnButtons = new();
 
+    private GameObject modeDetailsPanel;
+    private TMP_Text modeDetailsTitle;
+    private TMP_Text modeDetailsDescription;
+
     private void Awake()
     {
         BuildModeMenu();
+        BuildModeDetailsPanel();
         ShowMainMenu();
     }
 
@@ -62,6 +67,7 @@ public sealed class StartMenuController : MonoBehaviour
     public void ShowModeMenu()
     {
         SetPanelState(false, false, false, true);
+        HideModeDetails();
         EventSystem.current?.SetSelectedGameObject(tutorialButton?.gameObject);
     }
 
@@ -161,6 +167,9 @@ public sealed class StartMenuController : MonoBehaviour
             guidancePanel.SetActive(showGuidance);
         if (workshopPreviewPanel != null)
             workshopPreviewPanel.SetActive(showWorkshopPreview);
+
+        if (!showModes)
+            HideModeDetails();
     }
 
     private void AddButtonListeners()
@@ -289,5 +298,177 @@ public sealed class StartMenuController : MonoBehaviour
             hover.enabled = true;
 
         return buttonObject.GetComponent<Button>();
+    }
+
+    private void BuildModeDetailsPanel()
+    {
+        if (modePanel == null)
+            return;
+
+        RectTransform modeRect = modePanel.GetComponent<RectTransform>();
+        if (modeRect == null)
+            return;
+
+        // Leave room for a readable details card on the right side.
+        PositionModeButton(tutorialButton, new Vector2(-285f, 280f));
+        PositionModeButton(historyButton, new Vector2(-285f, 90f));
+        PositionModeButton(simulationButton, new Vector2(-285f, -100f));
+        PositionModeButton(modeBackButton, new Vector2(-285f, -290f));
+
+        Transform existing = modePanel.transform.Find("Mode Details Panel");
+        modeDetailsPanel = existing != null
+            ? existing.gameObject
+            : new GameObject(
+                "Mode Details Panel",
+                typeof(RectTransform),
+                typeof(CanvasRenderer),
+                typeof(Image),
+                typeof(Outline));
+
+        modeDetailsPanel.layer = modePanel.layer;
+        RectTransform panelRect = modeDetailsPanel.GetComponent<RectTransform>();
+        panelRect.SetParent(modePanel.transform, false);
+        panelRect.anchorMin = new Vector2(0.5f, 0.5f);
+        panelRect.anchorMax = new Vector2(0.5f, 0.5f);
+        panelRect.pivot = new Vector2(0.5f, 0.5f);
+        panelRect.anchoredPosition = new Vector2(350f, 35f);
+        panelRect.sizeDelta = new Vector2(430f, 570f);
+
+        Image panelImage = modeDetailsPanel.GetComponent<Image>();
+        panelImage.color = new Color32(0xF1, 0xDF, 0xB7, 0xF5);
+        panelImage.raycastTarget = false;
+
+        Outline outline = modeDetailsPanel.GetComponent<Outline>();
+        outline.effectColor = new Color32(0x4B, 0x36, 0x1B, 0xFF);
+        outline.effectDistance = new Vector2(4f, -4f);
+
+        TMP_FontAsset font = GetMenuFont();
+        modeDetailsTitle = CreateDetailsText(
+            "Mode Title",
+            panelRect,
+            font,
+            43f,
+            FontStyles.Bold,
+            TextAlignmentOptions.Center,
+            new Vector2(28f, 390f),
+            new Vector2(-28f, -35f));
+
+        modeDetailsDescription = CreateDetailsText(
+            "Mode Description",
+            panelRect,
+            font,
+            29f,
+            FontStyles.Normal,
+            TextAlignmentOptions.TopLeft,
+            new Vector2(38f, 40f),
+            new Vector2(-38f, -185f));
+
+        ConfigureModeHover(
+            tutorialButton,
+            "TUTORIAL MODE",
+            "Learn the basic VR controls through guided activities: moving, turning, clicking buttons, and grabbing workshop tools.");
+        ConfigureModeHover(
+            historyButton,
+            "HISTORY MODULE",
+            "Explore Kapitan Moy and discover the history and heritage of Marikina's shoemaking industry.");
+        ConfigureModeHover(
+            simulationButton,
+            "SIMULATION MODULE",
+            "Enter the virtual workshop, select a shoe, and experience the shoemaking process in Guided or Unguided mode.");
+
+        HideModeDetails();
+    }
+
+    private static void PositionModeButton(Button button, Vector2 position)
+    {
+        if (button == null)
+            return;
+
+        RectTransform rect = button.GetComponent<RectTransform>();
+        if (rect == null)
+            return;
+
+        rect.anchoredPosition = position;
+        rect.sizeDelta = new Vector2(570f, 145f);
+    }
+
+    private TMP_FontAsset GetMenuFont()
+    {
+        TMP_Text source = tutorialButton != null
+            ? tutorialButton.GetComponentInChildren<TMP_Text>(true)
+            : null;
+        source ??= mainPanel != null
+            ? mainPanel.GetComponentInChildren<TMP_Text>(true)
+            : null;
+        return source != null ? source.font : null;
+    }
+
+    private TMP_Text CreateDetailsText(
+        string objectName,
+        RectTransform parent,
+        TMP_FontAsset font,
+        float fontSize,
+        FontStyles fontStyle,
+        TextAlignmentOptions alignment,
+        Vector2 offsetMin,
+        Vector2 offsetMax)
+    {
+        Transform existing = parent.Find(objectName);
+        GameObject textObject = existing != null
+            ? existing.gameObject
+            : new GameObject(
+                objectName,
+                typeof(RectTransform),
+                typeof(CanvasRenderer),
+                typeof(TextMeshProUGUI));
+
+        textObject.layer = modePanel.layer;
+        RectTransform textRect = textObject.GetComponent<RectTransform>();
+        textRect.SetParent(parent, false);
+        textRect.anchorMin = Vector2.zero;
+        textRect.anchorMax = Vector2.one;
+        textRect.offsetMin = offsetMin;
+        textRect.offsetMax = offsetMax;
+
+        TMP_Text text = textObject.GetComponent<TMP_Text>();
+        if (font != null)
+            text.font = font;
+        text.fontSize = fontSize;
+        text.enableAutoSizing = true;
+        text.fontSizeMin = 21f;
+        text.fontSizeMax = fontSize;
+        text.fontStyle = fontStyle;
+        text.alignment = alignment;
+        text.color = new Color32(0x4B, 0x36, 0x1B, 0xFF);
+        text.enableWordWrapping = true;
+        text.raycastTarget = false;
+        return text;
+    }
+
+    private void ConfigureModeHover(Button button, string title, string description)
+    {
+        if (button == null)
+            return;
+
+        ModeButtonDetailsHover hover =
+            button.GetComponent<ModeButtonDetailsHover>() ??
+            button.gameObject.AddComponent<ModeButtonDetailsHover>();
+        hover.Configure(title, description, this);
+    }
+
+    public void ShowModeDetails(string title, string description)
+    {
+        if (modeDetailsPanel == null || modePanel == null || !modePanel.activeInHierarchy)
+            return;
+
+        modeDetailsTitle.text = title;
+        modeDetailsDescription.text = description;
+        modeDetailsPanel.SetActive(true);
+    }
+
+    public void HideModeDetails()
+    {
+        if (modeDetailsPanel != null)
+            modeDetailsPanel.SetActive(false);
     }
 }
