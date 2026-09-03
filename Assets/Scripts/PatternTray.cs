@@ -16,29 +16,37 @@ public sealed class PatternTray : MonoBehaviour
     private readonly HashSet<CutPatternPiece> pieces = new();
     private XRGrabInteractable grab;
     private BoxCollider collectionTrigger;
+    private float occupiedStackHeight;
 
     public int PieceCount => pieces.Count;
     public int ExpectedPieceCount => expectedPieceCount;
     public bool AllCollected => expectedPieceCount > 0 && pieces.Count >= expectedPieceCount;
     public bool IsHeld => grab != null && grab.isSelected;
+    public bool HasBeenPickedUpForDelivery { get; private set; }
 
     private void Awake()
     {
         EnsureInteractable();
         EnsureCollectionTrigger();
         grab.selectExited.AddListener(OnReleased);
+        grab.selectEntered.AddListener(OnGrabbed);
     }
 
     private void OnDestroy()
     {
         if (grab != null)
+        {
             grab.selectExited.RemoveListener(OnReleased);
+            grab.selectEntered.RemoveListener(OnGrabbed);
+        }
     }
 
     public void Configure(int requiredPieces)
     {
         expectedPieceCount = Mathf.Max(1, requiredPieces);
         pieces.Clear();
+        occupiedStackHeight = 0f;
+        HasBeenPickedUpForDelivery = false;
         PieceCountChanged?.Invoke(0, expectedPieceCount);
     }
 
@@ -47,8 +55,9 @@ public sealed class PatternTray : MonoBehaviour
         if (piece == null || piece.IsInTray || !pieces.Add(piece))
             return;
 
-        Vector3 dropPosition = CalculateDropPosition(piece, pieces.Count - 1);
-        piece.PlaceInTray(transform, dropPosition);
+        Vector3 dropPosition = CalculateDropPosition();
+        float pieceThickness = piece.PlaceInTray(transform, dropPosition);
+        occupiedStackHeight += Mathf.Max(0.001f, pieceThickness) + 0.001f;
         PieceCountChanged?.Invoke(pieces.Count, expectedPieceCount);
 
         if (AllCollected)
@@ -83,7 +92,27 @@ public sealed class PatternTray : MonoBehaviour
 
     private void EnsureCollectionTrigger()
     {
-        PatternTrayTrigger relay = GetComponentInChildren<PatternTrayTrigger>(true);
+        PatternTrayTrigger relay = null;
+        Transform keptZone = null;
+        foreach (Transform candidate in GetComponentsInChildren<Transform>(true))
+        {
+            if (candidate == transform || candidate.name != "Piece Collection Zone")
+                continue;
+
+            if (keptZone == null)
+            {
+                keptZone = candidate;
+                relay = candidate.GetComponent<PatternTrayTrigger>();
+                if (relay == null)
+                    relay = candidate.gameObject.AddComponent<PatternTrayTrigger>();
+                continue;
+            }
+
+            // Disable duplicates immediately. The editor setup permanently
+            // removes them from the saved scene in Edit Mode.
+            candidate.gameObject.SetActive(false);
+        }
+
         if (relay == null)
         {
             GameObject triggerObject = new("Piece Collection Zone");
@@ -94,34 +123,35 @@ public sealed class PatternTray : MonoBehaviour
             collectionTrigger.size = new Vector3(0.62f, 0.25f, 0.47f);
             relay = triggerObject.AddComponent<PatternTrayTrigger>();
         }
+
         collectionTrigger ??= relay.GetComponent<BoxCollider>();
         relay.Configure(this);
     }
 
-    private Vector3 CalculateDropPosition(CutPatternPiece piece, int stackIndex)
+    private Vector3 CalculateDropPosition()
     {
-        Bounds area = collectionTrigger != null
-            ? new Bounds(collectionTrigger.center, collectionTrigger.size)
-            : new Bounds(Vector3.zero, new Vector3(0.62f, 0.25f, 0.47f));
+        if (collectionTrigger == null)
+            return new Vector3(0f, 0.02f + occupiedStackHeight, 0f);
 
-        Vector3 localDrop = transform.InverseTransformPoint(piece.transform.position);
-        float edgePadding = 0.025f;
-        return new Vector3(
-            Mathf.Clamp(
-                localDrop.x,
-                area.min.x + edgePadding,
-                area.max.x - edgePadding
-            ),
-            area.min.y + 0.004f + stackIndex * 0.004f,
-            Mathf.Clamp(
-                localDrop.z,
-                area.min.z + edgePadding,
-                area.max.z - edgePadding
-            )
-        );
+        // The collider values are local to the collection-zone GameObject,
+        // not necessarily local to PatternTray. Use the zone's top-center in
+        // world space, then convert it back to tray space.
+        Vector3 zoneTopLocal = collectionTrigger.center +
+            Vector3.up * (collectionTrigger.size.y * 0.5f);
+        Vector3 zoneTopWorld =
+            collectionTrigger.transform.TransformPoint(zoneTopLocal);
+        Vector3 stackedWorld = zoneTopWorld +
+            transform.up * (0.004f + occupiedStackHeight);
+        return transform.InverseTransformPoint(stackedWorld);
     }
 
     private void OnReleased(SelectExitEventArgs args) => Released?.Invoke(this);
+
+    private void OnGrabbed(SelectEnterEventArgs args)
+    {
+        if (AllCollected)
+            HasBeenPickedUpForDelivery = true;
+    }
 
     public void SnapTo(Transform snapPoint)
     {
@@ -142,6 +172,14 @@ public sealed class PatternTray : MonoBehaviour
             body.useGravity = false;
         }
         transform.SetPositionAndRotation(snapPoint.position, snapPoint.rotation);
+
+        // The tray is now at the next workstation. Pieces remain children
+        // during transport, then become individually grabbable for gluing.
+        foreach (CutPatternPiece piece in pieces)
+        {
+            if (piece != null)
+                piece.EnableRemovalFromTray();
+        }
     }
 }
 

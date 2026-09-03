@@ -26,6 +26,31 @@ MonoBehaviour:
   - patternId: shoepart3
     displayName: Right Quarter
     patternPrefab: {fileID: 0}
+  assemblySteps:
+  - stepId: glued_part1_part2
+    displayName: Glued Part 1 and Part 2
+    primaryInputId: shoepart1
+    secondaryInputId: shoepart2
+    glueRequirements: []
+    outputPrefab: {fileID: 919132149155446097, guid: c0a0eef292b4f3440a0c108f1c2baca7, type: 3}
+    outputType: 0
+  - stepId: 
+    displayName: Glued Part 1, 2, and Part 3
+    primaryInputId: 
+    secondaryInputId: 
+    glueRequirements:
+    - targetInputId: 
+      glueZoneId: 
+      requiredCoverage: 0
+    outputPrefab: {fileID: 0}
+    outputType: 0
+  - stepId: 
+    displayName: Glued Upper Shoe
+    primaryInputId: 
+    secondaryInputId: 
+    glueRequirements: []
+    outputPrefab: {fileID: 0}
+    outputType: 1
   leatherPrefab: {fileID: 0}
   leatherMaterial: {fileID: 0}
   finishedShoePrefab: {fileID: 0}

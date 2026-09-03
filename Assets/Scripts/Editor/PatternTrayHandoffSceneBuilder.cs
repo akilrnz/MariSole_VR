@@ -1,5 +1,6 @@
 using UnityEditor;
 using UnityEditor.SceneManagement;
+using Unity.XR.CoreUtils;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
@@ -91,6 +92,8 @@ public static class PatternTrayHandoffSceneBuilder
                 ResolveGluingZonePosition(sourcePosition)
             );
         }
+        EnsureGluingWorkSurface(setupRoot.transform, gluingZone.transform);
+        EnsureWorkshopPlayerScale();
 
         if (selectSetup)
             Selection.activeGameObject = setupRoot;
@@ -165,9 +168,71 @@ public static class PatternTrayHandoffSceneBuilder
         return Undo.AddComponent<GluingTableTrayZone>(zone);
     }
 
+    private static Transform EnsureGluingWorkSurface(
+        Transform parent,
+        Transform gluingZone)
+    {
+        GameObject existing = FindSceneObject("Gluing Work Surface");
+        if (existing != null)
+            return existing.transform;
+
+        GameObject surface = new("Gluing Work Surface");
+        Undo.RegisterCreatedObjectUndo(surface, "Create Gluing Work Surface");
+        surface.transform.SetParent(parent, true);
+        surface.transform.SetPositionAndRotation(
+            gluingZone.position + gluingZone.right * 0.85f +
+                gluingZone.up * 0.03f,
+            gluingZone.rotation);
+        return surface.transform;
+    }
+
+    private static void EnsureWorkshopPlayerScale()
+    {
+        XROrigin origin = Object.FindFirstObjectByType<XROrigin>(
+            FindObjectsInactive.Include);
+        if (origin == null)
+            return;
+
+        if (origin.transform.localScale != Vector3.one)
+        {
+            Undo.RecordObject(origin.transform, "Normalize Workshop XR Origin");
+            origin.transform.localScale = Vector3.one;
+            EditorUtility.SetDirty(origin.transform);
+        }
+
+        if (origin.Camera != null &&
+            origin.Camera.transform.localPosition != Vector3.zero)
+        {
+            Undo.RecordObject(origin.Camera.transform, "Reset XR Camera Local Offset");
+            origin.Camera.transform.localPosition = Vector3.zero;
+            EditorUtility.SetDirty(origin.Camera.transform);
+        }
+    }
+
     private static void EnsureTrayCollectionZone(PatternTray tray)
     {
-        if (tray.GetComponentInChildren<PatternTrayTrigger>(true) != null)
+        GameObject keptZone = null;
+        foreach (Transform candidate in
+                 tray.GetComponentsInChildren<Transform>(true))
+        {
+            if (candidate == tray.transform ||
+                candidate.name != "Piece Collection Zone")
+            {
+                continue;
+            }
+
+            if (keptZone == null)
+            {
+                keptZone = candidate.gameObject;
+                if (keptZone.GetComponent<PatternTrayTrigger>() == null)
+                    Undo.AddComponent<PatternTrayTrigger>(keptZone);
+                continue;
+            }
+
+            Undo.DestroyObjectImmediate(candidate.gameObject);
+        }
+
+        if (keptZone != null)
             return;
 
         Bounds area = new(Vector3.zero, new Vector3(0.62f, 0.25f, 0.47f));

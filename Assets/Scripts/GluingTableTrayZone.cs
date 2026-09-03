@@ -54,7 +54,7 @@ public sealed class GluingTableTrayZone : MonoBehaviour
     public void TryComplete()
     {
         if (completed || trayInside == null || !trayInside.AllCollected ||
-            trayInside.IsHeld)
+            !trayInside.HasBeenPickedUpForDelivery || trayInside.IsHeld)
             return;
 
         completed = true;

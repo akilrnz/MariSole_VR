@@ -14,6 +14,10 @@ public sealed class CutPatternPiece : MonoBehaviour
     public bool IsHeld => grab != null && grab.isSelected;
 
     private XRGrabInteractable grab;
+    private bool removableFromTray;
+    private bool hasInitialPoseReference;
+    private Vector3 initialFaceNormalLocal;
+    private Vector3 initialLongAxisLocal;
 
     public void Configure(string stablePatternId, Material leatherMaterial)
     {
@@ -27,9 +31,11 @@ public sealed class CutPatternPiece : MonoBehaviour
 
         body.useGravity = false;
         body.isKinematic = true;
+        body.detectCollisions = true;
         body.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative;
 
         Bounds visualBounds = CalculateLocalVisualBounds();
+        CaptureInitialPoseReference(visualBounds);
         Collider pieceCollider = CreateOrUpdateGrabCollider(visualBounds);
         Transform grabPoint = CreateOrUpdateGrabPoint(visualBounds);
 
@@ -39,20 +45,31 @@ public sealed class CutPatternPiece : MonoBehaviour
 
         grab.selectExited.RemoveListener(OnReleased);
         grab.selectExited.AddListener(OnReleased);
+        grab.selectEntered.RemoveListener(OnSelected);
+        grab.selectEntered.AddListener(OnSelected);
         grab.colliders.Clear();
         grab.colliders.Add(pieceCollider);
         grab.attachTransform = grabPoint;
         grab.movementType = XRBaseInteractable.MovementType.Kinematic;
         grab.throwOnDetach = false;
-        grab.useDynamicAttach = false;
+        // Keep the piece at the exact point where the hand/controller touched
+        // it. Preserve its current rotation so the controller pose does not
+        // unexpectedly flip the thin leather mesh while grabbing.
+        grab.useDynamicAttach = true;
+        grab.matchAttachPosition = true;
+        grab.matchAttachRotation = false;
+        grab.snapToColliderVolume = true;
+        grab.reinitializeDynamicAttachEverySingleGrab = true;
+        grab.attachEaseInTime = 0f;
         grab.enabled = true;
         IsInTray = false;
+        removableFromTray = false;
     }
 
-    public void PlaceInTray(Transform tray, Vector3 localSlotPosition)
+    public float PlaceInTray(Transform tray, Vector3 localSlotPosition)
     {
         if (IsInTray || tray == null)
-            return;
+            return 0f;
 
         IsInTray = true;
         if (grab != null)
@@ -68,16 +85,119 @@ public sealed class CutPatternPiece : MonoBehaviour
             }
             body.useGravity = false;
             body.isKinematic = true;
+            body.detectCollisions = false;
         }
 
-        LayFlatOnTray(tray, localSlotPosition);
+        float placedThickness = LayFlatOnTray(tray, localSlotPosition);
         transform.SetParent(tray, true);
+        return placedThickness;
     }
 
-    private void LayFlatOnTray(Transform tray, Vector3 localSlotPosition)
+    public void EnableRemovalFromTray()
+    {
+        removableFromTray = true;
+        Rigidbody body = GetComponent<Rigidbody>();
+        if (body != null)
+            body.detectCollisions = true;
+        if (grab != null)
+            grab.enabled = true;
+    }
+
+    public void SetGluingSelectionEnabled(bool enabled)
+    {
+        if (grab != null)
+            grab.enabled = removableFromTray && enabled;
+    }
+
+    public void LockToGluingSlot(Transform slot, Vector3 snapPosition)
+    {
+        if (slot == null)
+            return;
+
+        IsInTray = false;
+        removableFromTray = false;
+        if (grab != null)
+            grab.enabled = false;
+
+        Rigidbody body = GetComponent<Rigidbody>();
+        if (body != null)
+        {
+            if (!body.isKinematic)
+            {
+                body.linearVelocity = Vector3.zero;
+                body.angularVelocity = Vector3.zero;
+            }
+            body.useGravity = false;
+            body.isKinematic = true;
+            body.detectCollisions = false;
+        }
+
+        PlaceFaceUp(slot, snapPosition);
+        transform.SetParent(slot, true);
+    }
+
+    private float LayFlatOnTray(Transform tray, Vector3 localSlotPosition)
+    {
+        return PlaceFaceUp(tray, tray.TransformPoint(localSlotPosition));
+    }
+
+    private float PlaceFaceUp(Transform surface, Vector3 targetCenter)
     {
         Bounds localBounds = CalculateLocalVisualBounds();
-        Vector3 size = localBounds.size;
+        if (!hasInitialPoseReference)
+            CaptureInitialPoseReference(localBounds);
+
+        Vector3 worldNormal =
+            transform.TransformVector(initialFaceNormalLocal).normalized;
+        if (worldNormal.sqrMagnitude < 0.0001f)
+            worldNormal = transform.up;
+        transform.rotation =
+            Quaternion.FromToRotation(worldNormal, surface.up) * transform.rotation;
+
+        Vector3 worldLong = Vector3.ProjectOnPlane(
+            transform.TransformVector(initialLongAxisLocal),
+            surface.up
+        ).normalized;
+        if (worldLong.sqrMagnitude > 0.0001f)
+        {
+            float angle = Vector3.SignedAngle(
+                worldLong,
+                surface.right,
+                surface.up);
+            transform.rotation =
+                Quaternion.AngleAxis(angle, surface.up) * transform.rotation;
+        }
+
+        transform.position = targetCenter;
+
+        // Imported shoe patterns often have an off-center root pivot. Center
+        // the actual visible leather mesh over the tray zone, not merely the
+        // pattern GameObject's transform position.
+        Vector3 visualCenter = transform.TransformPoint(localBounds.center);
+        Vector3 centerCorrection = Vector3.ProjectOnPlane(
+            targetCenter - visualCenter,
+            surface.up
+        );
+        transform.position += centerCorrection;
+
+        float desiredBottom = Vector3.Dot(targetCenter, surface.up);
+        float actualBottom = GetMinimumVisualProjection(surface.up);
+        transform.position += surface.up *
+            (desiredBottom - actualBottom + 0.003f);
+
+        GetVisualProjectionRange(
+            surface.up,
+            out float minimum,
+            out float maximum);
+        return Mathf.Max(0.001f, maximum - minimum);
+    }
+
+    private void CaptureInitialPoseReference(Bounds visualBounds)
+    {
+        if (hasInitialPoseReference)
+            return;
+
+        Vector3 size = visualBounds.size;
         int thinAxis = size.x <= size.y && size.x <= size.z
             ? 0
             : size.y <= size.z ? 1 : 2;
@@ -85,38 +205,43 @@ public sealed class CutPatternPiece : MonoBehaviour
             ? 0
             : size.y >= size.z ? 1 : 2;
 
-        Vector3 localNormal = Axis(thinAxis);
-        Vector3 localLong = Axis(longAxis);
-        Vector3 worldNormal = transform.TransformDirection(localNormal).normalized;
-        transform.rotation =
-            Quaternion.FromToRotation(worldNormal, tray.up) * transform.rotation;
+        Vector3 unsignedFaceNormal = Axis(thinAxis);
+        Vector3 initialWorldNormal =
+            transform.TransformVector(unsignedFaceNormal).normalized;
 
-        Vector3 worldLong = Vector3.ProjectOnPlane(
-            transform.TransformDirection(localLong),
-            tray.up
-        ).normalized;
-        if (worldLong.sqrMagnitude > 0.0001f)
-        {
-            float angle = Vector3.SignedAngle(worldLong, tray.right, tray.up);
-            transform.rotation =
-                Quaternion.AngleAxis(angle, tray.up) * transform.rotation;
-        }
-
-        transform.position = tray.TransformPoint(localSlotPosition);
-        float desiredBottom = Vector3.Dot(transform.position, tray.up);
-        float actualBottom = GetMinimumVisualProjection(tray.up);
-        transform.position += tray.up * (desiredBottom - actualBottom + 0.003f);
+        // Whichever side faces world-up in the manually arranged spawn pose
+        // becomes the permanent visible/front face for this pattern.
+        initialFaceNormalLocal = Vector3.Dot(initialWorldNormal, Vector3.up) >= 0f
+            ? unsignedFaceNormal
+            : -unsignedFaceNormal;
+        initialLongAxisLocal = Axis(longAxis);
+        hasInitialPoseReference = true;
     }
 
     private void OnReleased(UnityEngine.XR.Interaction.Toolkit.SelectExitEventArgs args)
     {
+        Rigidbody body = GetComponent<Rigidbody>();
+        if (body != null)
+            body.detectCollisions = true;
         Released?.Invoke(this);
+    }
+
+    private void OnSelected(UnityEngine.XR.Interaction.Toolkit.SelectEnterEventArgs args)
+    {
+        if (!removableFromTray || !IsInTray)
+            return;
+
+        IsInTray = false;
+        transform.SetParent(null, true);
     }
 
     private void OnDestroy()
     {
         if (grab != null)
+        {
             grab.selectExited.RemoveListener(OnReleased);
+            grab.selectEntered.RemoveListener(OnSelected);
+        }
     }
 
     private Bounds CalculateLocalVisualBounds()
@@ -172,9 +297,61 @@ public sealed class CutPatternPiece : MonoBehaviour
             : minimum;
     }
 
+    private void GetVisualProjectionRange(
+        Vector3 axis,
+        out float minimum,
+        out float maximum)
+    {
+        minimum = float.PositiveInfinity;
+        maximum = float.NegativeInfinity;
+        foreach (Renderer renderer in GetComponentsInChildren<Renderer>(true))
+        {
+            if (!IsPatternRenderer(renderer))
+                continue;
+
+            foreach (Vector3 corner in BoundsCorners(renderer.localBounds))
+            {
+                float projection = Vector3.Dot(
+                    renderer.transform.TransformPoint(corner),
+                    axis
+                );
+                minimum = Mathf.Min(minimum, projection);
+                maximum = Mathf.Max(maximum, projection);
+            }
+        }
+
+        if (float.IsPositiveInfinity(minimum) ||
+            float.IsNegativeInfinity(maximum))
+        {
+            minimum = Vector3.Dot(transform.position, axis);
+            maximum = minimum + 0.001f;
+        }
+    }
+
     private static bool IsPatternRenderer(Renderer renderer) =>
         renderer is not LineRenderer &&
-        renderer.GetComponentInParent<TracePoint>(true) == null;
+        renderer.GetComponentInParent<TracePoint>(true) == null &&
+        !IsGlueMarker(renderer.transform);
+
+    private static bool IsGlueMarker(Transform candidate)
+    {
+        for (Transform current = candidate;
+             current != null;
+             current = current.parent)
+        {
+            if (current.GetComponent<PatternGlueZone>() != null ||
+                current.name.Equals(
+                    "GlueZone",
+                    System.StringComparison.OrdinalIgnoreCase) ||
+                current.name.StartsWith(
+                    "GluePoint",
+                    System.StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
 
     private static Vector3 Axis(int index) => index switch
     {
@@ -204,11 +381,8 @@ public sealed class CutPatternPiece : MonoBehaviour
 
         foreach (Renderer renderer in GetComponentsInChildren<Renderer>(true))
         {
-            if (renderer is LineRenderer ||
-                renderer.GetComponentInParent<TracePoint>(true) != null)
-            {
+            if (!IsPatternRenderer(renderer))
                 continue;
-            }
 
             renderer.sharedMaterial = material;
         }
@@ -216,21 +390,27 @@ public sealed class CutPatternPiece : MonoBehaviour
 
     private Collider CreateOrUpdateGrabCollider(Bounds visualBounds)
     {
-        SphereCollider grabCollider = GetComponent<SphereCollider>();
+        CapsuleCollider grabCollider = GetComponent<CapsuleCollider>();
         if (grabCollider == null)
-            grabCollider = gameObject.AddComponent<SphereCollider>();
+            grabCollider = gameObject.AddComponent<CapsuleCollider>();
 
         grabCollider.center = visualBounds.center;
-        grabCollider.radius = Mathf.Max(
-            0.02f,
-            Mathf.Max(visualBounds.extents.x, visualBounds.extents.z)
-        );
+        Vector3 size = visualBounds.size;
+        int longAxis = size.x >= size.y && size.x >= size.z
+            ? 0
+            : size.y >= size.z ? 1 : 2;
+        float length = longAxis == 0 ? size.x : longAxis == 1 ? size.y : size.z;
+        float crossA = longAxis == 0 ? size.y : size.x;
+        float crossB = longAxis == 2 ? size.y : size.z;
+        grabCollider.direction = longAxis;
+        grabCollider.radius = Mathf.Max(0.004f, Mathf.Max(crossA, crossB) * 0.5f);
+        grabCollider.height = Mathf.Max(length, grabCollider.radius * 2f);
         grabCollider.isTrigger = false;
         grabCollider.enabled = true;
 
         // The source pattern may contain non-convex or negatively-scaled
         // colliders. They are no longer needed after cutting and can make XR
-        // ClosestPoint selection unreliable, so only use the generated sphere.
+        // ClosestPoint selection unreliable, so only use the fitted capsule.
         foreach (Collider candidate in GetComponentsInChildren<Collider>(true))
         {
             if (candidate == grabCollider)

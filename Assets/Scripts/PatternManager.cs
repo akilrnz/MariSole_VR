@@ -540,7 +540,8 @@ public class PatternManager : MonoBehaviour
             foreach (Renderer renderer in renderers)
             {
                 if (renderer is LineRenderer ||
-                    renderer.GetComponentInParent<TracePoint>(true) != null)
+                    renderer.GetComponentInParent<TracePoint>(true) != null ||
+                    PatternGlueZone.IsGlueMarker(renderer.transform))
                 {
                     continue;
                 }

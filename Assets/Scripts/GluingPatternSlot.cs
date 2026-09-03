@@ -1,0 +1,150 @@
+using System.Collections;
+using System.Collections.Generic;
+using UnityEngine;
+
+[DisallowMultipleComponent]
+[RequireComponent(typeof(BoxCollider))]
+public sealed class GluingPatternSlot : MonoBehaviour
+{
+    private readonly HashSet<CutPatternPiece> piecesInside = new();
+    private readonly HashSet<CutPatternPiece> pending = new();
+    private GluingSequenceManager owner;
+    private BoxCollider trigger;
+    private Renderer guide;
+    private bool accepting;
+    private bool completed;
+
+    public string ExpectedPatternId { get; private set; }
+    public string DisplayName { get; private set; }
+
+    public Vector3 SnapPosition
+    {
+        get
+        {
+            trigger ??= GetComponent<BoxCollider>();
+            Vector3 topCenter = trigger.center +
+                Vector3.up * (trigger.size.y * 0.5f);
+            return trigger.transform.TransformPoint(topCenter);
+        }
+    }
+
+    public void Configure(
+        GluingSequenceManager sequenceOwner,
+        string expectedPatternId,
+        string displayName,
+        Renderer slotGuide)
+    {
+        owner = sequenceOwner;
+        ExpectedPatternId = expectedPatternId;
+        DisplayName = displayName;
+        trigger = GetComponent<BoxCollider>();
+        trigger.isTrigger = true;
+        guide = slotGuide;
+        completed = false;
+        SetAccepting(false);
+    }
+
+    public void SetAccepting(bool enabled)
+    {
+        accepting = enabled && !completed;
+        trigger ??= GetComponent<BoxCollider>();
+        trigger.enabled = accepting;
+        if (guide != null && !completed)
+            guide.enabled = accepting;
+    }
+
+    public void MarkCompleted()
+    {
+        completed = true;
+        accepting = false;
+        if (trigger != null)
+            trigger.enabled = false;
+        if (guide != null)
+        {
+            guide.enabled = true;
+            SetGuideColor(guide, new Color(0.10f, 1f, 0.28f, 0.42f));
+        }
+        ClearTrackedPieces();
+    }
+
+    private void OnTriggerEnter(Collider other)
+    {
+        if (!accepting)
+            return;
+
+        CutPatternPiece piece = other.GetComponentInParent<CutPatternPiece>();
+        if (piece == null || !piecesInside.Add(piece))
+            return;
+
+        piece.Released -= OnPieceReleased;
+        piece.Released += OnPieceReleased;
+    }
+
+    private void OnTriggerExit(Collider other)
+    {
+        CutPatternPiece piece = other.GetComponentInParent<CutPatternPiece>();
+        if (piece == null)
+            return;
+
+        piecesInside.Remove(piece);
+        pending.Remove(piece);
+        piece.Released -= OnPieceReleased;
+    }
+
+    private void OnPieceReleased(CutPatternPiece piece)
+    {
+        if (!accepting || !piecesInside.Contains(piece) || !pending.Add(piece))
+            return;
+
+        StartCoroutine(EvaluateAfterInteractionUpdate(piece));
+    }
+
+    private IEnumerator EvaluateAfterInteractionUpdate(CutPatternPiece piece)
+    {
+        yield return null;
+        pending.Remove(piece);
+        if (!accepting || piece == null || piece.IsHeld ||
+            !piecesInside.Contains(piece))
+        {
+            yield break;
+        }
+
+        owner?.TryPlacePiece(piece, this);
+    }
+
+    private void OnDisable() => ClearTrackedPieces();
+
+    private void ClearTrackedPieces()
+    {
+        foreach (CutPatternPiece piece in piecesInside)
+        {
+            if (piece != null)
+                piece.Released -= OnPieceReleased;
+        }
+        piecesInside.Clear();
+        pending.Clear();
+    }
+
+    public static void SetGuideColor(Renderer target, Color color)
+    {
+        if (target == null)
+            return;
+
+        Material material = target.material;
+        if (material.HasProperty("_BaseColor"))
+            material.SetColor("_BaseColor", color);
+        else if (material.HasProperty("_Color"))
+            material.SetColor("_Color", color);
+
+        if (material.HasProperty("_Surface"))
+            material.SetFloat("_Surface", 1f);
+        if (material.HasProperty("_SrcBlend"))
+            material.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
+        if (material.HasProperty("_DstBlend"))
+            material.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+        if (material.HasProperty("_ZWrite"))
+            material.SetFloat("_ZWrite", 0f);
+        material.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+        material.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+    }
+}

@@ -61,7 +61,7 @@ public static class WorkshopToolBootstrap
                     toolRoots.Add(candidate.GetChild(childIndex).gameObject);
             }
 
-            if (IsScissors(candidate.name))
+            if (IsScissors(candidate.name) || IsGlueBrush(candidate.name))
                 toolRoots.Add(candidate.gameObject);
         }
 
@@ -72,6 +72,13 @@ public static class WorkshopToolBootstrap
     private static bool IsScissors(string objectName)
     {
         return objectName.IndexOf("scissor", StringComparison.OrdinalIgnoreCase) >= 0;
+    }
+
+    private static bool IsGlueBrush(string objectName)
+    {
+        return objectName.IndexOf("paintbrush", StringComparison.OrdinalIgnoreCase) >= 0 ||
+               objectName.IndexOf("gluebrush", StringComparison.OrdinalIgnoreCase) >= 0 ||
+               objectName.IndexOf("glue brush", StringComparison.OrdinalIgnoreCase) >= 0;
     }
 
     private static void ConfigureTool(GameObject toolRoot)
@@ -87,12 +94,18 @@ public static class WorkshopToolBootstrap
         body.interpolation = RigidbodyInterpolation.Interpolate;
         body.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
 
-        if (toolRoot.GetComponentInChildren<Collider>(true) == null)
+        if (!HasSolidCollider(toolRoot))
             AddBoundsCollider(toolRoot);
 
         XRGrabInteractable grabInteractable = toolRoot.GetComponent<XRGrabInteractable>();
         if (grabInteractable == null)
             grabInteractable = toolRoot.AddComponent<XRGrabInteractable>();
+
+        WorkshopToolRecovery recovery =
+            toolRoot.GetComponent<WorkshopToolRecovery>();
+        if (recovery == null)
+            recovery = toolRoot.AddComponent<WorkshopToolRecovery>();
+        recovery.Configure();
 
         if (!IsScissors(toolRoot.name))
             return;
@@ -173,6 +186,17 @@ public static class WorkshopToolBootstrap
         BoxCollider collider = toolRoot.AddComponent<BoxCollider>();
         collider.center = localBounds.center;
         collider.size = localBounds.size;
+    }
+
+    private static bool HasSolidCollider(GameObject toolRoot)
+    {
+        foreach (Collider toolCollider in
+                 toolRoot.GetComponentsInChildren<Collider>(true))
+        {
+            if (toolCollider != null && !toolCollider.isTrigger)
+                return true;
+        }
+        return false;
     }
 }
 

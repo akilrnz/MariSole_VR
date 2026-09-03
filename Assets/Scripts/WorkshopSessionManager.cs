@@ -18,6 +18,7 @@ public class WorkshopSessionManager : MonoBehaviour
     private readonly HashSet<WorkshopProcess> completedProcesses = new();
     private WorkshopEventLogger eventLogger;
     private CuttingManager cuttingManager;
+    private GluingSequenceManager gluingSequenceManager;
     private LeatherRespawn leather;
     private GameObject assessmentPanel;
 
@@ -65,6 +66,11 @@ public class WorkshopSessionManager : MonoBehaviour
         if (cuttingManager == null)
             cuttingManager = gameObject.AddComponent<CuttingManager>();
         cuttingManager.Configure(this);
+
+        gluingSequenceManager = GetComponent<GluingSequenceManager>();
+        if (gluingSequenceManager == null)
+            gluingSequenceManager = gameObject.AddComponent<GluingSequenceManager>();
+        gluingSequenceManager.Configure(this);
 
         leather = FindFirstObjectByType<LeatherRespawn>(FindObjectsInactive.Include);
         leather?.SetInteractionEnabled(false);

@@ -256,7 +256,7 @@ MonoBehaviour:
   wetTip: {fileID: 7943607389960618465}
   rugbyPatchPrefab: {fileID: 6872506461909269467, guid: 3f2f1d05cc8be09428e138f21ff01705, type: 3}
   hasGlue: 0
-  maxSpreads: 5
+  maxSpreads: 12
   spreadCooldown: 0.3
 --- !u!65 &7659512885842359577
 BoxCollider:

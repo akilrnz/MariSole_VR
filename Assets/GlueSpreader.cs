@@ -1,60 +1,115 @@
+using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.XR.Interaction.Toolkit.Interactables;
 
-public class GlueSpreader : MonoBehaviour
+[DisallowMultipleComponent]
+public sealed class GlueSpreader : MonoBehaviour
 {
-    [Header("Brush Visuals & Prefab")]
-    public GameObject wetTip;           
-    public GameObject rugbyPatchPrefab; 
+    private static readonly HashSet<GlueSpreader> activeBrushes = new();
+
+    [Header("Brush Visuals")]
+    public GameObject wetTip;
+    [Tooltip("Kept for compatibility with the original brush prefab. " +
+             "GluePoints now provide the coverage visual.")]
+    public GameObject rugbyPatchPrefab;
+    [SerializeField] private Transform brushTip;
 
     [Header("Gluing Settings")]
-    public bool hasGlue = false;
-    public int maxSpreads = 5;          
-    private int currentSpreads = 0;
+    public bool hasGlue;
+    [Min(1)] public int maxSpreads = 12;
+    [SerializeField, Min(0.02f)] private float pointCheckInterval = 0.05f;
 
-    [Header("Cooldown / Anti-Spam")]
-    public float spreadCooldown = 0.3f; // Oras bago makapag-pahid uli ng panibagong patch
-    private float nextSpreadTime = 0f;
+    private int currentSpreads;
+    private float nextPointCheckTime;
+    private XRGrabInteractable grab;
+
+    public static bool AnyBrushLoaded
+    {
+        get
+        {
+            foreach (GlueSpreader brush in activeBrushes)
+            {
+                if (brush != null && brush.hasGlue)
+                    return true;
+            }
+            return false;
+        }
+    }
+
+    private void Awake()
+    {
+        brushTip ??= wetTip != null ? wetTip.transform : transform;
+        grab = GetComponentInParent<XRGrabInteractable>();
+        currentSpreads = hasGlue ? Mathf.Max(12, maxSpreads) : 0;
+        SetWetVisual(hasGlue);
+    }
+
+    private void OnEnable() => activeBrushes.Add(this);
+
+    private void OnDisable() => activeBrushes.Remove(this);
+
+    private void Update()
+    {
+        if (!hasGlue || PatternGlueZone.ActiveZone == null ||
+            Time.time < nextPointCheckTime)
+        {
+            return;
+        }
+
+        // A brush resting on the table must never paint by itself.
+        grab ??= GetComponentInParent<XRGrabInteractable>();
+        if (grab != null && !grab.isSelected)
+            return;
+
+        nextPointCheckTime = Time.time + pointCheckInterval;
+        int newlyCovered = PatternGlueZone.ActiveZone.TryApplyGlue(
+            brushTip != null ? brushTip.position : transform.position);
+        if (newlyCovered <= 0)
+            return;
+
+        currentSpreads -= newlyCovered;
+        if (currentSpreads <= 0)
+            EmptyBrush();
+    }
 
     private void OnTriggerEnter(Collider other)
     {
-        // 1. SAW SAW MECHANIC: Kapag pumasok sa Jar Trigger
+        if (IsRugbySource(other))
+            LoadBrush();
+    }
+
+    public void LoadBrush()
+    {
+        hasGlue = true;
+        // The original prefab was configured for only five patches. Give a
+        // full dip enough capacity to complete the current nine-point zone.
+        currentSpreads = Mathf.Max(12, maxSpreads);
+        SetWetVisual(true);
+        Debug.Log("Glue Brush loaded with Rugby.", this);
+    }
+
+    private void EmptyBrush()
+    {
+        hasGlue = false;
+        currentSpreads = 0;
+        SetWetVisual(false);
+    }
+
+    private void SetWetVisual(bool visible)
+    {
+        if (wetTip != null)
+            wetTip.SetActive(visible);
+    }
+
+    private static bool IsRugbySource(Collider other)
+    {
+        if (other == null)
+            return false;
         if (other.CompareTag("GlueJar"))
-        {
-            hasGlue = true;
-            currentSpreads = maxSpreads;
+            return true;
 
-            if (wetTip != null) 
-                wetTip.SetActive(true); 
-
-            Debug.Log("Nabasang muli ng Rugby ang brush!");
-        }
-
-        // 2. PAHID MECHANIC: Kapag tumama sa Plane / Leather
-        if (hasGlue && other.CompareTag("Leather") && Time.time >= nextSpreadTime)
-        {
-            if (rugbyPatchPrefab != null)
-            {
-                // Mag-i-spawn sa dulo ng brush, nakatapat sa plane
-                Vector3 spawnPosition = transform.position;
-                Quaternion spawnRotation = Quaternion.Euler(90f, 0f, 0f); 
-
-                Instantiate(rugbyPatchPrefab, spawnPosition, spawnRotation, other.transform);
-                Debug.Log("Nakapag-pahid ng Rugby Patch!");
-            }
-
-            nextSpreadTime = Time.time + spreadCooldown;
-            currentSpreads--;
-
-            // Kapag naubos na ang glue sa brush
-            if (currentSpreads <= 0)
-            {
-                hasGlue = false;
-
-                if (wetTip != null) 
-                    wetTip.SetActive(false); 
-
-                Debug.Log("Naubos na ang Rugby sa brush! Isawsaw ulit.");
-            }
-        }
+        string objectName = other.gameObject.name;
+        return objectName.Contains("Rugby", System.StringComparison.OrdinalIgnoreCase) ||
+               objectName.Contains("GlueTrigger", System.StringComparison.OrdinalIgnoreCase);
     }
 }

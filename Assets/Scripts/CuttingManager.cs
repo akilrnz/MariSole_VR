@@ -720,7 +720,6 @@ public sealed class CuttingManager : MonoBehaviour
             "AllCutPiecesInTray",
             $"All {patterns.Count} cut pieces were collected."
         );
-        gluingTrayZone?.TryComplete();
     }
 
     private void OnCompleteTrayPlaced(PatternTray tray)
