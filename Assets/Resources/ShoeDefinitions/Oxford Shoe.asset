@@ -31,25 +31,28 @@ MonoBehaviour:
     displayName: Glued Part 1 and Part 2
     primaryInputId: shoepart1
     secondaryInputId: shoepart2
-    glueRequirements: []
+    glueRequirements:
+    - targetInputId: shoepart2
+      glueZoneId: To_Part1
+      requiredCoverage: 0.75
     outputPrefab: {fileID: 919132149155446097, guid: c0a0eef292b4f3440a0c108f1c2baca7, type: 3}
     outputType: 0
-  - stepId: 
+  - stepId: glued_part1_part2_part3
     displayName: Glued Part 1, 2, and Part 3
-    primaryInputId: 
-    secondaryInputId: 
+    primaryInputId: previous_result
+    secondaryInputId: shoepart3
     glueRequirements:
-    - targetInputId: 
-      glueZoneId: 
-      requiredCoverage: 0
-    outputPrefab: {fileID: 0}
+    - targetInputId: shoepart3
+      glueZoneId: To_Part1
+      requiredCoverage: 0.75
+    outputPrefab: {fileID: 919132149155446097, guid: cabdbea77f004654aa245539bcd46ecc, type: 3}
     outputType: 0
-  - stepId: 
+  - stepId: oxford_glued_upper
     displayName: Glued Upper Shoe
-    primaryInputId: 
+    primaryInputId: previous_result
     secondaryInputId: 
     glueRequirements: []
-    outputPrefab: {fileID: 0}
+    outputPrefab: {fileID: 919132149155446097, guid: f6f90295bcfd53f4594389753dfe9f49, type: 3}
     outputType: 1
   leatherPrefab: {fileID: 0}
   leatherMaterial: {fileID: 0}

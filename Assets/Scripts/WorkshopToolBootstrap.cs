@@ -62,7 +62,7 @@ public static class WorkshopToolBootstrap
             }
 
             if (IsScissors(candidate.name) || IsGlueBrush(candidate.name))
-                toolRoots.Add(candidate.gameObject);
+                toolRoots.Add(ResolveToolRoot(candidate));
         }
 
         foreach (GameObject toolRoot in toolRoots)
@@ -79,6 +79,28 @@ public static class WorkshopToolBootstrap
         return objectName.IndexOf("paintbrush", StringComparison.OrdinalIgnoreCase) >= 0 ||
                objectName.IndexOf("gluebrush", StringComparison.OrdinalIgnoreCase) >= 0 ||
                objectName.IndexOf("glue brush", StringComparison.OrdinalIgnoreCase) >= 0;
+    }
+
+    /// <summary>
+    /// Imported tools often use a named mesh below a separate Rigidbody root
+    /// (for example GlueBrush/PaintBrush3v2). Configuring both objects creates
+    /// nested rigidbodies, allowing the visible mesh to separate and fall away
+    /// as soon as Play Mode begins. Always configure the existing physics root.
+    /// </summary>
+    private static GameObject ResolveToolRoot(Transform candidate)
+    {
+        Rigidbody parentBody = candidate.GetComponentInParent<Rigidbody>();
+        if (parentBody != null)
+            return parentBody.gameObject;
+
+        Transform root = candidate;
+        while (root.parent != null &&
+               (IsScissors(root.parent.name) || IsGlueBrush(root.parent.name)))
+        {
+            root = root.parent;
+        }
+
+        return root.gameObject;
     }
 
     private static void ConfigureTool(GameObject toolRoot)
@@ -100,6 +122,19 @@ public static class WorkshopToolBootstrap
         XRGrabInteractable grabInteractable = toolRoot.GetComponent<XRGrabInteractable>();
         if (grabInteractable == null)
             grabInteractable = toolRoot.AddComponent<XRGrabInteractable>();
+
+        // XRGrabInteractable does not always repopulate its collider list when
+        // it is added at runtime. Register the active solid tool colliders
+        // explicitly so controller hover/select can find the brush.
+        if (grabInteractable.colliders.Count == 0)
+        {
+            foreach (Collider toolCollider in
+                     toolRoot.GetComponentsInChildren<Collider>(true))
+            {
+                if (IsUsableGrabCollider(toolCollider))
+                    grabInteractable.colliders.Add(toolCollider);
+            }
+        }
 
         WorkshopToolRecovery recovery =
             toolRoot.GetComponent<WorkshopToolRecovery>();
@@ -145,11 +180,11 @@ public static class WorkshopToolBootstrap
         return null;
     }
 
-    private static void AddBoundsCollider(GameObject toolRoot)
+    private static BoxCollider AddBoundsCollider(GameObject toolRoot)
     {
         Renderer[] renderers = toolRoot.GetComponentsInChildren<Renderer>(true);
         if (renderers.Length == 0)
-            return;
+            return null;
 
         Transform root = toolRoot.transform;
         bool hasBounds = false;
@@ -157,6 +192,9 @@ public static class WorkshopToolBootstrap
 
         foreach (Renderer renderer in renderers)
         {
+            if (!renderer.enabled || !renderer.gameObject.activeInHierarchy)
+                continue;
+
             Bounds worldBounds = renderer.bounds;
             Vector3 center = worldBounds.center;
             Vector3 extents = worldBounds.extents;
@@ -181,11 +219,12 @@ public static class WorkshopToolBootstrap
         }
 
         if (!hasBounds)
-            return;
+            return null;
 
         BoxCollider collider = toolRoot.AddComponent<BoxCollider>();
         collider.center = localBounds.center;
         collider.size = localBounds.size;
+        return collider;
     }
 
     private static bool HasSolidCollider(GameObject toolRoot)
@@ -193,10 +232,18 @@ public static class WorkshopToolBootstrap
         foreach (Collider toolCollider in
                  toolRoot.GetComponentsInChildren<Collider>(true))
         {
-            if (toolCollider != null && !toolCollider.isTrigger)
+            if (IsUsableGrabCollider(toolCollider))
                 return true;
         }
         return false;
+    }
+
+    private static bool IsUsableGrabCollider(Collider toolCollider)
+    {
+        return toolCollider != null &&
+               toolCollider.enabled &&
+               toolCollider.gameObject.activeInHierarchy &&
+               !toolCollider.isTrigger;
     }
 }
 

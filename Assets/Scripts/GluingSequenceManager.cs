@@ -16,8 +16,11 @@ public sealed class GluingSequenceManager : MonoBehaviour
     private PatternGlueZone activeGlueZone;
     private string activeGluePieceName;
     private int activeIndex;
+    private int assemblyStepIndex;
     private bool started;
     private Coroutine pendingStart;
+    private Coroutine pendingAssemblyAdvance;
+    private GameObject activeAssemblyOutput;
 
     public void Configure(WorkshopSessionManager owner)
     {
@@ -274,110 +277,138 @@ public sealed class GluingSequenceManager : MonoBehaviour
 
     private void BeginFirstGlueApplication()
     {
-        PatternGlueZone firstZone = null;
-        float configuredCoverage = -1f;
-        activeGluePieceName = string.Empty;
+        foreach (CutPatternPiece piece in orderedPieces)
+        foreach (PatternGlueZone zone in PatternGlueZone.EnsureForPiece(piece))
+            zone.Deactivate();
 
-        for (int i = 0; i < orderedPieces.Count; i++)
+        if (!session.SelectedShoe.IsAssemblyRecipeValid(out string reason))
         {
-            List<PatternGlueZone> pieceZones =
-                PatternGlueZone.EnsureForPiece(orderedPieces[i]);
-            foreach (PatternGlueZone zone in pieceZones)
-                zone.Deactivate();
-
-            if (firstZone == null && pieceZones.Count > 0)
-            {
-                firstZone = pieceZones[0];
-                activeGluePieceName = orderedNames[i];
-            }
-        }
-
-        TryResolveConfiguredFirstGlueZone(
-            ref firstZone,
-            ref activeGluePieceName,
-            ref configuredCoverage);
-
-        if (firstZone == null)
-        {
-            Debug.LogError(
-                "No GlueZone with GluePoint children was found on the arranged pattern pieces.",
-                this);
+            Debug.LogError(reason, this);
             assistantPanel?.ShowHandoff(
-                "GLUE ZONE SETUP REQUIRED",
-                "No usable GluePoints were found.",
-                "Add GluePoint children under a GlueZone on the pattern that must receive Rugby.");
+                "BONDING RECIPE INCOMPLETE",
+                reason,
+                "Complete the selected shoe's ordered assembly recipe.");
             return;
         }
 
-        activeGlueZone = firstZone;
+        assemblyStepIndex = 0;
+        BeginCurrentAssemblyStep();
+    }
+
+    private void BeginCurrentAssemblyStep()
+    {
+        if (session?.SelectedShoe == null)
+            return;
+
+        IReadOnlyList<ShoeAssemblyStepDefinition> steps =
+            session.SelectedShoe.AssemblySteps;
+        if (assemblyStepIndex >= steps.Count)
+        {
+            CompleteBondingSequence();
+            return;
+        }
+
+        ShoeAssemblyStepDefinition step = steps[assemblyStepIndex];
+        if (step == null)
+        {
+            FailAssemblyStep("The current assembly step is missing.");
+            return;
+        }
+
+        // The last recipe entry converts the finished bonded parts into the
+        // Glued Upper and intentionally has no additional glue requirement.
+        if (step.GlueRequirements.Count == 0)
+        {
+            pendingAssemblyAdvance = StartCoroutine(
+                CompleteAssemblyStepAfterDelay(step));
+            return;
+        }
+
+        ShoeGlueRequirement requirement = step.GlueRequirements[0];
+        if (!TryResolveGlueZone(
+                requirement,
+                out PatternGlueZone zone,
+                out activeGluePieceName))
+        {
+            FailAssemblyStep(
+                $"Could not find GlueZone '{requirement?.GlueZoneId}' " +
+                $"for '{requirement?.TargetInputId}'.");
+            return;
+        }
+
+        activeGlueZone = zone;
         activeGlueZone.CoverageChanged += OnGlueCoverageChanged;
         activeGlueZone.Completed += OnGlueZoneCompleted;
-        activeGlueZone.Activate(configuredCoverage);
-        session?.RecordEvent(
+        activeGlueZone.Activate(requirement.RequiredCoverage);
+
+        int flowStep = assemblyStepIndex == 0 ? 4 : 6;
+        assistantPanel?.ShowHandoff(
+            $"STEP {flowStep} OF 8 - APPLY THE RUGBY",
+            $"Pattern: <b>{activeGluePieceName}</b>",
+            "Dip the Glue Brush into the Rugby, then brush across every blue GluePoint.");
+        session.RecordEvent(
             "GlueZoneActivated",
             $"Activated {activeGlueZone.ZoneId} on {activeGluePieceName}.");
     }
 
-    private void TryResolveConfiguredFirstGlueZone(
-        ref PatternGlueZone selectedZone,
-        ref string selectedPieceName,
-        ref float requiredCoverage)
+    private bool TryResolveGlueZone(
+        ShoeGlueRequirement requirement,
+        out PatternGlueZone selectedZone,
+        out string selectedPieceName)
     {
-        if (session?.SelectedShoe == null ||
-            session.SelectedShoe.AssemblySteps.Count == 0)
+        selectedZone = null;
+        selectedPieceName = string.Empty;
+        if (requirement == null ||
+            string.IsNullOrWhiteSpace(requirement.TargetInputId) ||
+            string.IsNullOrWhiteSpace(requirement.GlueZoneId))
         {
-            return;
+            return false;
         }
 
-        ShoeAssemblyStepDefinition firstStep =
-            session.SelectedShoe.AssemblySteps[0];
-        if (firstStep == null || firstStep.GlueRequirements.Count == 0)
-            return;
+        CutPatternPiece piece = FindOrderedPiece(requirement.TargetInputId);
+        if (piece == null)
+            return false;
 
-        foreach (ShoeGlueRequirement requirement in firstStep.GlueRequirements)
+        foreach (PatternGlueZone zone in PatternGlueZone.EnsureForPiece(piece))
         {
-            if (requirement == null ||
-                string.IsNullOrWhiteSpace(requirement.TargetInputId) ||
-                requirement.TargetInputId.Equals(
-                    ShoeAssemblyStepDefinition.PreviousResultInputId,
+            if (!zone.ZoneId.Equals(
+                    requirement.GlueZoneId,
                     StringComparison.OrdinalIgnoreCase))
             {
                 continue;
             }
 
-            string stablePatternId =
-                $"{session.SelectedShoe.ShoeId}_{requirement.TargetInputId}";
-            for (int i = 0; i < orderedPieces.Count; i++)
-            {
-                if (!orderedPieces[i].PatternId.Equals(
-                    stablePatternId,
-                    StringComparison.OrdinalIgnoreCase))
-                {
-                    continue;
-                }
-
-                foreach (PatternGlueZone zone in
-                         PatternGlueZone.EnsureForPiece(orderedPieces[i]))
-                {
-                    if (!zone.ZoneId.Equals(
-                        requirement.GlueZoneId,
-                        StringComparison.OrdinalIgnoreCase))
-                    {
-                        continue;
-                    }
-
-                    selectedZone = zone;
-                    selectedPieceName = orderedNames[i];
-                    requiredCoverage = requirement.RequiredCoverage;
-                    return;
-                }
-            }
+            selectedZone = zone;
+            int pieceIndex = orderedPieces.IndexOf(piece);
+            selectedPieceName = pieceIndex >= 0 && pieceIndex < orderedNames.Count
+                ? orderedNames[pieceIndex]
+                : piece.name;
+            return true;
         }
 
-        Debug.LogWarning(
-            $"Could not resolve the first configured GlueZone for " +
-            $"'{firstStep.DisplayName}'. Using the first authored GlueZone instead.",
-            this);
+        return false;
+    }
+
+    private CutPatternPiece FindOrderedPiece(string recipePatternId)
+    {
+        if (string.IsNullOrWhiteSpace(recipePatternId) ||
+            recipePatternId.Equals(
+                ShoeAssemblyStepDefinition.PreviousResultInputId,
+                StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        string stableId = $"{session.SelectedShoe.ShoeId}_{recipePatternId}";
+        foreach (CutPatternPiece piece in orderedPieces)
+        {
+            if (piece != null &&
+                piece.PatternId.Equals(stableId, StringComparison.OrdinalIgnoreCase))
+            {
+                return piece;
+            }
+        }
+        return null;
     }
 
     private void OnGlueCoverageChanged(
@@ -385,12 +416,13 @@ public sealed class GluingSequenceManager : MonoBehaviour
         int covered,
         int total)
     {
+        int flowStep = assemblyStepIndex == 0 ? 4 : 6;
         int required = zone.RequiredPointCount;
         string instruction = covered == 0
             ? "Dip the Glue Brush into the Rugby, then brush across the blue GluePoints."
             : "Continue brushing across the remaining blue GluePoints.";
         assistantPanel?.ShowHandoff(
-            "APPLY THE RUGBY",
+            $"STEP {flowStep} OF 8 - APPLY THE RUGBY",
             $"Pattern: <b>{activeGluePieceName}</b>\n" +
             $"Coverage: <b>{covered}/{total}</b> points " +
             $"({zone.CoveragePercent:0}%)\nRequired: {required}/{total}",
@@ -404,10 +436,169 @@ public sealed class GluingSequenceManager : MonoBehaviour
             $"Completed {zone.ZoneId} on {activeGluePieceName} at " +
             $"{zone.CoveragePercent:0}% coverage.");
         UnsubscribeActiveGlueZone();
+
+        if (pendingAssemblyAdvance == null &&
+            assemblyStepIndex < session.SelectedShoe.AssemblySteps.Count)
+        {
+            pendingAssemblyAdvance = StartCoroutine(
+                CompleteAssemblyStepAfterDelay(
+                    session.SelectedShoe.AssemblySteps[assemblyStepIndex]));
+        }
+    }
+
+    private IEnumerator CompleteAssemblyStepAfterDelay(
+        ShoeAssemblyStepDefinition step)
+    {
+        int flowStep = assemblyStepIndex switch
+        {
+            0 => 5,
+            1 => 7,
+            _ => 8
+        };
         assistantPanel?.ShowHandoff(
-            "READY TO GLUE PARTS",
-            $"<b>{activeGluePieceName}</b> glue coverage is complete.",
-            "Part 1 and Part 2 are now ready to be glued together.");
+            $"STEP {flowStep} OF 8 - {step.DisplayName.ToUpperInvariant()}",
+            assemblyStepIndex < 2
+                ? "Glue coverage complete. Attaching the prepared parts."
+                : "All prepared parts are bonded.",
+            "Keep the assembled upper on the bonding surface.");
+
+        yield return new WaitForSeconds(0.75f);
+        SpawnAssemblyOutput(step);
+        session?.RecordEvent(
+            "AssemblyStepCompleted",
+            $"Completed {step.StepId}: {step.DisplayName}.");
+
+        yield return new WaitForSeconds(0.75f);
+        assemblyStepIndex++;
+        pendingAssemblyAdvance = null;
+        BeginCurrentAssemblyStep();
+    }
+
+    private void SpawnAssemblyOutput(ShoeAssemblyStepDefinition step)
+    {
+        if (step.OutputPrefab == null)
+        {
+            FailAssemblyStep($"{step.DisplayName} has no output model.");
+            return;
+        }
+
+        HideRecipeInput(step.PrimaryInputId);
+        HideRecipeInput(step.SecondaryInputId);
+        if (activeAssemblyOutput != null)
+        {
+            activeAssemblyOutput.SetActive(false);
+            Destroy(activeAssemblyOutput);
+        }
+
+        activeAssemblyOutput = Instantiate(step.OutputPrefab);
+        activeAssemblyOutput.name = $"Assembly Result - {step.DisplayName}";
+        activeAssemblyOutput.transform.SetParent(workSurface, true);
+        PlaceAssemblyOutput(activeAssemblyOutput.transform);
+
+        foreach (Collider outputCollider in
+                 activeAssemblyOutput.GetComponentsInChildren<Collider>(true))
+        {
+            outputCollider.enabled = false;
+        }
+    }
+
+    private void HideRecipeInput(string recipeInputId)
+    {
+        if (string.IsNullOrWhiteSpace(recipeInputId) ||
+            recipeInputId.Equals(
+                ShoeAssemblyStepDefinition.PreviousResultInputId,
+                StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        CutPatternPiece piece = FindOrderedPiece(recipeInputId);
+        if (piece != null)
+            piece.gameObject.SetActive(false);
+    }
+
+    private void PlaceAssemblyOutput(Transform output)
+    {
+        const float targetFootprint = 0.42f;
+        output.SetPositionAndRotation(workSurface.position, workSurface.rotation);
+        output.localScale = Vector3.one;
+
+        if (!TryGetRendererBounds(output, out Bounds bounds))
+            return;
+
+        float largestHorizontalSide = Mathf.Max(bounds.size.x, bounds.size.z);
+        if (largestHorizontalSide > 0.0001f)
+        {
+            output.localScale *= targetFootprint / largestHorizontalSide;
+            TryGetRendererBounds(output, out bounds);
+        }
+
+        Vector3 targetCenter = workSurface.position;
+        Vector3 horizontalOffset = Vector3.ProjectOnPlane(
+            targetCenter - bounds.center,
+            workSurface.up);
+        output.position += horizontalOffset;
+        TryGetRendererBounds(output, out bounds);
+
+        float surfaceHeight = Vector3.Dot(workSurface.position, workSurface.up);
+        float outputBottom = float.PositiveInfinity;
+        foreach (Renderer renderer in output.GetComponentsInChildren<Renderer>(true))
+        {
+            Vector3 center = renderer.bounds.center;
+            Vector3 extents = renderer.bounds.extents;
+            float projectedCenter = Vector3.Dot(center, workSurface.up);
+            float projectedRadius =
+                Mathf.Abs(workSurface.up.x) * extents.x +
+                Mathf.Abs(workSurface.up.y) * extents.y +
+                Mathf.Abs(workSurface.up.z) * extents.z;
+            outputBottom = Mathf.Min(outputBottom, projectedCenter - projectedRadius);
+        }
+        if (!float.IsPositiveInfinity(outputBottom))
+            output.position += workSurface.up * (surfaceHeight - outputBottom + 0.006f);
+    }
+
+    private static bool TryGetRendererBounds(Transform root, out Bounds bounds)
+    {
+        bounds = default;
+        bool found = false;
+        foreach (Renderer renderer in root.GetComponentsInChildren<Renderer>(true))
+        {
+            if (!renderer.enabled)
+                continue;
+            if (!found)
+            {
+                bounds = renderer.bounds;
+                found = true;
+            }
+            else
+            {
+                bounds.Encapsulate(renderer.bounds);
+            }
+        }
+        return found;
+    }
+
+    private void CompleteBondingSequence()
+    {
+        assistantPanel?.ShowHandoff(
+            "STEP 8 OF 8 - GLUED UPPER COMPLETE",
+            "The Oxford Glued Upper is ready.",
+            "Proceed to the Stitching process.");
+        session?.RecordEvent(
+            "BondingFlowCompleted",
+            "Completed Oxford bonding Steps 4-8 and produced the Glued Upper.");
+        session?.TryCompleteCurrentProcess(
+            true,
+            "All Oxford bonding and gluing steps were completed.");
+    }
+
+    private void FailAssemblyStep(string reason)
+    {
+        Debug.LogError(reason, this);
+        assistantPanel?.ShowHandoff(
+            "BONDING FLOW STOPPED",
+            reason,
+            "Check the Oxford assembly recipe and GluePoint hierarchy.");
     }
 
     private void UnsubscribeActiveGlueZone()

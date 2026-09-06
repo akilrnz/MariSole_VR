@@ -22,6 +22,7 @@ public sealed class GlueSpreader : MonoBehaviour
     private int currentSpreads;
     private float nextPointCheckTime;
     private XRGrabInteractable grab;
+    private Renderer brushTipRenderer;
 
     public static bool AnyBrushLoaded
     {
@@ -38,7 +39,13 @@ public sealed class GlueSpreader : MonoBehaviour
 
     private void Awake()
     {
-        brushTip ??= wetTip != null ? wetTip.transform : transform;
+        // UnityEngine.Object uses a special destroyed/unassigned null state;
+        // null-coalescing assignment does not reliably detect it.
+        if (brushTip == null)
+            brushTip = wetTip != null ? wetTip.transform : transform;
+        brushTipRenderer = brushTip != null
+            ? brushTip.GetComponentInChildren<Renderer>(true)
+            : null;
         grab = GetComponentInParent<XRGrabInteractable>();
         currentSpreads = hasGlue ? Mathf.Max(12, maxSpreads) : 0;
         SetWetVisual(hasGlue);
@@ -56,17 +63,28 @@ public sealed class GlueSpreader : MonoBehaviour
             return;
         }
 
-        // A brush resting on the table must never paint by itself.
+        // XR can briefly report the interactable as unselected while the user
+        // is still moving or releasing it against the pattern. Contact from a
+        // loaded WetTip should still count; proximity to an active GluePoint
+        // prevents a brush elsewhere on the table from painting anything.
         grab ??= GetComponentInParent<XRGrabInteractable>();
-        if (grab != null && !grab.isSelected)
-            return;
 
         nextPointCheckTime = Time.time + pointCheckInterval;
+        Bounds brushContactBounds = brushTipRenderer != null &&
+                                    brushTipRenderer.enabled &&
+                                    brushTipRenderer.gameObject.activeInHierarchy
+            ? brushTipRenderer.bounds
+            : new Bounds(
+                brushTip != null ? brushTip.position : transform.position,
+                Vector3.zero);
         int newlyCovered = PatternGlueZone.ActiveZone.TryApplyGlue(
-            brushTip != null ? brushTip.position : transform.position);
+            brushContactBounds);
         if (newlyCovered <= 0)
             return;
 
+        Debug.Log(
+            $"Glue Brush registered {newlyCovered} GluePoint(s).",
+            this);
         currentSpreads -= newlyCovered;
         if (currentSpreads <= 0)
             EmptyBrush();

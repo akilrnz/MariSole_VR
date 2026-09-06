@@ -12,7 +12,7 @@ public sealed class PatternGlueZone : MonoBehaviour
     [SerializeField, Range(0.25f, 1f)]
     private float requiredCoverage = 0.75f;
     [SerializeField, Min(0.003f)]
-    private float brushDetectionRadius = 0.018f;
+    private float brushDetectionRadius = 0.03f;
 
     private readonly List<Transform> points = new();
     private readonly List<Renderer> pointRenderers = new();
@@ -81,7 +81,10 @@ public sealed class PatternGlueZone : MonoBehaviour
         SetPointVisualsVisible(false);
     }
 
-    public int TryApplyGlue(Vector3 brushTipPosition)
+    public int TryApplyGlue(Vector3 brushTipPosition) =>
+        TryApplyGlue(new Bounds(brushTipPosition, Vector3.zero));
+
+    public int TryApplyGlue(Bounds brushContactBounds)
     {
         if (!active || IsComplete)
             return 0;
@@ -91,7 +94,7 @@ public sealed class PatternGlueZone : MonoBehaviour
         for (int i = 0; i < points.Count; i++)
         {
             if (coveredPoints.Contains(i) || points[i] == null ||
-                (points[i].position - brushTipPosition).sqrMagnitude > radiusSquared)
+                brushContactBounds.SqrDistance(points[i].position) > radiusSquared)
             {
                 continue;
             }
