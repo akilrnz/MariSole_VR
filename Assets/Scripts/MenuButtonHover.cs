@@ -24,6 +24,16 @@ public sealed class MenuButtonHover : MonoBehaviour,
     private bool isPointerOver;
     private bool isSelected;
 
+    public void SetThemeColors(Color normalBg, Color hoverBg, Color normalLabel, Color hoverLabel)
+    {
+        normalBackground = normalBg;
+        hoverBackground = hoverBg;
+        normalText = normalLabel;
+        hoverText = hoverLabel;
+        if (isPointerOver || isSelected) ApplyHover();
+        else ApplyNormal();
+    }
+
     private void Awake()
     {
         CacheVisuals();

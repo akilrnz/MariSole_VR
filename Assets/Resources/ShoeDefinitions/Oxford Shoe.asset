@@ -35,7 +35,7 @@ MonoBehaviour:
     - targetInputId: shoepart2
       glueZoneId: To_Part1
       requiredCoverage: 0.75
-    outputPrefab: {fileID: 919132149155446097, guid: c0a0eef292b4f3440a0c108f1c2baca7, type: 3}
+    outputPrefab: {fileID: 919132149155446097, guid: add37d3b031cc694980f27d859e0e623, type: 3}
     outputType: 0
   - stepId: glued_part1_part2_part3
     displayName: Glued Part 1, 2, and Part 3
@@ -56,4 +56,5 @@ MonoBehaviour:
     outputType: 1
   leatherPrefab: {fileID: 0}
   leatherMaterial: {fileID: 0}
+  stitchedUpperPrefab: {fileID: 919132149155446097, guid: e582122529d9c0842a652da497a560b5, type: 3}
   finishedShoePrefab: {fileID: 0}

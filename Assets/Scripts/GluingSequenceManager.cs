@@ -2,10 +2,15 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.XR.Interaction.Toolkit;
+using UnityEngine.XR.Interaction.Toolkit.Interactables;
 
 [DisallowMultipleComponent]
 public sealed class GluingSequenceManager : MonoBehaviour
 {
+    private const string EditableGuideRootName =
+        "Editable Pattern Placement Guides";
+
     private readonly List<CutPatternPiece> orderedPieces = new();
     private readonly List<string> orderedNames = new();
     private readonly List<GluingPatternSlot> slots = new();
@@ -13,6 +18,7 @@ public sealed class GluingSequenceManager : MonoBehaviour
     private WorkshopSessionManager session;
     private CuttingAssessmentPanel assistantPanel;
     private Transform workSurface;
+    private Transform assemblySurface;
     private PatternGlueZone activeGlueZone;
     private string activeGluePieceName;
     private int activeIndex;
@@ -21,6 +27,9 @@ public sealed class GluingSequenceManager : MonoBehaviour
     private Coroutine pendingStart;
     private Coroutine pendingAssemblyAdvance;
     private GameObject activeAssemblyOutput;
+    private CutPatternPiece assemblyPiece;
+    private BoxCollider assemblyDropZone;
+    private Renderer assemblyGuide;
 
     public void Configure(WorkshopSessionManager owner)
     {
@@ -34,6 +43,7 @@ public sealed class GluingSequenceManager : MonoBehaviour
 
     private void Start()
     {
+        SetEditableGuidePreviewVisible(false);
         if (session != null &&
             session.CurrentProcess == WorkshopProcess.BondingAndGluing)
         {
@@ -46,6 +56,7 @@ public sealed class GluingSequenceManager : MonoBehaviour
         if (session != null)
             session.ProcessChanged -= OnProcessChanged;
         UnsubscribeActiveGlueZone();
+        ClearAssemblyTarget();
     }
 
     private void OnProcessChanged(WorkshopProcess process)
@@ -158,6 +169,10 @@ public sealed class GluingSequenceManager : MonoBehaviour
     private void BuildSlots()
     {
         slots.Clear();
+        Transform editableGuides = workSurface.Find(EditableGuideRootName);
+        if (editableGuides != null)
+            editableGuides.gameObject.SetActive(false);
+
         Transform oldRoot = workSurface.Find("Runtime Pattern Placement Slots");
         if (oldRoot != null)
             Destroy(oldRoot.gameObject);
@@ -176,10 +191,13 @@ public sealed class GluingSequenceManager : MonoBehaviour
             int row = i / columns;
             float x = (column - 0.5f) * spacingX;
             float z = ((rows - 1) * 0.5f - row) * spacingZ;
+            Vector3 slotPosition = new(x, 0f, z);
+            if (editableGuides != null && i < editableGuides.childCount)
+                slotPosition = editableGuides.GetChild(i).localPosition;
 
             GameObject slotObject = new($"{i + 1:00} - {orderedNames[i]} Slot");
             slotObject.transform.SetParent(root, false);
-            slotObject.transform.localPosition = new Vector3(x, 0f, z);
+            slotObject.transform.localPosition = slotPosition;
 
             BoxCollider trigger = slotObject.AddComponent<BoxCollider>();
             trigger.isTrigger = true;
@@ -292,19 +310,25 @@ public sealed class GluingSequenceManager : MonoBehaviour
         }
 
         assemblyStepIndex = 0;
-        BeginCurrentAssemblyStep();
+        BeginNextGlueStage();
     }
 
-    private void BeginCurrentAssemblyStep()
+    private void BeginNextGlueStage()
     {
         if (session?.SelectedShoe == null)
             return;
 
         IReadOnlyList<ShoeAssemblyStepDefinition> steps =
             session.SelectedShoe.AssemblySteps;
-        if (assemblyStepIndex >= steps.Count)
+        if (assemblyStepIndex >= steps.Count ||
+            steps[assemblyStepIndex].GlueRequirements.Count == 0)
         {
-            CompleteBondingSequence();
+            assemblyStepIndex = 0;
+            if (pendingAssemblyAdvance == null)
+            {
+                pendingAssemblyAdvance = StartCoroutine(
+                    BeginAssemblyTransition());
+            }
             return;
         }
 
@@ -312,15 +336,6 @@ public sealed class GluingSequenceManager : MonoBehaviour
         if (step == null)
         {
             FailAssemblyStep("The current assembly step is missing.");
-            return;
-        }
-
-        // The last recipe entry converts the finished bonded parts into the
-        // Glued Upper and intentionally has no additional glue requirement.
-        if (step.GlueRequirements.Count == 0)
-        {
-            pendingAssemblyAdvance = StartCoroutine(
-                CompleteAssemblyStepAfterDelay(step));
             return;
         }
 
@@ -341,7 +356,7 @@ public sealed class GluingSequenceManager : MonoBehaviour
         activeGlueZone.Completed += OnGlueZoneCompleted;
         activeGlueZone.Activate(requirement.RequiredCoverage);
 
-        int flowStep = assemblyStepIndex == 0 ? 4 : 6;
+        int flowStep = 4 + assemblyStepIndex;
         assistantPanel?.ShowHandoff(
             $"STEP {flowStep} OF 8 - APPLY THE RUGBY",
             $"Pattern: <b>{activeGluePieceName}</b>",
@@ -416,7 +431,7 @@ public sealed class GluingSequenceManager : MonoBehaviour
         int covered,
         int total)
     {
-        int flowStep = assemblyStepIndex == 0 ? 4 : 6;
+        int flowStep = 4 + assemblyStepIndex;
         int required = zone.RequiredPointCount;
         string instruction = covered == 0
             ? "Dip the Glue Brush into the Rugby, then brush across the blue GluePoints."
@@ -435,43 +450,334 @@ public sealed class GluingSequenceManager : MonoBehaviour
             "GlueZoneCompleted",
             $"Completed {zone.ZoneId} on {activeGluePieceName} at " +
             $"{zone.CoveragePercent:0}% coverage.");
+        zone.Deactivate();
         UnsubscribeActiveGlueZone();
 
         if (pendingAssemblyAdvance == null &&
             assemblyStepIndex < session.SelectedShoe.AssemblySteps.Count)
         {
             pendingAssemblyAdvance = StartCoroutine(
-                CompleteAssemblyStepAfterDelay(
-                    session.SelectedShoe.AssemblySteps[assemblyStepIndex]));
+                AdvanceToNextGlueStageAfterDelay());
         }
     }
 
-    private IEnumerator CompleteAssemblyStepAfterDelay(
-        ShoeAssemblyStepDefinition step)
+    private void SetEditableGuidePreviewVisible(bool visible)
     {
-        int flowStep = assemblyStepIndex switch
-        {
-            0 => 5,
-            1 => 7,
-            _ => 8
-        };
-        assistantPanel?.ShowHandoff(
-            $"STEP {flowStep} OF 8 - {step.DisplayName.ToUpperInvariant()}",
-            assemblyStepIndex < 2
-                ? "Glue coverage complete. Attaching the prepared parts."
-                : "All prepared parts are bonded.",
-            "Keep the assembled upper on the bonding surface.");
+        if (workSurface == null)
+            workSurface = GameObject.Find("Gluing Work Surface")?.transform;
+        Transform preview = workSurface != null
+            ? workSurface.Find(EditableGuideRootName)
+            : null;
+        if (preview != null)
+            preview.gameObject.SetActive(visible);
+    }
 
-        yield return new WaitForSeconds(0.75f);
-        SpawnAssemblyOutput(step);
-        session?.RecordEvent(
-            "AssemblyStepCompleted",
-            $"Completed {step.StepId}: {step.DisplayName}.");
+    private IEnumerator AdvanceToNextGlueStageAfterDelay()
+    {
+        assistantPanel?.ShowHandoff(
+            "GLUE COVERAGE COMPLETE",
+            $"<b>{activeGluePieceName}</b> is fully prepared.",
+            "Finish applying Rugby to all required parts before assembly.");
 
         yield return new WaitForSeconds(0.75f);
         assemblyStepIndex++;
         pendingAssemblyAdvance = null;
-        BeginCurrentAssemblyStep();
+        BeginNextGlueStage();
+    }
+
+    private IEnumerator BeginAssemblyTransition()
+    {
+        assistantPanel?.ShowHandoff(
+            "GLUE APPLICATION COMPLETE",
+            "All required GluePoints are covered.",
+            "Keep the parts on the Gluing Table. Assembly will begin next.");
+        FlashPlacementGuides();
+        session?.RecordEvent(
+            "GlueApplicationCompleted",
+            "Completed all required Oxford glue coverage before assembly.");
+
+        yield return new WaitForSeconds(0.65f);
+        HidePlacementGuides();
+        yield return new WaitForSeconds(0.35f);
+
+        pendingAssemblyAdvance = null;
+        BeginManualAssemblyStep();
+    }
+
+    private void BeginManualAssemblyStep()
+    {
+        if (session?.SelectedShoe == null)
+            return;
+
+        if (assemblyStepIndex == 0 && !PreparePartsOnCurrentTable())
+            return;
+
+        IReadOnlyList<ShoeAssemblyStepDefinition> steps =
+            session.SelectedShoe.AssemblySteps;
+        int finalStepIndex = steps.Count - 1;
+        if (assemblyStepIndex >= finalStepIndex)
+        {
+            pendingAssemblyAdvance = StartCoroutine(
+                CreateFinalGluedUpperAfterDelay(steps[finalStepIndex]));
+            return;
+        }
+
+        ShoeAssemblyStepDefinition step = steps[assemblyStepIndex];
+        CutPatternPiece nextPiece = FindOrderedPiece(step.SecondaryInputId);
+        if (nextPiece == null)
+        {
+            FailAssemblyStep(
+                $"Could not find assembly part '{step.SecondaryInputId}'.");
+            return;
+        }
+
+        Transform target = assemblyStepIndex == 0
+            ? FindOrderedPiece(step.PrimaryInputId)?.transform
+            : activeAssemblyOutput?.transform;
+        if (target == null)
+        {
+            FailAssemblyStep("The previous assembly target is missing.");
+            return;
+        }
+
+        CreateAssemblyTarget(target, step.DisplayName);
+        assemblyPiece = nextPiece;
+        assemblyPiece.Released -= OnAssemblyPieceReleased;
+        assemblyPiece.Released += OnAssemblyPieceReleased;
+        assemblyPiece.SetBondingAssemblyEnabled(true);
+
+        int flowStep = 6 + assemblyStepIndex;
+        assistantPanel?.ShowHandoff(
+            $"STEP {flowStep} OF 8 - ASSEMBLE THE PARTS",
+            $"Attach <b>{GetPieceDisplayName(assemblyPiece)}</b> to the highlighted area.",
+            "Grab the prepared part, align it with the blue guide, then release the Grip button.");
+        session.RecordEvent(
+            "AssemblyPlacementStarted",
+            $"Waiting for {assemblyPiece.PatternId} to complete {step.StepId}.");
+    }
+
+    private void OnAssemblyPieceReleased(CutPatternPiece piece)
+    {
+        if (piece != assemblyPiece || pendingAssemblyAdvance != null)
+            return;
+        pendingAssemblyAdvance = StartCoroutine(
+            EvaluateAssemblyPlacementAfterRelease(piece));
+    }
+
+    private IEnumerator EvaluateAssemblyPlacementAfterRelease(
+        CutPatternPiece piece)
+    {
+        yield return null;
+        if (piece == null || assemblyDropZone == null || piece.IsHeld)
+        {
+            pendingAssemblyAdvance = null;
+            yield break;
+        }
+
+        if (!IsInsideAssemblyTarget(piece))
+        {
+            if (assemblyGuide != null)
+                GluingPatternSlot.SetGuideColor(
+                    assemblyGuide,
+                    new Color(1f, 0.18f, 0.12f, 0.55f));
+            assistantPanel?.ShowHandoff(
+                "ALIGN THE HIGHLIGHTED EDGES",
+                $"{GetPieceDisplayName(piece)} is outside the assembly guide.",
+                "Grab the part again and release it inside the highlighted area.");
+            yield return new WaitForSeconds(0.5f);
+            if (assemblyGuide != null)
+                GluingPatternSlot.SetGuideColor(
+                    assemblyGuide,
+                    new Color(0.10f, 0.75f, 1f, 0.38f));
+            pendingAssemblyAdvance = null;
+            yield break;
+        }
+
+        piece.SetBondingAssemblyEnabled(false);
+        piece.Released -= OnAssemblyPieceReleased;
+        piece.SnapToBondingTarget(
+            assemblySurface,
+            assemblyDropZone.bounds.center);
+        if (assemblyGuide != null)
+            GluingPatternSlot.SetGuideColor(
+                assemblyGuide,
+                new Color(0.10f, 1f, 0.28f, 0.48f));
+
+        ShoeAssemblyStepDefinition step =
+            session.SelectedShoe.AssemblySteps[assemblyStepIndex];
+        assistantPanel?.ShowHandoff(
+            "ASSEMBLY POSITION ACCEPTED",
+            $"Creating <b>{step.DisplayName}</b>.",
+            "Keep the completed assembly on the bonding surface.");
+        yield return new WaitForSeconds(0.6f);
+
+        SpawnAssemblyOutput(step);
+        session.RecordEvent(
+            "AssemblyStepCompleted",
+            $"Completed {step.StepId}: {step.DisplayName}.");
+        ClearAssemblyTarget();
+
+        yield return new WaitForSeconds(0.5f);
+        assemblyStepIndex++;
+        pendingAssemblyAdvance = null;
+        BeginManualAssemblyStep();
+    }
+
+    private bool PreparePartsOnCurrentTable()
+    {
+        assemblySurface = workSurface != null
+            ? workSurface
+            : GameObject.Find("Gluing Work Surface")?.transform;
+        if (assemblySurface == null)
+        {
+            FailAssemblyStep(
+                "The Gluing Work Surface could not be found.");
+            return false;
+        }
+
+        foreach (CutPatternPiece piece in orderedPieces)
+        {
+            if (piece != null)
+                piece.SetBondingAssemblyEnabled(false);
+        }
+
+        HidePlacementGuides();
+        session.RecordEvent(
+            "AssemblyStartedOnGluingTable",
+            "Hid the placement guides and started assembly on the original Gluing Table.");
+        return true;
+    }
+
+    private void FlashPlacementGuides()
+    {
+        foreach (GluingPatternSlot slot in slots)
+        {
+            if (slot == null)
+                continue;
+
+            Transform guide = slot.transform.Find("Placement Guide");
+            Renderer guideRenderer = guide != null
+                ? guide.GetComponent<Renderer>()
+                : null;
+            if (guideRenderer == null)
+                continue;
+
+            guideRenderer.enabled = true;
+            GluingPatternSlot.SetGuideColor(
+                guideRenderer,
+                new Color(0.12f, 1f, 0.30f, 0.78f));
+        }
+    }
+
+    private void HidePlacementGuides()
+    {
+        foreach (GluingPatternSlot slot in slots)
+        {
+            if (slot == null)
+                continue;
+
+            Transform guide = slot.transform.Find("Placement Guide");
+            Renderer guideRenderer = guide != null
+                ? guide.GetComponent<Renderer>()
+                : null;
+            if (guideRenderer != null)
+                guideRenderer.enabled = false;
+        }
+
+        SetEditableGuidePreviewVisible(false);
+    }
+
+    private void CreateAssemblyTarget(Transform target, string stepName)
+    {
+        ClearAssemblyTarget();
+        if (!TryGetRendererBounds(target, out Bounds targetBounds))
+            targetBounds = new Bounds(target.position, new Vector3(0.3f, 0.05f, 0.3f));
+
+        GameObject zoneObject = new($"Assembly Snap Zone - {stepName}");
+        zoneObject.transform.SetPositionAndRotation(
+            targetBounds.center,
+            assemblySurface.rotation);
+        assemblyDropZone = zoneObject.AddComponent<BoxCollider>();
+        assemblyDropZone.isTrigger = true;
+        assemblyDropZone.size = new Vector3(
+            Mathf.Max(0.30f, targetBounds.size.x + 0.10f),
+            Mathf.Max(0.16f, targetBounds.size.y + 0.12f),
+            Mathf.Max(0.30f, targetBounds.size.z + 0.10f));
+
+        GameObject guideObject = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        guideObject.name = "Assembly Placement Guide";
+        guideObject.transform.SetParent(zoneObject.transform, false);
+        guideObject.transform.localPosition = Vector3.zero;
+        guideObject.transform.localScale = new Vector3(
+            assemblyDropZone.size.x,
+            0.006f,
+            assemblyDropZone.size.z);
+        Collider guideCollider = guideObject.GetComponent<Collider>();
+        if (guideCollider != null)
+            Destroy(guideCollider);
+        assemblyGuide = guideObject.GetComponent<Renderer>();
+        GluingPatternSlot.SetGuideColor(
+            assemblyGuide,
+            new Color(0.10f, 0.75f, 1f, 0.38f));
+    }
+
+    private bool IsInsideAssemblyTarget(CutPatternPiece piece)
+    {
+        if (assemblyDropZone == null || piece == null)
+            return false;
+
+        foreach (Renderer renderer in piece.GetComponentsInChildren<Renderer>(true))
+        {
+            if (renderer.enabled &&
+                !PatternGlueZone.IsGlueMarker(renderer.transform) &&
+                assemblyDropZone.bounds.Intersects(renderer.bounds))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private string GetPieceDisplayName(CutPatternPiece piece)
+    {
+        int index = orderedPieces.IndexOf(piece);
+        return index >= 0 && index < orderedNames.Count
+            ? orderedNames[index]
+            : piece.name;
+    }
+
+    private void ClearAssemblyTarget()
+    {
+        if (assemblyPiece != null)
+            assemblyPiece.Released -= OnAssemblyPieceReleased;
+        assemblyPiece = null;
+        assemblyGuide = null;
+        if (assemblyDropZone != null)
+        {
+            GameObject zoneObject = assemblyDropZone.gameObject;
+            assemblyDropZone = null;
+            if (Application.isPlaying)
+                Destroy(zoneObject);
+            else
+                DestroyImmediate(zoneObject);
+        }
+    }
+
+    private IEnumerator CreateFinalGluedUpperAfterDelay(
+        ShoeAssemblyStepDefinition finalStep)
+    {
+        assistantPanel?.ShowHandoff(
+            "STEP 8 OF 8 - FINAL BONDING",
+            "All individual Oxford parts have been assembled.",
+            "Finalizing the complete Glued Upper.");
+        yield return new WaitForSeconds(0.8f);
+        SpawnAssemblyOutput(finalStep);
+        session.RecordEvent(
+            "AssemblyStepCompleted",
+            $"Completed {finalStep.StepId}: {finalStep.DisplayName}.");
+        yield return new WaitForSeconds(0.5f);
+        pendingAssemblyAdvance = null;
+        CompleteBondingSequence();
     }
 
     private void SpawnAssemblyOutput(ShoeAssemblyStepDefinition step)
@@ -492,14 +798,64 @@ public sealed class GluingSequenceManager : MonoBehaviour
 
         activeAssemblyOutput = Instantiate(step.OutputPrefab);
         activeAssemblyOutput.name = $"Assembly Result - {step.DisplayName}";
-        activeAssemblyOutput.transform.SetParent(workSurface, true);
+        activeAssemblyOutput.transform.SetParent(assemblySurface, true);
         PlaceAssemblyOutput(activeAssemblyOutput.transform);
 
-        foreach (Collider outputCollider in
-                 activeAssemblyOutput.GetComponentsInChildren<Collider>(true))
+        if (step.ProducesGluedUpper)
         {
-            outputCollider.enabled = false;
+            PrepareFinalUpperForStitching(activeAssemblyOutput);
         }
+        else
+        {
+            foreach (Collider outputCollider in
+                     activeAssemblyOutput.GetComponentsInChildren<Collider>(true))
+            {
+                outputCollider.enabled = false;
+            }
+        }
+    }
+
+    private static void PrepareFinalUpperForStitching(GameObject finalUpper)
+    {
+        finalUpper.name = "Oxford_GluedUpper";
+        foreach (Collider existing in finalUpper.GetComponentsInChildren<Collider>(true))
+            existing.enabled = true;
+
+        BoxCollider grabCollider = finalUpper.GetComponent<BoxCollider>();
+        if (grabCollider == null)
+            grabCollider = finalUpper.AddComponent<BoxCollider>();
+        if (TryGetRendererBounds(finalUpper.transform, out Bounds bounds))
+        {
+            grabCollider.center = finalUpper.transform.InverseTransformPoint(bounds.center);
+            Vector3 scale = finalUpper.transform.lossyScale;
+            grabCollider.size = new Vector3(
+                bounds.size.x / Mathf.Max(0.0001f, Mathf.Abs(scale.x)),
+                bounds.size.y / Mathf.Max(0.0001f, Mathf.Abs(scale.y)),
+                bounds.size.z / Mathf.Max(0.0001f, Mathf.Abs(scale.z)));
+        }
+        grabCollider.enabled = true;
+        grabCollider.isTrigger = false;
+
+        Rigidbody body = finalUpper.GetComponent<Rigidbody>();
+        if (body == null) body = finalUpper.AddComponent<Rigidbody>();
+        body.useGravity = false;
+        body.isKinematic = true;
+        body.detectCollisions = true;
+        body.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative;
+
+        XRGrabInteractable grab = finalUpper.GetComponent<XRGrabInteractable>();
+        if (grab == null) grab = finalUpper.AddComponent<XRGrabInteractable>();
+        grab.colliders.Clear();
+        grab.colliders.Add(grabCollider);
+        grab.movementType = XRBaseInteractable.MovementType.Kinematic;
+        grab.throwOnDetach = false;
+        grab.useDynamicAttach = true;
+        grab.matchAttachPosition = true;
+        grab.matchAttachRotation = false;
+        grab.snapToColliderVolume = true;
+        grab.reinitializeDynamicAttachEverySingleGrab = true;
+        grab.attachEaseInTime = 0f;
+        grab.enabled = true;
     }
 
     private void HideRecipeInput(string recipeInputId)
@@ -520,7 +876,9 @@ public sealed class GluingSequenceManager : MonoBehaviour
     private void PlaceAssemblyOutput(Transform output)
     {
         const float targetFootprint = 0.42f;
-        output.SetPositionAndRotation(workSurface.position, workSurface.rotation);
+        output.SetPositionAndRotation(
+            assemblySurface.position,
+            assemblySurface.rotation);
         output.localScale = Vector3.one;
 
         if (!TryGetRendererBounds(output, out Bounds bounds))
@@ -533,28 +891,31 @@ public sealed class GluingSequenceManager : MonoBehaviour
             TryGetRendererBounds(output, out bounds);
         }
 
-        Vector3 targetCenter = workSurface.position;
+        Vector3 targetCenter = assemblySurface.position;
         Vector3 horizontalOffset = Vector3.ProjectOnPlane(
             targetCenter - bounds.center,
-            workSurface.up);
+            assemblySurface.up);
         output.position += horizontalOffset;
         TryGetRendererBounds(output, out bounds);
 
-        float surfaceHeight = Vector3.Dot(workSurface.position, workSurface.up);
+        float surfaceHeight = Vector3.Dot(
+            assemblySurface.position,
+            assemblySurface.up);
         float outputBottom = float.PositiveInfinity;
         foreach (Renderer renderer in output.GetComponentsInChildren<Renderer>(true))
         {
             Vector3 center = renderer.bounds.center;
             Vector3 extents = renderer.bounds.extents;
-            float projectedCenter = Vector3.Dot(center, workSurface.up);
+            float projectedCenter = Vector3.Dot(center, assemblySurface.up);
             float projectedRadius =
-                Mathf.Abs(workSurface.up.x) * extents.x +
-                Mathf.Abs(workSurface.up.y) * extents.y +
-                Mathf.Abs(workSurface.up.z) * extents.z;
+                Mathf.Abs(assemblySurface.up.x) * extents.x +
+                Mathf.Abs(assemblySurface.up.y) * extents.y +
+                Mathf.Abs(assemblySurface.up.z) * extents.z;
             outputBottom = Mathf.Min(outputBottom, projectedCenter - projectedRadius);
         }
         if (!float.IsPositiveInfinity(outputBottom))
-            output.position += workSurface.up * (surfaceHeight - outputBottom + 0.006f);
+            output.position += assemblySurface.up *
+                (surfaceHeight - outputBottom + 0.006f);
     }
 
     private static bool TryGetRendererBounds(Transform root, out Bounds bounds)
@@ -583,7 +944,7 @@ public sealed class GluingSequenceManager : MonoBehaviour
         assistantPanel?.ShowHandoff(
             "STEP 8 OF 8 - GLUED UPPER COMPLETE",
             "The Oxford Glued Upper is ready.",
-            "Proceed to the Stitching process.");
+            "Grab the Oxford Glued Upper and bring it to the sewing machine.");
         session?.RecordEvent(
             "BondingFlowCompleted",
             "Completed Oxford bonding Steps 4-8 and produced the Glued Upper.");

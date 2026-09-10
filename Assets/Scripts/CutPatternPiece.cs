@@ -109,6 +109,42 @@ public sealed class CutPatternPiece : MonoBehaviour
             grab.enabled = removableFromTray && enabled;
     }
 
+    public void SetBondingAssemblyEnabled(bool enabled)
+    {
+        IsInTray = false;
+        removableFromTray = enabled;
+
+        Rigidbody body = GetComponent<Rigidbody>();
+        if (body != null)
+        {
+            if (!body.isKinematic)
+            {
+                body.linearVelocity = Vector3.zero;
+                body.angularVelocity = Vector3.zero;
+            }
+            body.useGravity = false;
+            body.isKinematic = true;
+            body.detectCollisions = enabled;
+        }
+
+        if (enabled)
+            transform.SetParent(null, true);
+        if (grab != null)
+            grab.enabled = enabled;
+    }
+
+    public void SnapToBondingTarget(
+        Transform surface,
+        Vector3 targetCenter)
+    {
+        if (surface == null)
+            return;
+
+        SetBondingAssemblyEnabled(false);
+        PlaceFaceUp(surface, targetCenter);
+        transform.SetParent(surface, true);
+    }
+
     public void LockToGluingSlot(Transform slot, Vector3 snapPosition)
     {
         if (slot == null)

@@ -88,6 +88,8 @@ public class ShoeDefinition : ScriptableObject
     [Header("Materials and Later Process Assets")]
     [SerializeField] private GameObject leatherPrefab;
     [SerializeField] private Material leatherMaterial;
+    [Tooltip("Upper used during Stitching. Child objects named Cube, Cube.001, etc. are the ordered needle targets.")]
+    [SerializeField] private GameObject stitchedUpperPrefab;
     [Tooltip("Final shoe after all processes. This is not the Glued Upper.")]
     [SerializeField] private GameObject finishedShoePrefab;
 
@@ -101,6 +103,7 @@ public class ShoeDefinition : ScriptableObject
     public IReadOnlyList<ShoeAssemblyStepDefinition> AssemblySteps => assemblySteps;
     public GameObject LeatherPrefab => leatherPrefab;
     public Material LeatherMaterial => leatherMaterial;
+    public GameObject StitchedUpperPrefab => stitchedUpperPrefab;
     public GameObject FinishedShoePrefab => finishedShoePrefab;
     public GameObject GluedUpperPrefab
     {
