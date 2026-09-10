@@ -134,7 +134,7 @@ public sealed class SewingWorkflowManager : MonoBehaviour
         bool needleAligned = IsNeedleAlignedWithPoint(currentPoint);
         // Alignment beneath the needle tip is the authoritative stitch hit.
         // Contact registers immediately; the user does not need to dwell on it.
-        if (!grip || !inside)
+        if (!canOperate)
         {
             ResetNeedleContactProgress();
             return;
@@ -424,7 +424,7 @@ public sealed class SewingWorkflowManager : MonoBehaviour
         panel?.ShowHandoff(
             "OXFORD SECURED",
             handCount > 1 ? "Two-hand guiding active." : "One-hand guiding active. You may add the other hand for stability.",
-            "Slide the Oxford across the Matte. Touch the active blue StitchPoint with the needle to stitch it immediately; the Right Index Trigger runs the machine.");
+            "Slide the Oxford across the Matte. Align the blue StitchPoint beneath the needle, then press the Right Index Trigger to create the stitch.");
     }
 
     private void CreateHandPlacementGuides()
@@ -676,7 +676,7 @@ public sealed class SewingWorkflowManager : MonoBehaviour
             : nextStage == Stage.SewingRight
                 ? "SEW RIGHT PATH - POINTS 15 TO 23"
                 : "SEW VERTICAL PATH - POINTS 24 TO 28";
-        panel?.ShowHandoff(seamTitle, "Each group has its own tracing line. Blue is next, yellow is completed, and red is off-path.", "Grip and slide the Oxford. Touch the blue StitchPoint with the needle for an immediate stitch; use the Right Index Trigger to run the machine.");
+        panel?.ShowHandoff(seamTitle, "Each group has its own tracing line. Blue is next, yellow is completed, and red is off-path.", "Grip and slide the Oxford. Align the blue StitchPoint beneath the needle, then press the Right Index Trigger to trace it.");
         session?.RecordEvent("StitchingSeamStarted", path.SeamDisplayName);
     }
 
