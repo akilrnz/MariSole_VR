@@ -36,6 +36,12 @@ public sealed class HistoryTourSystem : MonoBehaviour
     [SerializeField] private AudioSource narrationSource;
     [SerializeField, Min(0f)] private float narrationEndPause = 0.35f;
 
+    [Header("Background Music")]
+    [SerializeField] private AudioSource backgroundMusicSource;
+    [SerializeField] private AudioClip backgroundMusic;
+    [SerializeField, Range(0f, 1f)] private float backgroundMusicVolume = 0.2f;
+    [SerializeField, Min(0f)] private float backgroundMusicFadeSeconds = 1.25f;
+
     [Header("Completion")]
     [SerializeField] private GameObject completionPanel;
     [SerializeField] private TMP_Text completionText;
@@ -46,6 +52,7 @@ public sealed class HistoryTourSystem : MonoBehaviour
     [SerializeField] private UnityEvent onTourCompleted;
 
     private Coroutine sequenceRoutine;
+    private Coroutine musicFadeRoutine;
     private int currentStopIndex = -1;
     private Camera playerCamera;
     private bool welcomePanelPositionInitialized;
@@ -60,6 +67,7 @@ public sealed class HistoryTourSystem : MonoBehaviour
     private void Awake()
     {
         EnsureNarrationSource();
+        EnsureBackgroundMusicSource();
         ResetTourVisuals();
     }
 
@@ -78,7 +86,10 @@ public sealed class HistoryTourSystem : MonoBehaviour
     {
         if (sequenceRoutine != null)
             StopCoroutine(sequenceRoutine);
+        if (musicFadeRoutine != null)
+            StopCoroutine(musicFadeRoutine);
         narrationSource?.Stop();
+        backgroundMusicSource?.Stop();
     }
 
     public void BeginTour()
@@ -87,6 +98,7 @@ public sealed class HistoryTourSystem : MonoBehaviour
             StopCoroutine(sequenceRoutine);
 
         narrationSource?.Stop();
+        StartBackgroundMusic();
         ResetTourVisuals();
         CurrentState = HistoryTourState.Welcome;
         sequenceRoutine = StartCoroutine(RunWelcome());
@@ -167,6 +179,7 @@ public sealed class HistoryTourSystem : MonoBehaviour
         if (clip == null || narrationSource == null)
             yield break;
 
+        FadeBackgroundMusicTo(0f);
         narrationSource.Stop();
         narrationSource.clip = clip;
         narrationSource.Play();
@@ -175,6 +188,64 @@ public sealed class HistoryTourSystem : MonoBehaviour
         yield return null;
         while (narrationSource != null && narrationSource.isPlaying)
             yield return null;
+
+        FadeBackgroundMusicTo(backgroundMusicVolume);
+    }
+
+    private void StartBackgroundMusic()
+    {
+        if (backgroundMusicSource == null || backgroundMusic == null)
+            return;
+
+        if (backgroundMusicSource.clip != backgroundMusic)
+        {
+            backgroundMusicSource.Stop();
+            backgroundMusicSource.clip = backgroundMusic;
+        }
+
+        if (!backgroundMusicSource.isPlaying)
+        {
+            backgroundMusicSource.volume = 0f;
+            backgroundMusicSource.Play();
+        }
+
+        FadeBackgroundMusicTo(backgroundMusicVolume);
+    }
+
+    private void FadeBackgroundMusicTo(float targetVolume)
+    {
+        if (backgroundMusicSource == null)
+            return;
+
+        if (musicFadeRoutine != null)
+            StopCoroutine(musicFadeRoutine);
+        musicFadeRoutine = StartCoroutine(FadeBackgroundMusic(targetVolume));
+    }
+
+    private IEnumerator FadeBackgroundMusic(float targetVolume)
+    {
+        float startVolume = backgroundMusicSource.volume;
+        if (backgroundMusicFadeSeconds <= 0f)
+        {
+            backgroundMusicSource.volume = targetVolume;
+            musicFadeRoutine = null;
+            yield break;
+        }
+
+        float elapsed = 0f;
+        while (elapsed < backgroundMusicFadeSeconds && backgroundMusicSource != null)
+        {
+            elapsed += Time.unscaledDeltaTime;
+            backgroundMusicSource.volume = Mathf.Lerp(
+                startVolume,
+                targetVolume,
+                Mathf.Clamp01(elapsed / backgroundMusicFadeSeconds));
+            yield return null;
+        }
+
+        if (backgroundMusicSource != null)
+            backgroundMusicSource.volume = targetVolume;
+        musicFadeRoutine = null;
     }
 
     private void ActivateStop(int stopIndex)
@@ -337,5 +408,16 @@ public sealed class HistoryTourSystem : MonoBehaviour
         narrationSource.playOnAwake = false;
         narrationSource.loop = false;
         narrationSource.spatialBlend = 0f;
+    }
+
+    private void EnsureBackgroundMusicSource()
+    {
+        if (backgroundMusicSource == null || backgroundMusicSource == narrationSource)
+            backgroundMusicSource = gameObject.AddComponent<AudioSource>();
+
+        backgroundMusicSource.playOnAwake = false;
+        backgroundMusicSource.loop = true;
+        backgroundMusicSource.spatialBlend = 0f;
+        backgroundMusicSource.volume = backgroundMusicVolume;
     }
 }

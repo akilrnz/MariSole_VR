@@ -77,6 +77,7 @@ public static class HistoryTourSystemSceneInstaller
                     HistoryTourRouteAuthoring.ConfigureRoute(existing, scene, 13, 14);
                     ConfigureDynamicNavigation(existing, scene);
                     ConfigureWelcomePresentation(existing, scene);
+                    ConfigureBackgroundMusic(existing, scene);
                     ConfigureCompletionPresentation(existing, scene);
                     ConfigureSimulationEntranceGuidance(existing, scene);
                     ConfigureSceneSeats(scene);
@@ -120,6 +121,7 @@ public static class HistoryTourSystemSceneInstaller
             HistoryTourRouteAuthoring.ConfigureRoute(system, scene, 13, 14);
             ConfigureDynamicNavigation(system, scene);
             ConfigureWelcomePresentation(system, scene);
+            ConfigureBackgroundMusic(system, scene);
             ConfigureCompletionPresentation(system, scene);
             ConfigureSimulationEntranceGuidance(system, scene);
             ConfigureSceneSeats(scene);
@@ -854,6 +856,83 @@ public static class HistoryTourSystemSceneInstaller
         label.overflowMode = TextOverflowModes.Overflow;
     }
 
+    private static void ConfigureBackgroundMusic(HistoryTourSystem system, Scene scene)
+    {
+        bool changed = false;
+        SerializedObject serializedSystem = new(system);
+        AudioSource narrationSource = serializedSystem.FindProperty("narrationSource")
+            .objectReferenceValue as AudioSource;
+        SerializedProperty musicSourceProperty =
+            serializedSystem.FindProperty("backgroundMusicSource");
+        AudioSource musicSource = musicSourceProperty.objectReferenceValue as AudioSource;
+
+        if (musicSource == null || musicSource == narrationSource)
+        {
+            foreach (AudioSource candidate in system.GetComponents<AudioSource>())
+            {
+                if (candidate != narrationSource)
+                {
+                    musicSource = candidate;
+                    break;
+                }
+            }
+
+            if (musicSource == null)
+                musicSource = Undo.AddComponent<AudioSource>(system.gameObject);
+
+            musicSourceProperty.objectReferenceValue = musicSource;
+            changed = true;
+        }
+
+        AudioClip musicClip = AssetDatabase.LoadAssetAtPath<AudioClip>(
+            "Assets/Audio/History Audio/Tony Ann - ICARUS Orchestral Version feat. ARKAI (Official Visualizer).mp3");
+        SerializedProperty musicClipProperty = serializedSystem.FindProperty("backgroundMusic");
+        SerializedProperty volumeProperty =
+            serializedSystem.FindProperty("backgroundMusicVolume");
+        SerializedProperty fadeProperty =
+            serializedSystem.FindProperty("backgroundMusicFadeSeconds");
+
+        if (musicClipProperty.objectReferenceValue != musicClip)
+        {
+            musicClipProperty.objectReferenceValue = musicClip;
+            changed = true;
+        }
+        if (!Mathf.Approximately(volumeProperty.floatValue, 0.2f))
+        {
+            volumeProperty.floatValue = 0.2f;
+            changed = true;
+        }
+        if (!Mathf.Approximately(fadeProperty.floatValue, 1.25f))
+        {
+            fadeProperty.floatValue = 1.25f;
+            changed = true;
+        }
+
+        if (musicSource != null)
+        {
+            if (musicSource.playOnAwake || !musicSource.loop ||
+                !Mathf.Approximately(musicSource.spatialBlend, 0f) ||
+                !Mathf.Approximately(musicSource.volume, 0.2f))
+            {
+                musicSource.playOnAwake = false;
+                musicSource.loop = true;
+                musicSource.spatialBlend = 0f;
+                musicSource.volume = 0.2f;
+                changed = true;
+            }
+        }
+
+        serializedSystem.ApplyModifiedPropertiesWithoutUndo();
+        if (!changed)
+            return;
+
+        EditorSceneManager.MarkSceneDirty(scene);
+        EditorSceneManager.SaveScene(scene);
+        Debug.Log(
+            "Configured low-volume ICARUS background music with narration ducking.",
+            system);
+    }
+
     private static void ConfigureCompletionPresentation(HistoryTourSystem system, Scene scene)
     {
         bool changed = false;
@@ -1157,32 +1236,55 @@ public static class HistoryTourSystemSceneInstaller
 
     private static void ConfigureSceneSeats(Scene scene)
     {
-        GameObject sofa = FindGameObjectInScene(scene, "sofa");
-        if (sofa == null)
+        bool changed = false;
+        int configuredCount = 0;
+        foreach (Transform candidate in Object.FindObjectsByType<Transform>(
+                     FindObjectsInactive.Include,
+                     FindObjectsSortMode.None))
+        {
+            if (candidate == null || candidate.gameObject.scene != scene ||
+                !IsSeatObjectName(candidate.name) || HasNamedSeatAncestor(candidate.parent))
+            {
+                continue;
+            }
+
+            configuredCount++;
+            changed |= ConfigureSeatObject(candidate.gameObject);
+        }
+
+        if (!changed)
             return;
 
+        EditorSceneManager.MarkSceneDirty(scene);
+        EditorSceneManager.SaveScene(scene);
+        Debug.Log(
+            $"Configured {configuredCount} History chair/sofa object(s) with reusable VR sit/stand interaction.");
+    }
+
+    private static bool ConfigureSeatObject(GameObject seatObject)
+    {
         bool changed = false;
-        Transform anchor = sofa.transform.Find("Seat Anchor");
+        Transform anchor = seatObject.transform.Find("Seat Anchor");
         if (anchor == null)
         {
             GameObject anchorObject = new("Seat Anchor");
-            Undo.RegisterCreatedObjectUndo(anchorObject, "Create Sofa Seat Anchor");
-            anchorObject.transform.SetParent(sofa.transform, false);
+            Undo.RegisterCreatedObjectUndo(anchorObject, "Create VR Seat Anchor");
+            anchorObject.transform.SetParent(seatObject.transform, false);
             anchor = anchorObject.transform;
 
-            Bounds bounds = GetRendererBounds(sofa);
+            Bounds bounds = GetRendererBounds(seatObject);
             anchor.position = new Vector3(
                 bounds.center.x,
                 bounds.min.y + 1.15f,
                 bounds.center.z);
-            anchor.rotation = sofa.transform.rotation;
+            anchor.rotation = seatObject.transform.rotation;
             changed = true;
         }
 
-        VRSeat seat = sofa.GetComponent<VRSeat>();
+        VRSeat seat = seatObject.GetComponent<VRSeat>();
         if (seat == null)
         {
-            seat = Undo.AddComponent<VRSeat>(sofa);
+            seat = Undo.AddComponent<VRSeat>(seatObject);
             changed = true;
         }
 
@@ -1194,15 +1296,40 @@ public static class HistoryTourSystemSceneInstaller
             changed = true;
         }
         serializedSeat.ApplyModifiedPropertiesWithoutUndo();
+        return changed;
+    }
 
-        if (!changed)
-            return;
+    private static bool IsSeatObjectName(string objectName)
+    {
+        string normalized = objectName.Trim().ToLowerInvariant();
+        return normalized == "chair" ||
+               normalized.StartsWith("chair ") ||
+               normalized.StartsWith("chair_") ||
+               normalized.StartsWith("chair(") ||
+               normalized.StartsWith("chair (") ||
+               normalized.Contains("armchair") ||
+               normalized == "sofa" ||
+               normalized.StartsWith("sofa ") ||
+               normalized.StartsWith("sofa_") ||
+               normalized.StartsWith("sofa(") ||
+               normalized.StartsWith("sofa (") ||
+               normalized == "couch" ||
+               normalized.StartsWith("couch ") ||
+               normalized.StartsWith("couch_") ||
+               normalized.StartsWith("couch(") ||
+               normalized.StartsWith("couch (");
+    }
 
-        EditorSceneManager.MarkSceneDirty(scene);
-        EditorSceneManager.SaveScene(scene);
-        Debug.Log(
-            "Configured the History sofa with reusable VR sit/stand interaction.",
-            sofa);
+    private static bool HasNamedSeatAncestor(Transform ancestor)
+    {
+        while (ancestor != null)
+        {
+            if (IsSeatObjectName(ancestor.name))
+                return true;
+            ancestor = ancestor.parent;
+        }
+
+        return false;
     }
 
     private static Bounds GetRendererBounds(GameObject root)
