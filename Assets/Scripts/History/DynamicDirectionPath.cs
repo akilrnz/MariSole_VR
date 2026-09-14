@@ -17,6 +17,9 @@ public sealed class DynamicDirectionPath : MonoBehaviour
     [SerializeField, Min(0.05f)] private float refreshSeconds = 0.25f;
     [SerializeField, Min(0.1f)] private float navMeshSampleRadius = 2.5f;
     [SerializeField, Range(2, 60)] private int maximumArrows = 40;
+    [SerializeField] private bool useNavMesh = true;
+    [SerializeField] private bool useRotationOverride;
+    [SerializeField] private Vector3 arrowRotationOffsetEuler;
 
     private readonly List<GameObject> arrowPool = new();
     private readonly List<Vector3> routePoints = new();
@@ -59,6 +62,12 @@ public sealed class DynamicDirectionPath : MonoBehaviour
             return;
 
         arrowTemplate = arrowPool[0];
+        if (useRotationOverride)
+        {
+            arrowRotationOffset = Quaternion.Euler(arrowRotationOffsetEuler);
+            return;
+        }
+
         Vector3 initialDirection = arrowPool.Count > 1
             ? Vector3.ProjectOnPlane(
                 arrowPool[^1].transform.position - arrowPool[0].transform.position,
@@ -142,7 +151,7 @@ public sealed class DynamicDirectionPath : MonoBehaviour
             navMeshSampleRadius,
             NavMesh.AllAreas);
 
-        if (hasSource && hasTarget)
+        if (useNavMesh && hasSource && hasTarget)
         {
             NavMeshPath path = new();
             if (NavMesh.CalculatePath(
@@ -158,8 +167,13 @@ public sealed class DynamicDirectionPath : MonoBehaviour
             }
         }
 
-        // Safe visual fallback when either endpoint is temporarily off the NavMesh.
-        float fallbackY = hasTarget ? targetHit.position.y : target.y;
+        // A direct route must stay on the player's current floor. Using the
+        // elevated destination marker here can place every arrow above head level.
+        float fallbackY = !useNavMesh && hasSource
+            ? sourceHit.position.y
+            : hasTarget
+                ? targetHit.position.y
+                : target.y;
         routePoints.Add(new Vector3(source.x, fallbackY, source.z));
         routePoints.Add(new Vector3(target.x, fallbackY, target.z));
     }

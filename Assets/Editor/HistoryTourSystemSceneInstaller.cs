@@ -16,7 +16,12 @@ using UnityEngine.UI;
 public static class HistoryTourSystemSceneInstaller
 {
     private const string HistoryScenePath = "Assets/Scenes/History Module.unity";
+    private const string TutorialScenePath = "Assets/Scenes/Tutorial Module.unity";
     private const string SystemObjectName = "History Tour System";
+    private const string WelcomePanelObjectName = "History Welcome Panel";
+    private const string HistoryWelcomeText =
+        "Welcome to the Marikina Shoe History Module! As you look around, it’s hard to imagine that long before becoming the country's footwear capital, Marikina was once just a quiet town of vast rice fields. Join us as we step back in time to explore the remarkable story of Marikina shoes from its founding father, Don Laureano \"Kapitan Moy\" Guevarra, and his dedicated pioneer predecessors, to the continuous evolution of world-class craftsmanship that defines the city today.";
+    private static bool isInstalling;
 
     static HistoryTourSystemSceneInstaller()
     {
@@ -39,77 +44,89 @@ public static class HistoryTourSystemSceneInstaller
 
     private static bool TryInstallInOpenHistoryScene()
     {
-        if (EditorApplication.isPlayingOrWillChangePlaymode)
+        if (EditorApplication.isPlayingOrWillChangePlaymode || isInstalling)
             return false;
 
         Scene scene = SceneManager.GetActiveScene();
         if (!scene.IsValid() || scene.path != HistoryScenePath)
             return false;
 
-        foreach (HistoryTourSystem existing in Object.FindObjectsByType<HistoryTourSystem>(
-                     FindObjectsInactive.Include,
-                     FindObjectsSortMode.None))
+        isInstalling = true;
+        try
         {
-            if (existing != null && existing.gameObject.scene == scene)
+            foreach (HistoryTourSystem existing in Object.FindObjectsByType<HistoryTourSystem>(
+                         FindObjectsInactive.Include,
+                         FindObjectsSortMode.None))
             {
-                EnsureInspectorDefaults(existing, scene);
-                ConfigureStandOne(existing, scene);
-                ConfigureStandTwo(existing, scene);
-                HistoryTourRouteAuthoring.ConfigureRoute(existing, scene, 2, 3);
-                HistoryTourRouteAuthoring.ConfigureRoute(existing, scene, 3, 4);
-                HistoryTourRouteAuthoring.ConfigureRoute(existing, scene, 4, 5);
-                HistoryTourRouteAuthoring.ConfigureRoute(existing, scene, 5, 6);
-                HistoryTourRouteAuthoring.ConfigureRoute(existing, scene, 6, 7);
-                HistoryTourRouteAuthoring.ConfigureRoute(existing, scene, 7, 8);
-                HistoryTourRouteAuthoring.ConfigureRoute(existing, scene, 8, 9);
-                HistoryTourRouteAuthoring.ConfigureRoute(existing, scene, 9, 10);
-                HistoryTourRouteAuthoring.ConfigureRoute(existing, scene, 10, 11);
-                HistoryTourRouteAuthoring.ConfigureRoute(existing, scene, 11, 12);
-                HistoryTourRouteAuthoring.ConfigureRoute(existing, scene, 12, 13);
-                HistoryTourRouteAuthoring.ConfigureRoute(existing, scene, 13, 14);
-                ConfigureDynamicNavigation(existing, scene);
-                ConfigureCompletionPresentation(existing, scene);
-                return true;
+                if (existing != null && existing.gameObject.scene == scene)
+                {
+                    EnsureInspectorDefaults(existing, scene);
+                    ConfigureStandOne(existing, scene);
+                    ConfigureStandTwo(existing, scene);
+                    HistoryTourRouteAuthoring.ConfigureRoute(existing, scene, 2, 3);
+                    HistoryTourRouteAuthoring.ConfigureRoute(existing, scene, 3, 4);
+                    HistoryTourRouteAuthoring.ConfigureRoute(existing, scene, 4, 5);
+                    HistoryTourRouteAuthoring.ConfigureRoute(existing, scene, 5, 6);
+                    HistoryTourRouteAuthoring.ConfigureRoute(existing, scene, 6, 7);
+                    HistoryTourRouteAuthoring.ConfigureRoute(existing, scene, 7, 8);
+                    HistoryTourRouteAuthoring.ConfigureRoute(existing, scene, 8, 9);
+                    HistoryTourRouteAuthoring.ConfigureRoute(existing, scene, 9, 10);
+                    HistoryTourRouteAuthoring.ConfigureRoute(existing, scene, 10, 11);
+                    HistoryTourRouteAuthoring.ConfigureRoute(existing, scene, 11, 12);
+                    HistoryTourRouteAuthoring.ConfigureRoute(existing, scene, 12, 13);
+                    HistoryTourRouteAuthoring.ConfigureRoute(existing, scene, 13, 14);
+                    ConfigureDynamicNavigation(existing, scene);
+                    ConfigureWelcomePresentation(existing, scene);
+                    ConfigureCompletionPresentation(existing, scene);
+                    ConfigureSimulationEntranceGuidance(existing, scene);
+                    return true;
+                }
             }
+
+            GameObject systemObject = new(SystemObjectName);
+            Undo.RegisterCreatedObjectUndo(systemObject, "Add History Tour System");
+
+            AudioSource narrationSource = systemObject.AddComponent<AudioSource>();
+            narrationSource.playOnAwake = false;
+            narrationSource.loop = false;
+            narrationSource.spatialBlend = 0f;
+
+            HistoryTourSystem system = systemObject.AddComponent<HistoryTourSystem>();
+            SerializedObject serializedSystem = new(system);
+            serializedSystem.FindProperty("narrationSource").objectReferenceValue = narrationSource;
+            serializedSystem.FindProperty("tourStops").arraySize = 14;
+            serializedSystem.ApplyModifiedPropertiesWithoutUndo();
+
+            EditorSceneManager.MarkSceneDirty(scene);
+            EditorSceneManager.SaveScene(scene);
+            Selection.activeGameObject = systemObject;
+            EditorGUIUtility.PingObject(systemObject);
+
+            Debug.Log("Added History Tour System to the History Module scene.", systemObject);
+            ConfigureStandOne(system, scene);
+            ConfigureStandTwo(system, scene);
+            HistoryTourRouteAuthoring.ConfigureRoute(system, scene, 2, 3);
+            HistoryTourRouteAuthoring.ConfigureRoute(system, scene, 3, 4);
+            HistoryTourRouteAuthoring.ConfigureRoute(system, scene, 4, 5);
+            HistoryTourRouteAuthoring.ConfigureRoute(system, scene, 5, 6);
+            HistoryTourRouteAuthoring.ConfigureRoute(system, scene, 6, 7);
+            HistoryTourRouteAuthoring.ConfigureRoute(system, scene, 7, 8);
+            HistoryTourRouteAuthoring.ConfigureRoute(system, scene, 8, 9);
+            HistoryTourRouteAuthoring.ConfigureRoute(system, scene, 9, 10);
+            HistoryTourRouteAuthoring.ConfigureRoute(system, scene, 10, 11);
+            HistoryTourRouteAuthoring.ConfigureRoute(system, scene, 11, 12);
+            HistoryTourRouteAuthoring.ConfigureRoute(system, scene, 12, 13);
+            HistoryTourRouteAuthoring.ConfigureRoute(system, scene, 13, 14);
+            ConfigureDynamicNavigation(system, scene);
+            ConfigureWelcomePresentation(system, scene);
+            ConfigureCompletionPresentation(system, scene);
+            ConfigureSimulationEntranceGuidance(system, scene);
+            return true;
         }
-
-        GameObject systemObject = new(SystemObjectName);
-        Undo.RegisterCreatedObjectUndo(systemObject, "Add History Tour System");
-
-        AudioSource narrationSource = systemObject.AddComponent<AudioSource>();
-        narrationSource.playOnAwake = false;
-        narrationSource.loop = false;
-        narrationSource.spatialBlend = 0f;
-
-        HistoryTourSystem system = systemObject.AddComponent<HistoryTourSystem>();
-        SerializedObject serializedSystem = new(system);
-        serializedSystem.FindProperty("narrationSource").objectReferenceValue = narrationSource;
-        serializedSystem.FindProperty("tourStops").arraySize = 14;
-        serializedSystem.ApplyModifiedPropertiesWithoutUndo();
-
-        EditorSceneManager.MarkSceneDirty(scene);
-        EditorSceneManager.SaveScene(scene);
-        Selection.activeGameObject = systemObject;
-        EditorGUIUtility.PingObject(systemObject);
-
-        Debug.Log("Added History Tour System to the History Module scene.", systemObject);
-        ConfigureStandOne(system, scene);
-        ConfigureStandTwo(system, scene);
-        HistoryTourRouteAuthoring.ConfigureRoute(system, scene, 2, 3);
-        HistoryTourRouteAuthoring.ConfigureRoute(system, scene, 3, 4);
-        HistoryTourRouteAuthoring.ConfigureRoute(system, scene, 4, 5);
-        HistoryTourRouteAuthoring.ConfigureRoute(system, scene, 5, 6);
-        HistoryTourRouteAuthoring.ConfigureRoute(system, scene, 6, 7);
-        HistoryTourRouteAuthoring.ConfigureRoute(system, scene, 7, 8);
-        HistoryTourRouteAuthoring.ConfigureRoute(system, scene, 8, 9);
-        HistoryTourRouteAuthoring.ConfigureRoute(system, scene, 9, 10);
-        HistoryTourRouteAuthoring.ConfigureRoute(system, scene, 10, 11);
-        HistoryTourRouteAuthoring.ConfigureRoute(system, scene, 11, 12);
-        HistoryTourRouteAuthoring.ConfigureRoute(system, scene, 12, 13);
-        HistoryTourRouteAuthoring.ConfigureRoute(system, scene, 13, 14);
-        ConfigureDynamicNavigation(system, scene);
-        ConfigureCompletionPresentation(system, scene);
-        return true;
+        finally
+        {
+            isInstalling = false;
+        }
     }
 
     private static void EnsureInspectorDefaults(HistoryTourSystem system, Scene scene)
@@ -452,6 +469,11 @@ public static class HistoryTourSystemSceneInstaller
     private static void ConfigureDynamicNavigation(HistoryTourSystem system, Scene scene)
     {
         bool changed = false;
+        bool hasSharedRotation = TryGetKnownGoodArrowRotation(
+            scene,
+            out Vector3 sharedRotationOffsetEuler);
+        GameObject marcosStand = FindGameObjectInScene(scene, "INFOSTAND9");
+
         foreach (HistoryTourGuidance guidance in Object.FindObjectsByType<HistoryTourGuidance>(
                      FindObjectsInactive.Include,
                      FindObjectsSortMode.None))
@@ -481,9 +503,39 @@ public static class HistoryTourSystemSceneInstaller
             if (destinationProperty.objectReferenceValue != destinationObject.transform)
             {
                 destinationProperty.objectReferenceValue = destinationObject.transform;
-                serializedPath.ApplyModifiedPropertiesWithoutUndo();
                 changed = true;
             }
+
+            if (hasSharedRotation)
+            {
+                SerializedProperty overrideProperty =
+                    serializedPath.FindProperty("useRotationOverride");
+                SerializedProperty rotationProperty =
+                    serializedPath.FindProperty("arrowRotationOffsetEuler");
+                if (!overrideProperty.boolValue)
+                {
+                    overrideProperty.boolValue = true;
+                    changed = true;
+                }
+                if ((rotationProperty.vector3Value - sharedRotationOffsetEuler).sqrMagnitude >
+                    0.0001f)
+                {
+                    rotationProperty.vector3Value = sharedRotationOffsetEuler;
+                    changed = true;
+                }
+            }
+
+            bool isMarcosRoute = marcosStand != null &&
+                                 pathObject.transform.IsChildOf(marcosStand.transform);
+            SerializedProperty useNavMeshProperty = serializedPath.FindProperty("useNavMesh");
+            bool shouldUseNavMesh = !isMarcosRoute;
+            if (useNavMeshProperty.boolValue != shouldUseNavMesh)
+            {
+                useNavMeshProperty.boolValue = shouldUseNavMesh;
+                changed = true;
+            }
+
+            serializedPath.ApplyModifiedPropertiesWithoutUndo();
         }
 
         NavMeshSurface surface = system.GetComponent<NavMeshSurface>();
@@ -524,6 +576,280 @@ public static class HistoryTourSystemSceneInstaller
         EditorSceneManager.MarkSceneDirty(scene);
         EditorSceneManager.SaveScene(scene);
         Debug.Log("Configured dynamic History Tour arrow paths and baked the NavMesh.", system);
+    }
+
+    private static bool TryGetKnownGoodArrowRotation(
+        Scene scene,
+        out Vector3 rotationOffsetEuler)
+    {
+        rotationOffsetEuler = Vector3.zero;
+        GameObject standOne = FindGameObjectInScene(scene, "INFOSTAND1");
+        HistoryTourGuidance guidance = standOne != null
+            ? standOne.GetComponentInChildren<HistoryTourGuidance>(true)
+            : null;
+        if (guidance == null)
+            return false;
+
+        SerializedObject serializedGuidance = new(guidance);
+        GameObject path = serializedGuidance.FindProperty("directionPath")
+            .objectReferenceValue as GameObject;
+        if (path == null || path.transform.childCount < 2)
+            return false;
+
+        Transform firstArrow = path.transform.GetChild(0);
+        Transform lastArrow = path.transform.GetChild(path.transform.childCount - 1);
+        Vector3 initialDirection = Vector3.ProjectOnPlane(
+            lastArrow.position - firstArrow.position,
+            Vector3.up).normalized;
+        if (initialDirection.sqrMagnitude < 0.01f)
+            return false;
+
+        Quaternion offset = Quaternion.Inverse(
+            Quaternion.LookRotation(initialDirection, Vector3.up)) *
+            firstArrow.rotation;
+        rotationOffsetEuler = offset.eulerAngles;
+        return true;
+    }
+
+    private static void ConfigureWelcomePresentation(HistoryTourSystem system, Scene historyScene)
+    {
+        bool changed = false;
+        Transform welcomeRoot = system.transform.Find(WelcomePanelObjectName);
+        GameObject welcomeObject = welcomeRoot != null ? welcomeRoot.gameObject : null;
+
+        if (welcomeObject == null)
+        {
+            Scene tutorialScene = SceneManager.GetSceneByPath(TutorialScenePath);
+            bool closeTutorialAfterClone = !tutorialScene.IsValid() || !tutorialScene.isLoaded;
+
+            try
+            {
+                if (closeTutorialAfterClone)
+                    tutorialScene = EditorSceneManager.OpenScene(TutorialScenePath, OpenSceneMode.Additive);
+
+                GameObject sourcePanel = FindGameObjectInScene(tutorialScene, "WelcomePanel");
+                if (sourcePanel == null)
+                {
+                    Debug.LogWarning(
+                        "The Tutorial Module WelcomePanel could not be found, so the History welcome panel was not created.",
+                        system);
+                    return;
+                }
+
+                welcomeObject = new GameObject(
+                    WelcomePanelObjectName,
+                    typeof(RectTransform),
+                    typeof(Canvas),
+                    typeof(CanvasScaler));
+                Undo.RegisterCreatedObjectUndo(welcomeObject, "Create History Welcome Panel");
+                SceneManager.MoveGameObjectToScene(welcomeObject, historyScene);
+                welcomeObject.transform.SetParent(system.transform, false);
+
+                Canvas canvas = welcomeObject.GetComponent<Canvas>();
+                canvas.renderMode = RenderMode.WorldSpace;
+                canvas.sortingOrder = 100;
+
+                RectTransform canvasRect = welcomeObject.GetComponent<RectTransform>();
+                canvasRect.sizeDelta = new Vector2(820f, 610f);
+                canvasRect.localScale = Vector3.one * 0.0018f;
+
+                CanvasScaler scaler = welcomeObject.GetComponent<CanvasScaler>();
+                scaler.dynamicPixelsPerUnit = 12f;
+
+                GameObject panelClone = Object.Instantiate(sourcePanel);
+                panelClone.name = "WelcomePanel";
+                SceneManager.MoveGameObjectToScene(panelClone, historyScene);
+                panelClone.transform.SetParent(welcomeObject.transform, false);
+                panelClone.SetActive(true);
+
+                RectTransform panelRect = panelClone.GetComponent<RectTransform>();
+                if (panelRect != null)
+                {
+                    panelRect.anchorMin = new Vector2(0.5f, 0.5f);
+                    panelRect.anchorMax = new Vector2(0.5f, 0.5f);
+                    panelRect.anchoredPosition = Vector2.zero;
+                    panelRect.sizeDelta = new Vector2(800f, 590f);
+                    panelRect.localScale = Vector3.one;
+                }
+
+                SetTextByName(
+                    panelClone,
+                    "Title",
+                    "WELCOME TO THE HISTORY MODULE");
+                SetTextByName(
+                    panelClone,
+                    "Instructions",
+                    HistoryWelcomeText);
+                ConfigureWelcomeBodyText(panelClone);
+
+                welcomeObject.SetActive(false);
+                changed = true;
+            }
+            finally
+            {
+                SceneManager.SetActiveScene(historyScene);
+                if (closeTutorialAfterClone && tutorialScene.IsValid() && tutorialScene.isLoaded)
+                    EditorSceneManager.CloseScene(tutorialScene, true);
+            }
+        }
+        else
+        {
+            SetTextByName(
+                welcomeObject,
+                "Title",
+                "WELCOME TO THE HISTORY MODULE");
+            SetTextByName(
+                welcomeObject,
+                "Instructions",
+                HistoryWelcomeText);
+            ConfigureWelcomeBodyText(welcomeObject);
+        }
+
+        if (welcomeObject == null)
+            return;
+
+        Transform innerPanel = FindDescendantByName(welcomeObject.transform, "WelcomePanel");
+        if (innerPanel != null && !innerPanel.gameObject.activeSelf)
+        {
+            innerPanel.gameObject.SetActive(true);
+            changed = true;
+        }
+
+        RectTransform welcomeRect = welcomeObject.GetComponent<RectTransform>();
+        if (welcomeRect != null && welcomeRect.localScale != Vector3.one * 0.0018f)
+        {
+            welcomeRect.localScale = Vector3.one * 0.0018f;
+            changed = true;
+        }
+
+        Camera scenePlayerCamera = FindPlayerCameraInScene(historyScene);
+        if (scenePlayerCamera != null)
+        {
+            Transform cameraTransform = scenePlayerCamera.transform;
+            Vector3 forward = Vector3.ProjectOnPlane(cameraTransform.forward, Vector3.up).normalized;
+            if (forward.sqrMagnitude < 0.1f)
+                forward = Vector3.forward;
+
+            Vector3 previewPosition = cameraTransform.position +
+                                      forward * 2.25f +
+                                      Vector3.up * -0.05f;
+            Quaternion previewRotation = Quaternion.LookRotation(forward, Vector3.up);
+            if (Vector3.Distance(welcomeObject.transform.position, previewPosition) > 0.001f ||
+                Quaternion.Angle(welcomeObject.transform.rotation, previewRotation) > 0.1f)
+            {
+                welcomeObject.transform.SetPositionAndRotation(previewPosition, previewRotation);
+                changed = true;
+            }
+        }
+
+        AudioClip welcomeNarration = AssetDatabase.LoadAssetAtPath<AudioClip>(
+            "Assets/Audio/History Audio/WELCOMING.mp3");
+        SerializedObject serializedSystem = new(system);
+        SerializedProperty panelProperty = serializedSystem.FindProperty("welcomePanel");
+        SerializedProperty narrationProperty = serializedSystem.FindProperty("welcomeNarration");
+        SerializedProperty delayProperty = serializedSystem.FindProperty("welcomeSpawnDelay");
+        SerializedProperty postDelayProperty = serializedSystem.FindProperty("welcomePostNarrationDelay");
+
+        if (panelProperty.objectReferenceValue != welcomeObject)
+        {
+            panelProperty.objectReferenceValue = welcomeObject;
+            changed = true;
+        }
+        if (narrationProperty.objectReferenceValue != welcomeNarration)
+        {
+            narrationProperty.objectReferenceValue = welcomeNarration;
+            changed = true;
+        }
+        if (!Mathf.Approximately(delayProperty.floatValue, 2.5f))
+        {
+            delayProperty.floatValue = 2.5f;
+            changed = true;
+        }
+        if (!Mathf.Approximately(postDelayProperty.floatValue, 0f))
+        {
+            postDelayProperty.floatValue = 0f;
+            changed = true;
+        }
+        serializedSystem.ApplyModifiedPropertiesWithoutUndo();
+
+        if (!changed)
+            return;
+
+        EditorSceneManager.MarkSceneDirty(historyScene);
+        EditorSceneManager.SaveScene(historyScene);
+        Debug.Log(
+            "Cloned the Tutorial welcome panel for History, assigned WELCOMING.mp3, and set its spawn delay to 2.5 seconds.",
+            welcomeObject);
+    }
+
+    private static GameObject FindGameObjectInScene(Scene scene, string objectName)
+    {
+        if (!scene.IsValid() || !scene.isLoaded)
+            return null;
+
+        foreach (GameObject root in scene.GetRootGameObjects())
+        {
+            Transform match = FindDescendantByName(root.transform, objectName);
+            if (match != null)
+                return match.gameObject;
+        }
+
+        return null;
+    }
+
+    private static Camera FindPlayerCameraInScene(Scene scene)
+    {
+        Camera fallback = null;
+        foreach (Camera camera in Object.FindObjectsByType<Camera>(
+                     FindObjectsInactive.Include,
+                     FindObjectsSortMode.None))
+        {
+            if (camera == null || camera.gameObject.scene != scene)
+                continue;
+
+            fallback ??= camera;
+            if (camera.CompareTag("MainCamera") || camera.name == "Main Camera")
+                return camera;
+        }
+
+        return fallback;
+    }
+
+    private static Transform FindDescendantByName(Transform root, string objectName)
+    {
+        if (root.name == objectName)
+            return root;
+
+        for (int i = 0; i < root.childCount; i++)
+        {
+            Transform match = FindDescendantByName(root.GetChild(i), objectName);
+            if (match != null)
+                return match;
+        }
+
+        return null;
+    }
+
+    private static void SetTextByName(GameObject root, string objectName, string text)
+    {
+        Transform target = FindDescendantByName(root.transform, objectName);
+        TextMeshProUGUI label = target != null ? target.GetComponent<TextMeshProUGUI>() : null;
+        if (label != null && label.text != text)
+            label.text = text;
+    }
+
+    private static void ConfigureWelcomeBodyText(GameObject root)
+    {
+        Transform target = FindDescendantByName(root.transform, "Instructions");
+        TextMeshProUGUI label = target != null ? target.GetComponent<TextMeshProUGUI>() : null;
+        if (label == null)
+            return;
+
+        label.enableAutoSizing = true;
+        label.fontSizeMin = 18f;
+        label.fontSizeMax = 30f;
+        label.alignment = TextAlignmentOptions.Center;
+        label.overflowMode = TextOverflowModes.Overflow;
     }
 
     private static void ConfigureCompletionPresentation(HistoryTourSystem system, Scene scene)
@@ -628,5 +954,214 @@ public static class HistoryTourSystemSceneInstaller
         EditorSceneManager.SaveScene(scene);
         Debug.Log("Configured the History Tour completion panel and ending narration.", panelObject);
     }
+
+    private static void ConfigureSimulationEntranceGuidance(
+        HistoryTourSystem system,
+        Scene scene)
+    {
+        const string guidanceName = "Simulation Module Entrance Guidance";
+        bool changed = false;
+        Transform guidanceTransform = system.transform.Find(guidanceName);
+        GameObject guidanceObject = guidanceTransform != null
+            ? guidanceTransform.gameObject
+            : null;
+        GameObject teleporter = FindGameObjectInScene(scene, "TELEPORTER ") ??
+                                FindGameObjectInScene(scene, "TELEPORTER");
+        GameObject arrowTemplate = FindDestinationArrowTemplate(scene);
+
+        if (guidanceObject == null)
+        {
+            if (teleporter == null || arrowTemplate == null)
+            {
+                Debug.LogWarning(
+                    "Could not create the simulation entrance marker because TELEPORTER or a destination arrow template is missing.",
+                    system);
+                return;
+            }
+
+            guidanceObject = new GameObject(guidanceName);
+            Undo.RegisterCreatedObjectUndo(
+                guidanceObject,
+                "Create Simulation Entrance Guidance");
+            guidanceObject.transform.SetParent(system.transform, false);
+
+            guidanceObject.transform.position = GetTeleporterGuidancePosition(teleporter);
+
+            GameObject arrow = Object.Instantiate(arrowTemplate, guidanceObject.transform);
+            arrow.name = "Simulation Entrance Arrow Point";
+            arrow.transform.localPosition = Vector3.zero;
+            arrow.SetActive(true);
+            Undo.RegisterCreatedObjectUndo(arrow, "Create Simulation Entrance Arrow");
+            if (arrow.GetComponent<FloatingArrowAnimation>() == null)
+                Undo.AddComponent<FloatingArrowAnimation>(arrow);
+
+            BoxCollider trigger = guidanceObject.AddComponent<BoxCollider>();
+            trigger.isTrigger = true;
+            trigger.center = new Vector3(0f, -0.8f, 0f);
+            trigger.size = new Vector3(3f, 3.5f, 3f);
+
+            HistoryExitGuidanceTrigger hideTrigger =
+                guidanceObject.AddComponent<HistoryExitGuidanceTrigger>();
+            hideTrigger.Configure(guidanceObject);
+
+            guidanceObject.SetActive(false);
+            changed = true;
+        }
+
+        Transform destinationArrowTransform =
+            guidanceObject.transform.Find("Simulation Entrance Arrow Point");
+        GameObject destinationArrow = destinationArrowTransform != null
+            ? destinationArrowTransform.gameObject
+            : null;
+        if (destinationArrow == null && arrowTemplate != null)
+        {
+            destinationArrow = Object.Instantiate(arrowTemplate, guidanceObject.transform);
+            destinationArrow.name = "Simulation Entrance Arrow Point";
+            destinationArrow.transform.localPosition = Vector3.zero;
+            destinationArrow.SetActive(true);
+            Undo.RegisterCreatedObjectUndo(
+                destinationArrow,
+                "Create Simulation Entrance Arrow");
+            if (destinationArrow.GetComponent<FloatingArrowAnimation>() == null)
+                Undo.AddComponent<FloatingArrowAnimation>(destinationArrow);
+            changed = true;
+        }
+
+        Transform pathTransform = guidanceObject.transform.Find("Direction Path");
+        if (pathTransform == null && destinationArrow != null)
+        {
+            // This also migrates the original single back-stairs marker to the
+            // requested endpoint beside the TELEPORTER. It runs only once.
+            if (teleporter != null)
+                guidanceObject.transform.position = GetTeleporterGuidancePosition(teleporter);
+
+            GameObject directionArrowTemplate = FindDirectionArrowTemplate(scene);
+            if (directionArrowTemplate != null)
+            {
+                GameObject pathObject = new("Direction Path");
+                Undo.RegisterCreatedObjectUndo(
+                    pathObject,
+                    "Create Simulation Entrance Direction Path");
+                pathObject.transform.SetParent(guidanceObject.transform, false);
+
+                GameObject firstArrow = Object.Instantiate(
+                    directionArrowTemplate,
+                    pathObject.transform);
+                firstArrow.name = "Direction Path Arrow";
+                firstArrow.SetActive(true);
+                Undo.RegisterCreatedObjectUndo(
+                    firstArrow,
+                    "Create Simulation Entrance Path Arrow");
+
+                DynamicDirectionPath dynamicPath =
+                    Undo.AddComponent<DynamicDirectionPath>(pathObject);
+                SerializedObject serializedPath = new(dynamicPath);
+                serializedPath.FindProperty("destination").objectReferenceValue =
+                    destinationArrow.transform;
+                serializedPath.FindProperty("useNavMesh").boolValue = true;
+                if (TryGetKnownGoodArrowRotation(scene, out Vector3 sharedRotation))
+                {
+                    serializedPath.FindProperty("useRotationOverride").boolValue = true;
+                    serializedPath.FindProperty("arrowRotationOffsetEuler").vector3Value =
+                        sharedRotation;
+                }
+                serializedPath.ApplyModifiedPropertiesWithoutUndo();
+                changed = true;
+            }
+        }
+
+        HistoryExitGuidanceTrigger existingTrigger =
+            guidanceObject.GetComponent<HistoryExitGuidanceTrigger>();
+        if (existingTrigger == null)
+        {
+            existingTrigger = Undo.AddComponent<HistoryExitGuidanceTrigger>(guidanceObject);
+            changed = true;
+        }
+        existingTrigger.Configure(guidanceObject);
+
+        Collider existingCollider = guidanceObject.GetComponent<Collider>();
+        if (existingCollider != null && !existingCollider.isTrigger)
+        {
+            existingCollider.isTrigger = true;
+            changed = true;
+        }
+
+        SerializedObject serializedSystem = new(system);
+        SerializedProperty guidanceProperty =
+            serializedSystem.FindProperty("simulationEntranceGuidance");
+        if (guidanceProperty.objectReferenceValue != guidanceObject)
+        {
+            guidanceProperty.objectReferenceValue = guidanceObject;
+            changed = true;
+        }
+        serializedSystem.ApplyModifiedPropertiesWithoutUndo();
+
+        if (!changed)
+            return;
+
+        EditorSceneManager.MarkSceneDirty(scene);
+        EditorSceneManager.SaveScene(scene);
+        Debug.Log(
+            "Added the completion-only floor-arrow pathway and destination marker beside TELEPORTER.",
+            guidanceObject);
+    }
+
+    private static Vector3 GetTeleporterGuidancePosition(GameObject teleporter) =>
+        teleporter.transform.position +
+        teleporter.transform.right * 1.35f +
+        Vector3.up * 1.2f;
+
+    private static GameObject FindDirectionArrowTemplate(Scene scene)
+    {
+        GameObject standOne = FindGameObjectInScene(scene, "INFOSTAND1");
+        HistoryTourGuidance guidance = standOne != null
+            ? standOne.GetComponentInChildren<HistoryTourGuidance>(true)
+            : null;
+        if (guidance == null)
+            return null;
+
+        SerializedObject serializedGuidance = new(guidance);
+        GameObject path = serializedGuidance.FindProperty("directionPath")
+            .objectReferenceValue as GameObject;
+        return path != null && path.transform.childCount > 0
+            ? path.transform.GetChild(0).gameObject
+            : null;
+    }
+
+    private static GameObject FindDestinationArrowTemplate(Scene scene)
+    {
+        GameObject standFourteen = FindGameObjectInScene(scene, "INFOSTAND14");
+        HistoryTourGuidance preferredGuidance = standFourteen != null
+            ? standFourteen.GetComponentInChildren<HistoryTourGuidance>(true)
+            : null;
+        GameObject preferredArrow = GetDestinationArrow(preferredGuidance);
+        if (preferredArrow != null)
+            return preferredArrow;
+
+        foreach (HistoryTourGuidance guidance in Object.FindObjectsByType<HistoryTourGuidance>(
+                     FindObjectsInactive.Include,
+                     FindObjectsSortMode.None))
+        {
+            if (guidance != null && guidance.gameObject.scene == scene)
+            {
+                GameObject arrow = GetDestinationArrow(guidance);
+                if (arrow != null)
+                    return arrow;
+            }
+        }
+
+        return null;
+    }
+
+    private static GameObject GetDestinationArrow(HistoryTourGuidance guidance)
+    {
+        if (guidance == null)
+            return null;
+
+        SerializedObject serializedGuidance = new(guidance);
+        return serializedGuidance.FindProperty("destinationArrowPoint")
+            .objectReferenceValue as GameObject;
+    }
+
 }
 #endif

@@ -21,7 +21,12 @@ public sealed class HistoryTourSystem : MonoBehaviour
     [Header("Welcome")]
     [SerializeField] private GameObject welcomePanel;
     [SerializeField] private AudioClip welcomeNarration;
-    [SerializeField, Min(0f)] private float welcomePostNarrationDelay = 0.35f;
+    [SerializeField, Min(0f)] private float welcomeSpawnDelay = 2.5f;
+    [SerializeField, Min(0f)] private float welcomePostNarrationDelay;
+    [SerializeField, Min(0.5f)] private float welcomePanelDistance = 2.25f;
+    [SerializeField] private float welcomePanelVerticalOffset = -0.05f;
+    [SerializeField, Min(0.0001f)] private float welcomePanelScale = 0.0018f;
+    [SerializeField, Min(0.1f)] private float welcomePanelFollowSpeed = 6f;
 
     [Header("Ordered Information Stands (14)")]
     [Tooltip("Order is the tour order. Element 0 is Stand 1, reached from the spawn area.")]
@@ -36,11 +41,14 @@ public sealed class HistoryTourSystem : MonoBehaviour
     [SerializeField] private TMP_Text completionText;
     [SerializeField] private string completionMessage = "History Tour Complete";
     [SerializeField] private AudioClip completionNarration;
+    [SerializeField] private GameObject simulationEntranceGuidance;
     [SerializeField] private string workshopSceneName = "Workshop Module";
     [SerializeField] private UnityEvent onTourCompleted;
 
     private Coroutine sequenceRoutine;
     private int currentStopIndex = -1;
+    private Camera playerCamera;
+    private bool welcomePanelPositionInitialized;
 
     public HistoryTourState CurrentState { get; private set; }
     public int CurrentStopIndex => currentStopIndex;
@@ -56,6 +64,15 @@ public sealed class HistoryTourSystem : MonoBehaviour
     }
 
     private void Start() => BeginTour();
+
+    private void LateUpdate()
+    {
+        if (CurrentState == HistoryTourState.Welcome &&
+            welcomePanel != null && welcomePanel.activeInHierarchy)
+        {
+            PositionWelcomePanel(false);
+        }
+    }
 
     private void OnDestroy()
     {
@@ -106,8 +123,20 @@ public sealed class HistoryTourSystem : MonoBehaviour
 
     private IEnumerator RunWelcome()
     {
+        if (welcomeSpawnDelay > 0f)
+            yield return new WaitForSecondsRealtime(welcomeSpawnDelay);
+
         if (welcomePanel != null)
+        {
+            PositionWelcomePanel(true);
             welcomePanel.SetActive(true);
+
+            // The source Tutorial panel is stored inactive and may retain that
+            // state when cloned under the History canvas.
+            Transform innerPanel = welcomePanel.transform.Find("WelcomePanel");
+            if (innerPanel != null)
+                innerPanel.gameObject.SetActive(true);
+        }
 
         yield return PlayClip(welcomeNarration);
 
@@ -181,9 +210,11 @@ public sealed class HistoryTourSystem : MonoBehaviour
             completionText.text = completionMessage;
         if (completionPanel != null)
         {
-            PositionCompletionPanel();
+            PositionPanelInFront(completionPanel, 1.5f, 0f);
             completionPanel.SetActive(true);
         }
+        if (simulationEntranceGuidance != null)
+            simulationEntranceGuidance.SetActive(true);
 
         sequenceRoutine = StartCoroutine(RunCompletionNarration());
     }
@@ -199,29 +230,95 @@ public sealed class HistoryTourSystem : MonoBehaviour
         onTourCompleted?.Invoke();
     }
 
-    private void PositionCompletionPanel()
+    private void PositionWelcomePanel(bool immediate)
     {
-        Camera playerCamera = Camera.main;
-        if (completionPanel == null || playerCamera == null)
+        Camera camera = ResolvePlayerCamera();
+        if (welcomePanel == null || camera == null)
             return;
 
-        Transform cameraTransform = playerCamera.transform;
+        Transform cameraTransform = camera.transform;
         Vector3 forward = Vector3.ProjectOnPlane(cameraTransform.forward, Vector3.up).normalized;
         if (forward.sqrMagnitude < 0.1f)
-            forward = cameraTransform.forward;
+            forward = Vector3.forward;
 
-        completionPanel.transform.SetPositionAndRotation(
-            cameraTransform.position + forward * 1.5f,
+        Vector3 targetPosition = cameraTransform.position +
+                                 forward * welcomePanelDistance +
+                                 Vector3.up * welcomePanelVerticalOffset;
+        Quaternion targetRotation = Quaternion.LookRotation(forward, Vector3.up);
+        Vector3 targetScale = Vector3.one * welcomePanelScale;
+
+        if (immediate || !welcomePanelPositionInitialized)
+        {
+            welcomePanel.transform.SetPositionAndRotation(targetPosition, targetRotation);
+            welcomePanel.transform.localScale = targetScale;
+            welcomePanelPositionInitialized = true;
+            return;
+        }
+
+        float blend = 1f - Mathf.Exp(-welcomePanelFollowSpeed * Time.unscaledDeltaTime);
+        welcomePanel.transform.position = Vector3.Lerp(
+            welcomePanel.transform.position,
+            targetPosition,
+            blend);
+        welcomePanel.transform.rotation = Quaternion.Slerp(
+            welcomePanel.transform.rotation,
+            targetRotation,
+            blend);
+        welcomePanel.transform.localScale = Vector3.Lerp(
+            welcomePanel.transform.localScale,
+            targetScale,
+            blend);
+    }
+
+    private void PositionPanelInFront(GameObject panel, float distance, float verticalOffset)
+    {
+        Camera camera = ResolvePlayerCamera();
+        if (panel == null || camera == null)
+            return;
+
+        Transform cameraTransform = camera.transform;
+        Vector3 forward = Vector3.ProjectOnPlane(cameraTransform.forward, Vector3.up).normalized;
+        if (forward.sqrMagnitude < 0.1f)
+            forward = Vector3.forward;
+
+        panel.transform.SetPositionAndRotation(
+            cameraTransform.position + forward * distance + Vector3.up * verticalOffset,
             Quaternion.LookRotation(forward, Vector3.up));
+    }
+
+    private Camera ResolvePlayerCamera()
+    {
+        if (playerCamera != null && playerCamera.isActiveAndEnabled)
+            return playerCamera;
+
+        playerCamera = Camera.main;
+        if (playerCamera != null && playerCamera.isActiveAndEnabled)
+            return playerCamera;
+
+        foreach (Camera candidate in FindObjectsByType<Camera>(
+                     FindObjectsInactive.Exclude,
+                     FindObjectsSortMode.None))
+        {
+            if (candidate != null && candidate.isActiveAndEnabled)
+            {
+                playerCamera = candidate;
+                return playerCamera;
+            }
+        }
+
+        return null;
     }
 
     private void ResetTourVisuals()
     {
         currentStopIndex = -1;
+        welcomePanelPositionInitialized = false;
         if (welcomePanel != null)
             welcomePanel.SetActive(false);
         if (completionPanel != null)
             completionPanel.SetActive(false);
+        if (simulationEntranceGuidance != null)
+            simulationEntranceGuidance.SetActive(false);
 
         foreach (HistoryTourStop stop in tourStops)
             stop?.ResetStop();
