@@ -79,6 +79,7 @@ public static class HistoryTourSystemSceneInstaller
                     ConfigureWelcomePresentation(existing, scene);
                     ConfigureCompletionPresentation(existing, scene);
                     ConfigureSimulationEntranceGuidance(existing, scene);
+                    ConfigureSceneSeats(scene);
                     return true;
                 }
             }
@@ -121,6 +122,7 @@ public static class HistoryTourSystemSceneInstaller
             ConfigureWelcomePresentation(system, scene);
             ConfigureCompletionPresentation(system, scene);
             ConfigureSimulationEntranceGuidance(system, scene);
+            ConfigureSceneSeats(scene);
             return true;
         }
         finally
@@ -1151,6 +1153,68 @@ public static class HistoryTourSystemSceneInstaller
         }
 
         return null;
+    }
+
+    private static void ConfigureSceneSeats(Scene scene)
+    {
+        GameObject sofa = FindGameObjectInScene(scene, "sofa");
+        if (sofa == null)
+            return;
+
+        bool changed = false;
+        Transform anchor = sofa.transform.Find("Seat Anchor");
+        if (anchor == null)
+        {
+            GameObject anchorObject = new("Seat Anchor");
+            Undo.RegisterCreatedObjectUndo(anchorObject, "Create Sofa Seat Anchor");
+            anchorObject.transform.SetParent(sofa.transform, false);
+            anchor = anchorObject.transform;
+
+            Bounds bounds = GetRendererBounds(sofa);
+            anchor.position = new Vector3(
+                bounds.center.x,
+                bounds.min.y + 1.15f,
+                bounds.center.z);
+            anchor.rotation = sofa.transform.rotation;
+            changed = true;
+        }
+
+        VRSeat seat = sofa.GetComponent<VRSeat>();
+        if (seat == null)
+        {
+            seat = Undo.AddComponent<VRSeat>(sofa);
+            changed = true;
+        }
+
+        SerializedObject serializedSeat = new(seat);
+        SerializedProperty anchorProperty = serializedSeat.FindProperty("seatAnchor");
+        if (anchorProperty.objectReferenceValue != anchor)
+        {
+            anchorProperty.objectReferenceValue = anchor;
+            changed = true;
+        }
+        serializedSeat.ApplyModifiedPropertiesWithoutUndo();
+
+        if (!changed)
+            return;
+
+        EditorSceneManager.MarkSceneDirty(scene);
+        EditorSceneManager.SaveScene(scene);
+        Debug.Log(
+            "Configured the History sofa with reusable VR sit/stand interaction.",
+            sofa);
+    }
+
+    private static Bounds GetRendererBounds(GameObject root)
+    {
+        Renderer[] renderers = root.GetComponentsInChildren<Renderer>(true);
+        if (renderers.Length == 0)
+            return new Bounds(root.transform.position, Vector3.one);
+
+        Bounds bounds = renderers[0].bounds;
+        for (int i = 1; i < renderers.Length; i++)
+            bounds.Encapsulate(renderers[i].bounds);
+        return bounds;
     }
 
     private static GameObject GetDestinationArrow(HistoryTourGuidance guidance)
