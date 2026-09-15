@@ -82,6 +82,7 @@ public static class HistoryTourSystemSceneInstaller
                     ConfigureSimulationEntranceGuidance(existing, scene);
                     ConfigureHistoryTeleporter(scene);
                     ConfigureSceneSeats(scene);
+                    ConfigureHistoryModuleMenu(existing, scene);
                     return true;
                 }
             }
@@ -127,6 +128,7 @@ public static class HistoryTourSystemSceneInstaller
             ConfigureSimulationEntranceGuidance(system, scene);
             ConfigureHistoryTeleporter(scene);
             ConfigureSceneSeats(scene);
+            ConfigureHistoryModuleMenu(system, scene);
             return true;
         }
         finally
@@ -1544,6 +1546,48 @@ public static class HistoryTourSystemSceneInstaller
         for (int i = 1; i < renderers.Length; i++)
             bounds.Encapsulate(renderers[i].bounds);
         return bounds;
+    }
+
+    private static void ConfigureHistoryModuleMenu(HistoryTourSystem system, Scene scene)
+    {
+        const string menuName = "History Module Menu System";
+        GameObject menuObject = null;
+        foreach (GameObject root in scene.GetRootGameObjects())
+        {
+            if (root.name == menuName)
+            {
+                menuObject = root;
+                break;
+            }
+        }
+
+        if (menuObject == null)
+        {
+            menuObject = new GameObject(menuName);
+            SceneManager.MoveGameObjectToScene(menuObject, scene);
+            Undo.RegisterCreatedObjectUndo(menuObject, "Add History Module Menu System");
+        }
+
+        HistoryModuleMenu menu = menuObject.GetComponent<HistoryModuleMenu>();
+        bool createdComponent = menu == null;
+        if (menu == null)
+            menu = Undo.AddComponent<HistoryModuleMenu>(menuObject);
+
+        SerializedObject serializedMenu = new(menu);
+        serializedMenu.FindProperty("tourSystem").objectReferenceValue = system;
+        SerializedProperty exitProperty = serializedMenu.FindProperty("exitSceneName");
+        if (string.IsNullOrWhiteSpace(exitProperty.stringValue))
+            exitProperty.stringValue = "Start Scene";
+        if (createdComponent)
+        {
+            serializedMenu.FindProperty("initialMusicVolume").floatValue = 0.2f;
+            serializedMenu.FindProperty("initialNarrationVolume").floatValue = 1f;
+        }
+        serializedMenu.ApplyModifiedPropertiesWithoutUndo();
+
+        EditorUtility.SetDirty(menu);
+        EditorSceneManager.MarkSceneDirty(scene);
+        EditorSceneManager.SaveScene(scene);
     }
 
     private static GameObject GetDestinationArrow(HistoryTourGuidance guidance)
