@@ -20,6 +20,8 @@ public sealed class DynamicDirectionPath : MonoBehaviour
     [SerializeField] private bool useNavMesh = true;
     [SerializeField] private bool useRotationOverride;
     [SerializeField] private Vector3 arrowRotationOffsetEuler;
+    [SerializeField] private bool useWorldScaleOverride;
+    [SerializeField] private Vector3 arrowWorldScale = Vector3.one;
 
     private readonly List<GameObject> arrowPool = new();
     private readonly List<Vector3> routePoints = new();
@@ -134,8 +136,24 @@ public sealed class DynamicDirectionPath : MonoBehaviour
             arrow.transform.SetPositionAndRotation(
                 position + Vector3.up * arrowHeight,
                 Quaternion.LookRotation(direction, Vector3.up) * arrowRotationOffset);
+            if (useWorldScaleOverride)
+                SetWorldScale(arrow.transform, arrowWorldScale);
         }
     }
+
+    private static void SetWorldScale(Transform target, Vector3 worldScale)
+    {
+        Vector3 parentScale = target.parent != null
+            ? target.parent.lossyScale
+            : Vector3.one;
+        target.localScale = new Vector3(
+            SafeDivide(worldScale.x, parentScale.x),
+            SafeDivide(worldScale.y, parentScale.y),
+            SafeDivide(worldScale.z, parentScale.z));
+    }
+
+    private static float SafeDivide(float value, float divisor) =>
+        Mathf.Abs(divisor) > 0.0001f ? value / Mathf.Abs(divisor) : value;
 
     private void BuildRoute(Vector3 source, Vector3 target)
     {

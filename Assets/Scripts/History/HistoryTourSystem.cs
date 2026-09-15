@@ -20,8 +20,11 @@ public sealed class HistoryTourSystem : MonoBehaviour
 {
     [Header("Welcome")]
     [SerializeField] private GameObject welcomePanel;
+    [SerializeField] private GameObject welcomeIntroPanel;
+    [SerializeField] private GameObject welcomeNarrationPanel;
     [SerializeField] private AudioClip welcomeNarration;
     [SerializeField, Min(0f)] private float welcomeSpawnDelay = 2.5f;
+    [SerializeField, Min(0f)] private float welcomeIntroSeconds = 4f;
     [SerializeField, Min(0f)] private float welcomePostNarrationDelay;
     [SerializeField, Min(0.5f)] private float welcomePanelDistance = 2.25f;
     [SerializeField] private float welcomePanelVerticalOffset = -0.05f;
@@ -142,15 +145,11 @@ public sealed class HistoryTourSystem : MonoBehaviour
         {
             PositionWelcomePanel(true);
             welcomePanel.SetActive(true);
-
-            // The source Tutorial panel is stored inactive and may retain that
-            // state when cloned under the History canvas.
-            Transform innerPanel = welcomePanel.transform.Find("WelcomePanel");
-            if (innerPanel != null)
-                innerPanel.gameObject.SetActive(true);
         }
 
-        yield return PlayClip(welcomeNarration);
+        SetWelcomePage(true);
+
+        yield return PlayWelcomeNarration();
 
         if (welcomePostNarrationDelay > 0f)
             yield return new WaitForSecondsRealtime(welcomePostNarrationDelay);
@@ -160,6 +159,46 @@ public sealed class HistoryTourSystem : MonoBehaviour
 
         sequenceRoutine = null;
         ActivateStop(0);
+    }
+
+    private IEnumerator PlayWelcomeNarration()
+    {
+        if (welcomeNarration == null || narrationSource == null)
+        {
+            if (welcomeIntroSeconds > 0f)
+                yield return new WaitForSecondsRealtime(welcomeIntroSeconds);
+            SetWelcomePage(false);
+            yield break;
+        }
+
+        FadeBackgroundMusicTo(0f);
+        narrationSource.Stop();
+        narrationSource.clip = welcomeNarration;
+        narrationSource.Play();
+
+        float elapsed = 0f;
+        bool showingIntro = true;
+        yield return null;
+        while (narrationSource != null && narrationSource.isPlaying)
+        {
+            elapsed += Time.unscaledDeltaTime;
+            if (showingIntro && elapsed >= welcomeIntroSeconds)
+            {
+                showingIntro = false;
+                SetWelcomePage(false);
+            }
+            yield return null;
+        }
+
+        FadeBackgroundMusicTo(backgroundMusicVolume);
+    }
+
+    private void SetWelcomePage(bool showIntro)
+    {
+        if (welcomeIntroPanel != null)
+            welcomeIntroPanel.SetActive(showIntro);
+        if (welcomeNarrationPanel != null)
+            welcomeNarrationPanel.SetActive(!showIntro);
     }
 
     private IEnumerator PlayStopNarration(HistoryTourStop stop)
