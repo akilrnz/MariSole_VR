@@ -342908,6 +342908,7 @@ MonoBehaviour:
   buttonContainer: {fileID: 1642896544}
   buttonTemplate: {fileID: 1084798592}
   buttonSpacing: 82
+  minimumButtonGap: 36
   faceCamera: 0
 --- !u!114 &781360725
 MonoBehaviour:
@@ -488559,6 +488560,21 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1113826885}
   m_Mesh: {fileID: 10210, guid: 0000000000000000e000000000000000, type: 0}
+--- !u!115 &1114150539
+MonoScript:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: 
+  serializedVersion: 7
+  m_DefaultReferences: {}
+  m_Icon: {fileID: 0}
+  m_Type: 0
+  m_ExecutionOrder: 0
+  m_ClassName: PatternTrayTrigger
+  m_Namespace: 
+  m_AssemblyName: Assembly-CSharp
 --- !u!1 &1115052283
 GameObject:
   m_ObjectHideFlags: 0
@@ -804364,6 +804380,7 @@ GameObject:
   - component: {fileID: 1837760322}
   - component: {fileID: 1837760321}
   - component: {fileID: 1837760323}
+  - component: {fileID: 1837760324}
   m_Layer: 0
   m_Name: Piece Collection Zone
   m_TagString: Untagged
@@ -804429,6 +804446,18 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 2059326525}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::PatternTrayTrigger
+--- !u!114 &1837760324
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1837760319}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 1114150539}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::PatternTrayTrigger
 --- !u!1 &1837916244

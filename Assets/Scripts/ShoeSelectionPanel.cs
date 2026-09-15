@@ -12,6 +12,7 @@ public class ShoeSelectionPanel : MonoBehaviour
     [SerializeField] private Transform buttonContainer;
     [SerializeField] private ShoeSelectionButton buttonTemplate;
     [SerializeField] private float buttonSpacing = 82f;
+    [SerializeField] private float minimumButtonGap = 36f;
     [SerializeField] private bool faceCamera = false;
 
     private void Awake()
@@ -223,6 +224,10 @@ public class ShoeSelectionPanel : MonoBehaviour
 
         float firstY = buttonTemplate.GetComponent<RectTransform>()
             .anchoredPosition.y;
+        RectTransform templateRect = buttonTemplate.GetComponent<RectTransform>();
+        float actualButtonHeight = Mathf.Max(templateRect.rect.height, templateRect.sizeDelta.y);
+        float safeSpacing = Mathf.Max(buttonSpacing, actualButtonHeight + minimumButtonGap);
+        buttonSpacing = safeSpacing;
         for (int i = 0; i < shoes.Count; i++)
         {
             ShoeSelectionButton button;
@@ -243,7 +248,7 @@ public class ShoeSelectionPanel : MonoBehaviour
             button.Configure(this, shoes[i]);
             button.gameObject.SetActive(true);
             button.GetComponent<RectTransform>().anchoredPosition =
-                new Vector2(0f, firstY - i * buttonSpacing);
+                new Vector2(0f, firstY - i * safeSpacing);
         }
 
         for (int i = shoes.Count; i < buttons.Length; i++)
