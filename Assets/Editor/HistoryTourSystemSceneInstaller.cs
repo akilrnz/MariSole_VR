@@ -1568,10 +1568,17 @@ public static class HistoryTourSystemSceneInstaller
             Undo.RegisterCreatedObjectUndo(menuObject, "Add History Module Menu System");
         }
 
-        HistoryModuleMenu menu = menuObject.GetComponent<HistoryModuleMenu>();
+        System.Type menuType = System.Type.GetType("HistoryModuleMenu, Assembly-CSharp");
+        if (menuType == null)
+        {
+            Debug.LogWarning("HistoryModuleMenu is not available yet. Unity will configure it after the runtime scripts finish importing.");
+            return;
+        }
+
+        Component menu = menuObject.GetComponent(menuType);
         bool createdComponent = menu == null;
         if (menu == null)
-            menu = Undo.AddComponent<HistoryModuleMenu>(menuObject);
+            menu = Undo.AddComponent(menuObject, menuType);
 
         SerializedObject serializedMenu = new(menu);
         serializedMenu.FindProperty("tourSystem").objectReferenceValue = system;
