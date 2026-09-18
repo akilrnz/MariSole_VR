@@ -15,6 +15,13 @@ public sealed class FloatingArrowAnimation : MonoBehaviour
 
     private Vector3 startingLocalPosition;
 
+    public void Configure(float amplitudeMeters, float secondsPerCycle)
+    {
+        bobAmplitude = Mathf.Max(0f, amplitudeMeters);
+        cycleSeconds = Mathf.Max(0.1f, secondsPerCycle);
+        rotate = false;
+    }
+
     private void OnEnable() => startingLocalPosition = transform.localPosition;
 
     private void LateUpdate()

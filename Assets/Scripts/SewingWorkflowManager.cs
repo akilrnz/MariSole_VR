@@ -20,7 +20,7 @@ public sealed class SewingWorkflowManager : MonoBehaviour
     private const float RecommendedSeamTime = 75f;
     private const float PointRadius = 0.040f;
     private const float NeedleVerticalTolerance = 0.080f;
-    private const float NeedleHandSafetyRadius = 0.035f;
+    private const float NeedleHandSafetyRadius = 0.025f;
 
     private readonly List<Behaviour> disabledProviders = new();
     private readonly List<bool> providerStates = new();
@@ -45,7 +45,6 @@ public sealed class SewingWorkflowManager : MonoBehaviour
     private StitchPathZone activePath;
     private SewingMachineController machineController;
     private XROrigin lockedOrigin;
-    private Vector3 lockedOriginPosition;
     private Stage stage;
     private float seamStartedAt;
     private float firstSeamTime;
@@ -168,9 +167,6 @@ public sealed class SewingWorkflowManager : MonoBehaviour
 
     private void LateUpdate()
     {
-        if (lockedOrigin != null && stage != Stage.Complete)
-            lockedOrigin.transform.position = lockedOriginPosition;
-
         if (constrainWorkpieceToMatte && upper != null && upperGrab != null &&
             upperGrab.isSelected && (stage == Stage.SewingLeft || stage == Stage.SewingRight || stage == Stage.SewingVertical))
         {
@@ -287,8 +283,8 @@ public sealed class SewingWorkflowManager : MonoBehaviour
         LockPlayer(origin);
         stage = Stage.WaitingForPlacement;
         SetSnapGuide(true, false);
-        panel?.ShowHandoff("PLACE UPPER ON SEWING MATTE", "Place the upper on the blue StitchingSnapZone attached to the Matte.", "Align it and release Grip. Movement remains locked until completion.");
-        session?.RecordEvent("StitchingStationEntered", "Locked player at SewingMarkplane.");
+        panel?.ShowHandoff("PLACE UPPER ON SEWING MATTE", "Place the upper on the blue StitchingSnapZone attached to the Matte.", "Align it and release Grip. Walk and teleport are paused, but you may lean and look around naturally.");
+        session?.RecordEvent("StitchingStationEntered", "Player positioned at SewingMarkplane; locomotion paused while natural head movement remains available.");
     }
 
     private void ConfigureUpper(string objectName)
@@ -376,7 +372,6 @@ public sealed class SewingWorkflowManager : MonoBehaviour
 
     private void OnUpperReleased(SelectExitEventArgs args)
     {
-        SetHandGuideVisible(args.interactorObject.handedness, true);
         if (upperGrab != null && upperGrab.isSelected) return;
         if (stage == Stage.Assessment)
         {
@@ -386,12 +381,10 @@ public sealed class SewingWorkflowManager : MonoBehaviour
         if (stage == Stage.SewingLeft || stage == Stage.SewingRight || stage == Stage.SewingVertical)
         {
             RestoreUpperToSewingPosition();
-            if (leftHandGuide != null) leftHandGuide.enabled = true;
-            if (rightHandGuide != null) rightHandGuide.enabled = true;
             panel?.ShowHandoff(
                 "OXFORD RETURNED TO START POSITION",
                 "The upper returned to its sewing position. All completed stitches were preserved.",
-                "Grip the Oxford beside either hand guide, then move the active blue StitchPoint under the needle.");
+                "Grip the upper, then slide it left/right or forward/back until the active blue StitchPoint is under the needle.");
             return;
         }
         if (stage != Stage.WaitingForPlacement) return;
@@ -405,7 +398,6 @@ public sealed class SewingWorkflowManager : MonoBehaviour
         PrepareImportedStitchingUpper();
         SetSnapGuide(true, false, true);
         BuildPaths();
-        CreateHandPlacementGuides();
         sewingPlaneY = upper.transform.position.y;
         sewingPlaneRotation = upper.transform.rotation;
         sewingHomePosition = upper.transform.position;
@@ -418,13 +410,11 @@ public sealed class SewingWorkflowManager : MonoBehaviour
     private void OnUpperGrabbed(SelectEnterEventArgs args)
     {
         if (stage != Stage.SewingLeft && stage != Stage.SewingRight && stage != Stage.SewingVertical) return;
-        SetHandGuideVisible(args.interactorObject.handedness, false);
         machineController?.PulseHaptics();
-        int handCount = upperGrab != null ? upperGrab.interactorsSelecting.Count : 1;
         panel?.ShowHandoff(
             "OXFORD SECURED",
-            handCount > 1 ? "Two-hand guiding active." : "One-hand guiding active. You may add the other hand for stability.",
-            "Slide the Oxford across the Matte. Align the blue StitchPoint beneath the needle, then press the Right Index Trigger to create the stitch.");
+            "The upper stays flat on the Matte while you guide it horizontally.",
+            "Slide it left/right or forward/back. When the blue StitchPoint is beneath the needle and the indicator is green, press the Right Index Trigger.");
     }
 
     private void CreateHandPlacementGuides()
@@ -509,6 +499,7 @@ public sealed class SewingWorkflowManager : MonoBehaviour
         GameObject source = upper;
         gluedUpperRenderers.Clear();
         gluedUpperRenderers.AddRange(source.GetComponentsInChildren<Renderer>(true));
+        Material sourceLeatherMaterial = FindFirstVisibleMaterial(gluedUpperRenderers);
         bool hasSourceBounds = TryGetRendererBounds(source.transform, out Bounds sourceBounds);
         GameObject imported = Instantiate(prefab, source.transform.position, source.transform.rotation, source.transform.parent);
         imported.name = "Oxford(1-3)Stitch Visual and Points";
@@ -537,6 +528,7 @@ public sealed class SewingWorkflowManager : MonoBehaviour
                 continue;
             }
             if (TryGetImportedPointIndex(importedRenderer.transform.name, out _)) continue;
+            ApplyMaterial(importedRenderer, sourceLeatherMaterial);
             stitchedModelRenderers.Add(importedRenderer);
             importedRenderer.enabled = false;
         }
@@ -553,6 +545,31 @@ public sealed class SewingWorkflowManager : MonoBehaviour
             upperGrab.enabled = true;
         }
         machineController?.SetWorkpiece(upper);
+    }
+
+    private static Material FindFirstVisibleMaterial(List<Renderer> renderers)
+    {
+        foreach (Renderer renderer in renderers)
+        {
+            if (renderer == null || !renderer.enabled) continue;
+            Material[] materials = renderer.sharedMaterials;
+            foreach (Material material in materials)
+                if (material != null) return material;
+        }
+        return null;
+    }
+
+    private static void ApplyMaterial(Renderer renderer, Material material)
+    {
+        if (renderer == null || material == null) return;
+        Material[] materials = renderer.sharedMaterials;
+        if (materials == null || materials.Length == 0)
+        {
+            renderer.sharedMaterial = material;
+            return;
+        }
+        for (int i = 0; i < materials.Length; i++) materials[i] = material;
+        renderer.sharedMaterials = materials;
     }
 
     private static List<Transform> GetImportedStitchPoints(Transform root)
@@ -676,7 +693,7 @@ public sealed class SewingWorkflowManager : MonoBehaviour
             : nextStage == Stage.SewingRight
                 ? "SEW RIGHT PATH - POINTS 15 TO 23"
                 : "SEW VERTICAL PATH - POINTS 24 TO 28";
-        panel?.ShowHandoff(seamTitle, "Each group has its own tracing line. Blue is next, yellow is completed, and red is off-path.", "Grip and slide the Oxford. Align the blue StitchPoint beneath the needle, then press the Right Index Trigger to trace it.");
+        panel?.ShowHandoff(seamTitle, "Blue is the next point, yellow is completed, green means the needle is aligned, and red means off-path.", "Grip the upper and slide it left/right or forward/back. Press the Right Index Trigger when the active blue point is beneath the needle.");
         session?.RecordEvent("StitchingSeamStarted", path.SeamDisplayName);
     }
 
@@ -684,6 +701,7 @@ public sealed class SewingWorkflowManager : MonoBehaviour
     {
         if (activePath == null || !activePath.RegisterActivePoint()) return;
         machineController?.PulseHaptics();
+        machineController?.PlayAcceptedStitchSound();
         session?.RecordEvent("StitchPointCompleted", $"{activePath.SeamDisplayName}: {activePath.CompletedCount}/{activePath.PointCount}.");
         panel?.ShowHandoff(activePath.SeamDisplayName.ToUpperInvariant(), $"Coverage: <b>{activePath.CoveragePercent:0}%</b>\nPoints: {activePath.CompletedCount}/{activePath.PointCount}\nOff-path: {seamOffPath}", activePath.IsComplete ? "Assessing this seam." : "Continue with the next blue StitchPoint.");
         if (activePath.IsComplete) AssessSeam();
@@ -787,7 +805,6 @@ public sealed class SewingWorkflowManager : MonoBehaviour
         lockedOrigin = origin;
         Camera cam = origin.Camera != null ? origin.Camera : origin.GetComponentInChildren<Camera>(true);
         if (cam != null) origin.MoveCameraToWorldLocation(new Vector3(playerMark.position.x, cam.transform.position.y, playerMark.position.z));
-        lockedOriginPosition = origin.transform.position;
         disabledProviders.Clear(); providerStates.Clear();
         foreach (Behaviour behaviour in origin.GetComponentsInChildren<Behaviour>(true))
         {
@@ -1115,7 +1132,7 @@ public sealed class StitchPathZone : MonoBehaviour
 public sealed class SewingMachineController : MonoBehaviour
 {
     private const float NeedleStrokeMeters = 0.004f;
-    private Transform needle; private Vector3 needleRestWorldPosition; private Quaternion needleRestWorldRotation; private Transform contactPoint; private Renderer needleIndicator; private SewingNeedleContactSensor sensor; private InputAction triggerAction; private AudioSource audioSource; private bool operating;
+    private Transform needle; private Vector3 needleRestWorldPosition; private Quaternion needleRestWorldRotation; private Transform contactPoint; private Renderer needleIndicator; private SewingNeedleContactSensor sensor; private InputAction triggerAction; private AudioSource audioSource; private AudioSource stitchFeedbackSource; private AudioClip acceptedStitchClip; private bool operating;
     public bool TriggerHeld
     {
         get
@@ -1162,7 +1179,25 @@ public sealed class SewingMachineController : MonoBehaviour
         triggerAction.AddBinding("<XRController>{RightHand}/triggerPressed");
         triggerAction.AddBinding("<XRController>{RightHand}/trigger");
         triggerAction.Enable();
-        audioSource = machine.GetComponentInChildren<AudioSource>(true) ?? machine.gameObject.AddComponent<AudioSource>(); audioSource.playOnAwake = false; audioSource.loop = true; audioSource.spatialBlend = 1f; if (audioSource.clip == null) audioSource.clip = CreateClip();
+        audioSource = machine.GetComponentInChildren<AudioSource>(true) ?? machine.gameObject.AddComponent<AudioSource>();
+        audioSource.playOnAwake = false;
+        audioSource.loop = true;
+        audioSource.spatialBlend = 0.75f;
+        audioSource.volume = 0.65f;
+        audioSource.minDistance = 0.4f;
+        audioSource.maxDistance = 8f;
+        audioSource.dopplerLevel = 0f;
+        if (audioSource.clip == null) audioSource.clip = CreateMachineClip();
+
+        stitchFeedbackSource = machine.gameObject.AddComponent<AudioSource>();
+        stitchFeedbackSource.playOnAwake = false;
+        stitchFeedbackSource.loop = false;
+        stitchFeedbackSource.spatialBlend = 0.75f;
+        stitchFeedbackSource.volume = 0.9f;
+        stitchFeedbackSource.minDistance = 0.4f;
+        stitchFeedbackSource.maxDistance = 8f;
+        stitchFeedbackSource.dopplerLevel = 0f;
+        acceptedStitchClip = CreateAcceptedStitchClip();
     }
 
     public void SetOperating(bool value)
@@ -1175,7 +1210,12 @@ public sealed class SewingMachineController : MonoBehaviour
     public void SetWorkpiece(GameObject workpiece) { sensor?.SetWorkpiece(workpiece); }
     public void SetIndicatorColor(Color color) { if (needleIndicator != null) GluingPatternSlot.SetGuideColor(needleIndicator, color); }
     public void PulseHaptics() { Pulse(InputDevices.GetDeviceAtXRNode(XRNode.LeftHand)); Pulse(InputDevices.GetDeviceAtXRNode(XRNode.RightHand)); }
-    public void Shutdown() { SetOperating(false); triggerAction?.Disable(); triggerAction?.Dispose(); triggerAction = null; }
+    public void PlayAcceptedStitchSound()
+    {
+        if (stitchFeedbackSource != null && acceptedStitchClip != null)
+            stitchFeedbackSource.PlayOneShot(acceptedStitchClip);
+    }
+    public void Shutdown() { SetOperating(false); if (stitchFeedbackSource != null) stitchFeedbackSource.Stop(); triggerAction?.Disable(); triggerAction?.Dispose(); triggerAction = null; }
     private void OnDestroy() => Shutdown();
     private void AnimateNeedle()
     {
@@ -1191,11 +1231,27 @@ public sealed class SewingMachineController : MonoBehaviour
             needle.SetPositionAndRotation(needleRestWorldPosition, needleRestWorldRotation);
     }
     private static void Pulse(UnityEngine.XR.InputDevice d) { if (d.isValid && d.TryGetHapticCapabilities(out HapticCapabilities c) && c.supportsImpulse) d.SendHapticImpulse(0u, 0.18f, 0.035f); }
-    private static AudioClip CreateClip()
+    private static AudioClip CreateMachineClip()
     {
         const int rate = 22050, count = rate / 4; float[] samples = new float[count];
-        for (int i = 0; i < count; i++) samples[i] = Mathf.Sin(i * Mathf.PI * 2f * 90f / rate) * 0.035f + (i % 1102 < 70 ? 0.18f : 0f);
+        for (int i = 0; i < count; i++) samples[i] = Mathf.Sin(i * Mathf.PI * 2f * 90f / rate) * 0.055f + (i % 1102 < 70 ? 0.24f : 0f);
         AudioClip clip = AudioClip.Create("Runtime Sewing Machine", count, 1, rate, false); clip.SetData(samples, 0); return clip;
+    }
+    private static AudioClip CreateAcceptedStitchClip()
+    {
+        const int rate = 22050;
+        int count = rate / 12;
+        float[] samples = new float[count];
+        for (int i = 0; i < count; i++)
+        {
+            float envelope = 1f - i / (float)count;
+            float highClick = Mathf.Sin(i * Mathf.PI * 2f * 700f / rate) * 0.22f;
+            float lowClick = Mathf.Sin(i * Mathf.PI * 2f * 180f / rate) * 0.10f;
+            samples[i] = (highClick + lowClick) * envelope;
+        }
+        AudioClip clip = AudioClip.Create("Accepted Stitch", count, 1, rate, false);
+        clip.SetData(samples, 0);
+        return clip;
     }
 }
 

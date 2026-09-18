@@ -14,6 +14,7 @@ public sealed class PatternTray : MonoBehaviour
 
     [SerializeField] private int expectedPieceCount;
     private readonly HashSet<CutPatternPiece> pieces = new();
+    private readonly List<WorkshopTrayAccessory> accessories = new();
     private XRGrabInteractable grab;
     private BoxCollider collectionTrigger;
     private float occupiedStackHeight;
@@ -62,6 +63,15 @@ public sealed class PatternTray : MonoBehaviour
 
         if (AllCollected)
             AllPiecesCollected?.Invoke();
+    }
+
+    public void AcceptAccessory(WorkshopTrayAccessory accessory)
+    {
+        if (accessory == null || accessory.IsInTray || accessories.Contains(accessory))
+            return;
+
+        accessories.Add(accessory);
+        accessory.PlaceInTray(transform, CalculateAccessoryPosition(accessories.Count - 1));
     }
 
     private void EnsureInteractable()
@@ -145,6 +155,23 @@ public sealed class PatternTray : MonoBehaviour
         return transform.InverseTransformPoint(stackedWorld);
     }
 
+    private Vector3 CalculateAccessoryPosition(int index)
+    {
+        if (collectionTrigger == null)
+            return transform.TransformPoint(new Vector3(
+                index % 2 == 0 ? -0.16f : 0.16f,
+                0.04f + occupiedStackHeight,
+                -0.12f));
+
+        Vector3 zoneCenterWorld = collectionTrigger.transform.TransformPoint(
+            collectionTrigger.center);
+        float side = index % 2 == 0 ? -0.17f : 0.17f;
+        int row = index / 2;
+        return zoneCenterWorld + transform.right * side +
+               transform.forward * (-0.12f + row * 0.10f) +
+               transform.up * (0.02f + occupiedStackHeight);
+    }
+
     private void OnReleased(SelectExitEventArgs args) => Released?.Invoke(this);
 
     private void OnGrabbed(SelectEnterEventArgs args)
@@ -154,6 +181,11 @@ public sealed class PatternTray : MonoBehaviour
     }
 
     public void SnapTo(Transform snapPoint)
+    {
+        SnapTo(snapPoint, snapPoint != null ? snapPoint.position : transform.position);
+    }
+
+    public void SnapTo(Transform snapPoint, Vector3 physicalSurfacePoint)
     {
         if (snapPoint == null)
             return;
@@ -172,6 +204,7 @@ public sealed class PatternTray : MonoBehaviour
             body.useGravity = false;
         }
         transform.SetPositionAndRotation(snapPoint.position, snapPoint.rotation);
+        AlignVisibleTrayBottomTo(physicalSurfacePoint, snapPoint.up);
 
         // The tray is now at the next workstation. Pieces remain children
         // during transport, then become individually grabbable for gluing.
@@ -180,6 +213,46 @@ public sealed class PatternTray : MonoBehaviour
             if (piece != null)
                 piece.EnableRemovalFromTray();
         }
+
+
+        foreach (WorkshopTrayAccessory accessory in accessories)
+        {
+            if (accessory != null)
+                accessory.EnableRemovalFromTray();
+        }
+    }
+
+    private void AlignVisibleTrayBottomTo(Vector3 surfacePoint, Vector3 surfaceUp)
+    {
+        float minimum = float.PositiveInfinity;
+        foreach (Renderer renderer in GetComponentsInChildren<Renderer>(true))
+        {
+            if (renderer == null ||
+                renderer.GetComponentInParent<CutPatternPiece>() != null ||
+                renderer.GetComponentInParent<WorkshopTrayAccessory>() != null)
+            {
+                continue;
+            }
+
+            Bounds bounds = renderer.bounds;
+            Vector3 center = bounds.center;
+            Vector3 extents = bounds.extents;
+            for (int x = -1; x <= 1; x += 2)
+            for (int y = -1; y <= 1; y += 2)
+            for (int z = -1; z <= 1; z += 2)
+            {
+                Vector3 corner = center + Vector3.Scale(
+                    extents,
+                    new Vector3(x, y, z));
+                minimum = Mathf.Min(minimum, Vector3.Dot(corner, surfaceUp));
+            }
+        }
+
+        if (float.IsPositiveInfinity(minimum))
+            return;
+
+        float target = Vector3.Dot(surfacePoint, surfaceUp) + 0.003f;
+        transform.position += surfaceUp * (target - minimum);
     }
 }
 
@@ -188,30 +261,59 @@ public sealed class PatternTrayTrigger : MonoBehaviour
     private PatternTray tray;
     private readonly HashSet<CutPatternPiece> piecesInside = new();
     private readonly HashSet<CutPatternPiece> pending = new();
+    private readonly HashSet<WorkshopTrayAccessory> accessoriesInside = new();
+    private readonly HashSet<WorkshopTrayAccessory> accessoriesPending = new();
 
     public void Configure(PatternTray owner) => tray = owner;
 
     private void OnTriggerEnter(Collider other)
     {
         CutPatternPiece piece = other.GetComponentInParent<CutPatternPiece>();
-        if (piece == null || piece.IsInTray || !piecesInside.Add(piece))
+        if (piece != null)
+        {
+            if (piece.IsInTray || !piecesInside.Add(piece))
+                return;
+
+            piece.Released -= OnPieceReleased;
+            piece.Released += OnPieceReleased;
+            if (!piece.IsHeld)
+                QueueAcceptance(piece);
+            return;
+        }
+
+        WorkshopTrayAccessory accessory =
+            other.GetComponentInParent<WorkshopTrayAccessory>();
+        if (accessory == null || accessory.IsInTray ||
+            !accessoriesInside.Add(accessory))
             return;
 
-        piece.Released -= OnPieceReleased;
-        piece.Released += OnPieceReleased;
-        if (!piece.IsHeld)
-            QueueAcceptance(piece);
+        accessory.Released -= OnAccessoryReleased;
+        accessory.Released += OnAccessoryReleased;
+        if (!accessory.IsHeld)
+            QueueAccessoryAcceptance(accessory);
     }
 
     private void OnTriggerExit(Collider other)
     {
         CutPatternPiece piece = other.GetComponentInParent<CutPatternPiece>();
-        if (piece == null || piece.IsInTray)
-            return;
+        if (piece != null)
+        {
+            if (piece.IsInTray)
+                return;
 
-        piecesInside.Remove(piece);
-        pending.Remove(piece);
-        piece.Released -= OnPieceReleased;
+            piecesInside.Remove(piece);
+            pending.Remove(piece);
+            piece.Released -= OnPieceReleased;
+            return;
+        }
+
+        WorkshopTrayAccessory accessory =
+            other.GetComponentInParent<WorkshopTrayAccessory>();
+        if (accessory == null || accessory.IsInTray)
+            return;
+        accessoriesInside.Remove(accessory);
+        accessoriesPending.Remove(accessory);
+        accessory.Released -= OnAccessoryReleased;
     }
 
     private void OnPieceReleased(CutPatternPiece piece)
@@ -226,6 +328,34 @@ public sealed class PatternTrayTrigger : MonoBehaviour
             return;
 
         StartCoroutine(AcceptAfterInteractionUpdate(piece));
+    }
+
+    private void OnAccessoryReleased(WorkshopTrayAccessory accessory)
+    {
+        if (accessoriesInside.Contains(accessory))
+            QueueAccessoryAcceptance(accessory);
+    }
+
+    private void QueueAccessoryAcceptance(WorkshopTrayAccessory accessory)
+    {
+        if (accessory == null || !accessoriesPending.Add(accessory))
+            return;
+
+        StartCoroutine(AcceptAccessoryAfterInteractionUpdate(accessory));
+    }
+
+    private IEnumerator AcceptAccessoryAfterInteractionUpdate(
+        WorkshopTrayAccessory accessory)
+    {
+        yield return null;
+        accessoriesPending.Remove(accessory);
+        if (accessory == null || accessory.IsHeld ||
+            !accessoriesInside.Contains(accessory))
+            yield break;
+
+        accessory.Released -= OnAccessoryReleased;
+        accessoriesInside.Remove(accessory);
+        tray?.AcceptAccessory(accessory);
     }
 
     private IEnumerator AcceptAfterInteractionUpdate(CutPatternPiece piece)
@@ -249,5 +379,119 @@ public sealed class PatternTrayTrigger : MonoBehaviour
         }
         piecesInside.Clear();
         pending.Clear();
+
+        foreach (WorkshopTrayAccessory accessory in accessoriesInside)
+        {
+            if (accessory != null)
+                accessory.Released -= OnAccessoryReleased;
+        }
+        accessoriesInside.Clear();
+        accessoriesPending.Clear();
     }
+}
+
+[DisallowMultipleComponent]
+public sealed class WorkshopTrayAccessory : MonoBehaviour
+{
+    public event Action<WorkshopTrayAccessory> Released;
+
+    private XRGrabInteractable grab;
+    private Rigidbody body;
+
+    public bool IsInTray { get; private set; }
+    public bool IsHeld => grab != null && grab.isSelected;
+
+    public void Configure(XRGrabInteractable interactable)
+    {
+        if (grab != interactable)
+        {
+            Unsubscribe();
+            grab = interactable;
+            Subscribe();
+        }
+
+        body = GetComponent<Rigidbody>();
+    }
+
+    private void OnEnable()
+    {
+        grab ??= GetComponent<XRGrabInteractable>();
+        body ??= GetComponent<Rigidbody>();
+        Subscribe();
+    }
+
+    private void OnDisable() => Unsubscribe();
+
+    public void PlaceInTray(Transform tray, Vector3 targetWorldPosition)
+    {
+        if (tray == null)
+            return;
+
+        IsInTray = true;
+        if (grab != null)
+            grab.enabled = false;
+        if (body != null)
+        {
+            body.linearVelocity = Vector3.zero;
+            body.angularVelocity = Vector3.zero;
+            body.useGravity = false;
+            body.isKinematic = true;
+            body.detectCollisions = true;
+        }
+
+        transform.SetParent(tray, true);
+        transform.position = targetWorldPosition;
+        RestVisualBottomOn(targetWorldPosition, tray.up);
+    }
+
+    public void EnableRemovalFromTray()
+    {
+        IsInTray = false;
+        if (grab != null)
+            grab.enabled = true;
+    }
+
+    private void RestVisualBottomOn(Vector3 surfacePoint, Vector3 surfaceUp)
+    {
+        float minimum = float.PositiveInfinity;
+        foreach (Renderer renderer in GetComponentsInChildren<Renderer>(true))
+        {
+            if (renderer == null)
+                continue;
+            Bounds bounds = renderer.bounds;
+            Vector3 center = bounds.center;
+            Vector3 extents = bounds.extents;
+            for (int x = -1; x <= 1; x += 2)
+            for (int y = -1; y <= 1; y += 2)
+            for (int z = -1; z <= 1; z += 2)
+            {
+                Vector3 corner = center + Vector3.Scale(
+                    extents,
+                    new Vector3(x, y, z));
+                minimum = Mathf.Min(minimum, Vector3.Dot(corner, surfaceUp));
+            }
+        }
+
+        if (!float.IsPositiveInfinity(minimum))
+        {
+            float target = Vector3.Dot(surfacePoint, surfaceUp) + 0.003f;
+            transform.position += surfaceUp * (target - minimum);
+        }
+    }
+
+    private void Subscribe()
+    {
+        if (grab == null)
+            return;
+        grab.selectExited.RemoveListener(OnReleased);
+        grab.selectExited.AddListener(OnReleased);
+    }
+
+    private void Unsubscribe()
+    {
+        if (grab != null)
+            grab.selectExited.RemoveListener(OnReleased);
+    }
+
+    private void OnReleased(SelectExitEventArgs args) => Released?.Invoke(this);
 }

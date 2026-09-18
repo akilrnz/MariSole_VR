@@ -61,7 +61,8 @@ public static class WorkshopToolBootstrap
                     toolRoots.Add(candidate.GetChild(childIndex).gameObject);
             }
 
-            if (IsScissors(candidate.name) || IsGlueBrush(candidate.name))
+            if (IsScissors(candidate.name) || IsGlueBrush(candidate.name) ||
+                IsRugby(candidate.name))
                 toolRoots.Add(ResolveToolRoot(candidate));
         }
 
@@ -71,14 +72,32 @@ public static class WorkshopToolBootstrap
 
     private static bool IsScissors(string objectName)
     {
-        return objectName.IndexOf("scissor", StringComparison.OrdinalIgnoreCase) >= 0;
+        return !IsDecorativeToolObject(objectName) &&
+               objectName.IndexOf("scissor", StringComparison.OrdinalIgnoreCase) >= 0;
     }
 
     private static bool IsGlueBrush(string objectName)
     {
-        return objectName.IndexOf("paintbrush", StringComparison.OrdinalIgnoreCase) >= 0 ||
-               objectName.IndexOf("gluebrush", StringComparison.OrdinalIgnoreCase) >= 0 ||
-               objectName.IndexOf("glue brush", StringComparison.OrdinalIgnoreCase) >= 0;
+        return !IsDecorativeToolObject(objectName) &&
+               (objectName.IndexOf("paintbrush", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                objectName.IndexOf("gluebrush", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                objectName.IndexOf("glue brush", StringComparison.OrdinalIgnoreCase) >= 0);
+    }
+
+    private static bool IsRugby(string objectName)
+    {
+        return !IsDecorativeToolObject(objectName) &&
+               objectName.IndexOf("rugby", StringComparison.OrdinalIgnoreCase) >= 0 &&
+               objectName.IndexOf("liquid", StringComparison.OrdinalIgnoreCase) < 0 &&
+               objectName.IndexOf("trigger", StringComparison.OrdinalIgnoreCase) < 0 &&
+               objectName.IndexOf("patch", StringComparison.OrdinalIgnoreCase) < 0;
+    }
+
+    private static bool IsDecorativeToolObject(string objectName)
+    {
+        return objectName.IndexOf("label", StringComparison.OrdinalIgnoreCase) >= 0 ||
+               objectName.IndexOf("icon", StringComparison.OrdinalIgnoreCase) >= 0 ||
+               objectName.IndexOf("guide", StringComparison.OrdinalIgnoreCase) >= 0;
     }
 
     /// <summary>
@@ -108,11 +127,17 @@ public static class WorkshopToolBootstrap
         if (toolRoot == null)
             return;
 
+        bool isScissors = IsScissors(toolRoot.name);
+        bool isBrush = IsGlueBrush(toolRoot.name);
+        bool isRugby = IsRugby(toolRoot.name);
+
         Rigidbody body = toolRoot.GetComponent<Rigidbody>();
         if (body == null)
             body = toolRoot.AddComponent<Rigidbody>();
 
         body.useGravity = true;
+        if (isScissors || isBrush || isRugby)
+            body.isKinematic = false;
         body.interpolation = RigidbodyInterpolation.Interpolate;
         body.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
 
@@ -142,8 +167,28 @@ public static class WorkshopToolBootstrap
             recovery = toolRoot.AddComponent<WorkshopToolRecovery>();
         recovery.Configure();
 
-        if (!IsScissors(toolRoot.name))
+        if (isBrush)
+            ConfigureBrushGrab(toolRoot, grabInteractable);
+
+        if (isBrush || isRugby)
+        {
+            ConfigureGluingToolRecovery(recovery);
+            WorkshopTrayAccessory accessory =
+                toolRoot.GetComponent<WorkshopTrayAccessory>() ??
+                toolRoot.AddComponent<WorkshopTrayAccessory>();
+            accessory.Configure(grabInteractable);
+        }
+
+        if (!isScissors)
             return;
+
+        // The scissors now travel from the MaterialTray to the tracing/cutting
+        // table. Both surfaces are valid resting places; park the tool at its
+        // authored tray pose until the user picks it up.
+        Transform tracingTable = GameObject.Find("Tracing Table")?.transform;
+        Transform materialTray = GameObject.Find("MaterialTray")?.transform;
+        recovery.Configure(tracingTable, 1.5f, 2f, true, true);
+        recovery.AddValidSurface(materialTray);
 
         Transform grabPoint = FindDescendant(toolRoot.transform, "GrabPoint");
         if (grabPoint != null)
@@ -163,6 +208,151 @@ public static class WorkshopToolBootstrap
             scissors = toolRoot.AddComponent<ScissorsPrimaryButton>();
 
         scissors.Configure(grabInteractable);
+    }
+
+    private static void ConfigureBrushGrab(
+        GameObject toolRoot,
+        XRGrabInteractable grabInteractable)
+    {
+        Transform grabPoint = FindDescendant(
+            toolRoot.transform,
+            "GripPoint");
+        grabPoint ??= FindDescendant(
+            toolRoot.transform,
+            "BrushGrabPoint");
+        if (grabPoint == null)
+            grabPoint = FindDescendant(toolRoot.transform, "GrabPoint");
+        if (grabPoint == null)
+            grabPoint = CreateAutomaticBrushGrabPoint(toolRoot.transform);
+
+        if (grabPoint == null)
+            return;
+
+        if (grabPoint.name.Equals("GripPoint", StringComparison.OrdinalIgnoreCase))
+            grabPoint = CreateReversedBrushAttachPose(grabPoint);
+
+        grabInteractable.attachTransform = grabPoint;
+        grabInteractable.useDynamicAttach = false;
+        grabInteractable.matchAttachPosition = true;
+        grabInteractable.matchAttachRotation = true;
+        grabInteractable.snapToColliderVolume = false;
+        grabInteractable.throwOnDetach = false;
+    }
+
+    private static Transform CreateReversedBrushAttachPose(Transform gripPoint)
+    {
+        const string attachName = "Brush Attach Pose (WetTip Down)";
+        Transform attach = gripPoint.Find(attachName);
+        if (attach == null)
+        {
+            attach = new GameObject(attachName).transform;
+            attach.SetParent(gripPoint, false);
+        }
+
+        attach.localPosition = Vector3.zero;
+        attach.localRotation = Quaternion.Euler(180f, 0f, 0f);
+        attach.localScale = Vector3.one;
+        return attach;
+    }
+
+    private static void ConfigureGluingToolRecovery(
+        WorkshopToolRecovery recovery)
+    {
+        Transform workSurface = GameObject.Find("Gluing Work Surface")?.transform;
+        Transform materialTray = GameObject.Find("MaterialTray")?.transform;
+        PatternTray patternTray = UnityEngine.Object.FindFirstObjectByType<PatternTray>(
+            FindObjectsInactive.Include);
+
+        recovery.Configure(workSurface, 1.5f, 2f, true, true);
+        recovery.AddValidSurface(materialTray);
+        if (patternTray != null)
+            recovery.AddValidSurface(patternTray.transform);
+    }
+
+    private static Transform CreateAutomaticBrushGrabPoint(Transform root)
+    {
+        if (!TryGetLocalRendererBounds(root, out Bounds bounds))
+            return null;
+
+        Transform tip = FindDescendant(root, "WetTip") ??
+                        FindDescendant(root, "BrushTip");
+        Vector3 tipLocal = tip != null
+            ? root.InverseTransformPoint(tip.position)
+            : bounds.center + Vector3.forward * bounds.extents.z;
+
+        Vector3 fromCenter = tipLocal - bounds.center;
+        int longAxis = LargestAxis(bounds.size);
+        Vector3 axis = longAxis switch
+        {
+            0 => Vector3.right,
+            1 => Vector3.up,
+            _ => Vector3.forward
+        };
+        if (Vector3.Dot(fromCenter, axis) < 0f)
+            axis = -axis;
+
+        float length = longAxis == 0
+            ? bounds.size.x
+            : longAxis == 1 ? bounds.size.y : bounds.size.z;
+
+        GameObject pointObject = new("BrushGrabPoint");
+        Transform point = pointObject.transform;
+        point.SetParent(root, false);
+
+        // Hold the handle about one quarter of the brush length from its end,
+        // while the local forward axis points toward the bristles/WetTip.
+        point.localPosition = bounds.center - axis * (length * 0.25f);
+        Vector3 up = Mathf.Abs(Vector3.Dot(axis, Vector3.up)) > 0.9f
+            ? Vector3.forward
+            : Vector3.up;
+        point.localRotation = Quaternion.LookRotation(axis, up);
+        point.localScale = Vector3.one;
+        return point;
+    }
+
+    private static bool TryGetLocalRendererBounds(
+        Transform root,
+        out Bounds result)
+    {
+        result = default;
+        bool initialized = false;
+
+        foreach (Renderer renderer in root.GetComponentsInChildren<Renderer>(true))
+        {
+            if (renderer == null)
+                continue;
+
+            Bounds worldBounds = renderer.bounds;
+            Vector3 center = worldBounds.center;
+            Vector3 extents = worldBounds.extents;
+            for (int x = -1; x <= 1; x += 2)
+            for (int y = -1; y <= 1; y += 2)
+            for (int z = -1; z <= 1; z += 2)
+            {
+                Vector3 worldCorner = center + Vector3.Scale(
+                    extents,
+                    new Vector3(x, y, z));
+                Vector3 localCorner = root.InverseTransformPoint(worldCorner);
+                if (!initialized)
+                {
+                    result = new Bounds(localCorner, Vector3.zero);
+                    initialized = true;
+                }
+                else
+                {
+                    result.Encapsulate(localCorner);
+                }
+            }
+        }
+
+        return initialized;
+    }
+
+    private static int LargestAxis(Vector3 size)
+    {
+        if (size.x >= size.y && size.x >= size.z)
+            return 0;
+        return size.y >= size.z ? 1 : 2;
     }
 
     private static Transform FindDescendant(Transform root, string objectName)
@@ -257,8 +447,8 @@ public sealed class ScissorsPrimaryButton : MonoBehaviour
     private const string ControllerResourceName = "ScissorsController";
     private const string UpperBladeState = "1_high|Scene";
     private const string LowerBladeState = "2_high|Scene";
-    private const float ClosedAnimationAmount = 0f;
-    private const float OpenAnimationAmount = 1f;
+    private const float ClosedAnimationAmount = 1f;
+    private const float OpenAnimationAmount = 0f;
 
     [SerializeField, Min(0.1f)] private float animationSpeed = 5f;
 
@@ -373,7 +563,7 @@ public sealed class ScissorsPrimaryButton : MonoBehaviour
         heldController = InputDevices.GetDeviceAtXRNode(heldNode);
 
         // Start opening as soon as the grip picks up the scissors.
-        animationAmount = ClosedAnimationAmount;
+        animationAmount = OpenAnimationAmount;
         ApplyAnimation();
     }
 

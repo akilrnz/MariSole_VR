@@ -798,6 +798,10 @@ public sealed class GluingSequenceManager : MonoBehaviour
 
         activeAssemblyOutput = Instantiate(step.OutputPrefab);
         activeAssemblyOutput.name = $"Assembly Result - {step.DisplayName}";
+        ApplyAssemblyLeatherMaterial(
+            activeAssemblyOutput,
+            ResolveAssemblyLeatherMaterial());
+        DisableAssemblyLights(activeAssemblyOutput);
         activeAssemblyOutput.transform.SetParent(assemblySurface, true);
         PlaceAssemblyOutput(activeAssemblyOutput.transform);
 
@@ -812,6 +816,76 @@ public sealed class GluingSequenceManager : MonoBehaviour
             {
                 outputCollider.enabled = false;
             }
+        }
+    }
+
+    private static void ApplyAssemblyLeatherMaterial(
+        GameObject assemblyOutput,
+        Material leatherMaterial)
+    {
+        if (assemblyOutput == null || leatherMaterial == null)
+            return;
+
+        foreach (Renderer renderer in
+                 assemblyOutput.GetComponentsInChildren<Renderer>(true))
+        {
+            if (renderer == null)
+                continue;
+
+            Material[] materials = renderer.sharedMaterials;
+            if (materials == null || materials.Length == 0)
+            {
+                renderer.sharedMaterial = leatherMaterial;
+                continue;
+            }
+
+            for (int i = 0; i < materials.Length; i++)
+                materials[i] = leatherMaterial;
+            renderer.sharedMaterials = materials;
+        }
+    }
+
+    private Material ResolveAssemblyLeatherMaterial()
+    {
+        Material configured = session?.SelectedShoe?.LeatherMaterial;
+        if (configured != null)
+            return configured;
+
+        // Cut pieces already use either the configured shoe leather or the
+        // physical leather sheet's material. Reuse that exact material so the
+        // assembled result visually matches what the player cut.
+        foreach (CutPatternPiece piece in orderedPieces)
+        {
+            if (piece == null)
+                continue;
+            foreach (Renderer renderer in piece.GetComponentsInChildren<Renderer>(true))
+            {
+                if (renderer != null && renderer.sharedMaterial != null &&
+                    !PatternGlueZone.IsGlueMarker(renderer.transform))
+                {
+                    return renderer.sharedMaterial;
+                }
+            }
+        }
+
+        LeatherRespawn leather = FindFirstObjectByType<LeatherRespawn>(
+            FindObjectsInactive.Include);
+        Renderer leatherRenderer = leather != null
+            ? leather.GetComponentInChildren<Renderer>(true)
+            : null;
+        return leatherRenderer != null ? leatherRenderer.sharedMaterial : null;
+    }
+
+    private static void DisableAssemblyLights(GameObject assemblyOutput)
+    {
+        if (assemblyOutput == null)
+            return;
+
+        foreach (Light embeddedLight in
+                 assemblyOutput.GetComponentsInChildren<Light>(true))
+        {
+            if (embeddedLight != null)
+                embeddedLight.enabled = false;
         }
     }
 

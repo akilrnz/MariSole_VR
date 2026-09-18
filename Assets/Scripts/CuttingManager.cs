@@ -108,8 +108,11 @@ public sealed class CuttingManager : MonoBehaviour
         if (!cuttingActive || awaitingDecision)
             return;
 
-        if (scissors == null)
-            scissors = FindFirstObjectByType<ScissorsPrimaryButton>();
+        // Never keep listening to an arbitrary scissors-like scene object.
+        // Decorative labels used to be bootstrapped as tools, and the first
+        // component returned was not necessarily the one held by the user.
+        if (scissors == null || !scissors.IsHeld)
+            scissors = FindHeldScissors();
 
         if (scissors == null || scissors.CutPoint == null || !scissors.IsHeld)
         {
@@ -184,7 +187,7 @@ public sealed class CuttingManager : MonoBehaviour
             tracingPanel.gameObject.SetActive(false);
 
         traceLineManager = FindFirstObjectByType<TraceLineManager>();
-        scissors = FindFirstObjectByType<ScissorsPrimaryButton>();
+        scissors = FindHeldScissors();
 
         if (traceLineManager == null || traceLineManager.CompletedSegments.Count == 0)
         {
@@ -239,6 +242,20 @@ public sealed class CuttingManager : MonoBehaviour
             pattern.TotalLength += length;
             totalOutlineLength += length;
         }
+    }
+
+    private static ScissorsPrimaryButton FindHeldScissors()
+    {
+        foreach (ScissorsPrimaryButton candidate in
+                 FindObjectsByType<ScissorsPrimaryButton>(
+                     FindObjectsInactive.Exclude,
+                     FindObjectsSortMode.None))
+        {
+            if (candidate != null && candidate.IsHeld)
+                return candidate;
+        }
+
+        return null;
     }
 
     private void ResetAttempt()

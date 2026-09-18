@@ -12,6 +12,7 @@ public class ChalkGrabDetector : MonoBehaviour
     [Header("Dropped Chalk Respawn")]
     [SerializeField, Min(0.1f)] private float respawnDelay = 1.5f;
     [SerializeField] private Transform tracingTable;
+    [SerializeField] private Transform materialTray;
     [SerializeField, Min(0.1f)] private float tableCheckDistance = 2f;
 
     private XRGrabInteractable grab;
@@ -24,11 +25,35 @@ public class ChalkGrabDetector : MonoBehaviour
             FindObjectsInactive.Include
         );
         tracingTable ??= GameObject.Find("Tracing Table")?.transform;
+        materialTray ??= GameObject.Find("MaterialTray")?.transform;
+
+        if (grab != null)
+        {
+            grab.throwOnDetach = false;
+            if (grab.colliders.Count == 0)
+            {
+                foreach (Collider chalkCollider in
+                         GetComponentsInChildren<Collider>(true))
+                {
+                    if (chalkCollider != null && !chalkCollider.isTrigger &&
+                        chalkCollider.enabled)
+                    {
+                        grab.colliders.Add(chalkCollider);
+                    }
+                }
+            }
+        }
 
         WorkshopToolRecovery recovery =
             GetComponent<WorkshopToolRecovery>() ??
             gameObject.AddComponent<WorkshopToolRecovery>();
-        recovery.Configure(tracingTable, respawnDelay, tableCheckDistance);
+        recovery.Configure(
+            tracingTable,
+            respawnDelay,
+            tableCheckDistance,
+            true,
+            true);
+        recovery.AddValidSurface(materialTray);
 
         if (tracePointsParent != null &&
             FindFirstObjectByType<PatternManager>(FindObjectsInactive.Include) == null)

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 
 [DisallowMultipleComponent]
@@ -10,6 +11,8 @@ public sealed class GluingTableTrayZone : MonoBehaviour
     [SerializeField] private Transform snapPoint;
     [SerializeField] private Renderer greenGuide;
 
+    private readonly List<Renderer> guideRenderers = new();
+
     private PatternTray trayInside;
     private bool completed;
 
@@ -18,7 +21,7 @@ public sealed class GluingTableTrayZone : MonoBehaviour
         Collider zone = GetComponent<Collider>();
         zone.isTrigger = true;
         EnsureSnapPoint(zone);
-        greenGuide ??= GetComponent<Renderer>();
+        CacheGuideRenderers();
         ConfigureGreenGuide();
         SetReady(false);
     }
@@ -47,8 +50,11 @@ public sealed class GluingTableTrayZone : MonoBehaviour
 
     public void SetReady(bool ready)
     {
-        if (greenGuide != null)
-            greenGuide.enabled = ready;
+        foreach (Renderer guideRenderer in guideRenderers)
+        {
+            if (guideRenderer != null)
+                guideRenderer.enabled = ready;
+        }
     }
 
     public void TryComplete()
@@ -59,9 +65,38 @@ public sealed class GluingTableTrayZone : MonoBehaviour
 
         completed = true;
         trayInside.Released -= OnTrayReleased;
-        trayInside.SnapTo(snapPoint);
+        trayInside.SnapTo(snapPoint, FindPhysicalTableSurface(trayInside));
         SetReady(false);
         CompleteTrayPlaced?.Invoke(trayInside);
+    }
+
+    private Vector3 FindPhysicalTableSurface(PatternTray tray)
+    {
+        Vector3 up = snapPoint != null ? snapPoint.up : transform.up;
+        Vector3 center = snapPoint != null ? snapPoint.position : transform.position;
+        RaycastHit[] hits = Physics.RaycastAll(
+            center + up * 0.75f,
+            -up,
+            2f,
+            Physics.DefaultRaycastLayers,
+            QueryTriggerInteraction.Ignore);
+        System.Array.Sort(hits, (a, b) => a.distance.CompareTo(b.distance));
+
+        foreach (RaycastHit hit in hits)
+        {
+            if (hit.transform == transform || hit.transform.IsChildOf(transform) ||
+                (tray != null &&
+                 (hit.transform == tray.transform ||
+                  hit.transform.IsChildOf(tray.transform))))
+            {
+                continue;
+            }
+
+            return hit.point + hit.normal * 0.003f;
+        }
+
+        Collider zone = GetComponent<Collider>();
+        return zone != null ? zone.bounds.center : center;
     }
 
     private void OnTrayReleased(PatternTray tray)
@@ -103,26 +138,43 @@ public sealed class GluingTableTrayZone : MonoBehaviour
 
     private void ConfigureGreenGuide()
     {
-        if (greenGuide == null)
-            return;
-
-        Material material = greenGuide.material;
         Color green = new(0.10f, 1f, 0.28f, 0.45f);
-        if (material.HasProperty("_BaseColor"))
-            material.SetColor("_BaseColor", green);
-        else if (material.HasProperty("_Color"))
-            material.SetColor("_Color", green);
+        foreach (Renderer guideRenderer in guideRenderers)
+        {
+            if (guideRenderer == null)
+                continue;
 
-        if (material.HasProperty("_Surface"))
-            material.SetFloat("_Surface", 1f);
-        if (material.HasProperty("_SrcBlend"))
-            material.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
-        if (material.HasProperty("_DstBlend"))
-            material.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
-        if (material.HasProperty("_ZWrite"))
-            material.SetFloat("_ZWrite", 0f);
-        material.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
-        material.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+            Material material = guideRenderer.material;
+            if (material.HasProperty("_BaseColor"))
+                material.SetColor("_BaseColor", green);
+            else if (material.HasProperty("_Color"))
+                material.SetColor("_Color", green);
+
+            if (material.HasProperty("_Surface"))
+                material.SetFloat("_Surface", 1f);
+            if (material.HasProperty("_SrcBlend"))
+                material.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
+            if (material.HasProperty("_DstBlend"))
+                material.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+            if (material.HasProperty("_ZWrite"))
+                material.SetFloat("_ZWrite", 0f);
+            material.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            material.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+        }
+    }
+
+    private void CacheGuideRenderers()
+    {
+        guideRenderers.Clear();
+
+        if (greenGuide != null)
+            guideRenderers.Add(greenGuide);
+
+        foreach (Renderer candidate in GetComponentsInChildren<Renderer>(true))
+        {
+            if (candidate != null && !guideRenderers.Contains(candidate))
+                guideRenderers.Add(candidate);
+        }
     }
 
     private void OnDestroy()

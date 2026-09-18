@@ -21,10 +21,34 @@ public sealed class GluingPatternSlot : MonoBehaviour
     {
         get
         {
-            trigger ??= GetComponent<BoxCollider>();
-            Vector3 topCenter = trigger.center +
-                Vector3.up * (trigger.size.y * 0.5f);
-            return trigger.transform.TransformPoint(topCenter);
+            // The collider is deliberately tall so a released piece is easy
+            // to detect in VR. It is only an interaction volume, not the
+            // physical resting height. The slot transform itself sits on the
+            // editable Gluing Work Surface, so place the leather there.
+            Vector3 up = transform.up;
+            Vector3 origin = transform.position + up * 0.75f;
+            RaycastHit[] hits = Physics.RaycastAll(
+                origin,
+                -up,
+                2f,
+                Physics.DefaultRaycastLayers,
+                QueryTriggerInteraction.Ignore);
+            System.Array.Sort(hits, (a, b) => a.distance.CompareTo(b.distance));
+
+            foreach (RaycastHit hit in hits)
+            {
+                if (hit.transform == transform || hit.transform.IsChildOf(transform) ||
+                    hit.transform.GetComponentInParent<CutPatternPiece>() != null ||
+                    hit.transform.GetComponentInParent<PatternTray>() != null ||
+                    hit.transform.GetComponentInParent<WorkshopTrayAccessory>() != null)
+                {
+                    continue;
+                }
+
+                return hit.point + hit.normal * 0.003f;
+            }
+
+            return transform.position;
         }
     }
 

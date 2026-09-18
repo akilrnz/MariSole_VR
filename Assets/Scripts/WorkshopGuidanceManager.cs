@@ -1,4 +1,8 @@
+using System;
+using System.Collections;
 using UnityEngine;
+using UnityEngine.XR.Interaction.Toolkit;
+using UnityEngine.XR.Interaction.Toolkit.Interactables;
 
 /// <summary>
 /// Guided-mode coordinator through Cutting. The dedicated shoe-selection board
@@ -31,6 +35,14 @@ public sealed class WorkshopGuidanceManager : MonoBehaviour
     [SerializeField] private GameObject tracingAreaHighlight;
     [SerializeField] private GameObject navigationArrow;
 
+    [Header("Step Navigation Arrows")]
+    [SerializeField] private GameObject leatherArrow;
+    [SerializeField] private GameObject chalkArrow;
+    [SerializeField] private GameObject scissorsArrow;
+    [SerializeField] private GameObject gluingArrow;
+    [SerializeField, Min(0f)] private float arrowBobDistance = 0.06f;
+    [SerializeField, Min(0.2f)] private float arrowBobCycleSeconds = 1.8f;
+
     [Header("Optional Voice-over Clips")]
     [SerializeField] private AudioClip shoeSelectedVoice;
     [SerializeField] private AudioClip grabLeatherVoice;
@@ -45,6 +57,12 @@ public sealed class WorkshopGuidanceManager : MonoBehaviour
     private LeatherRespawn leather;
     private LeatherWorkflow leatherWorkflow;
     private AudioSource voiceSource;
+    private XRGrabInteractable chalkGrab;
+    private XRGrabInteractable scissorsGrab;
+    private XRGrabInteractable brushGrab;
+    private XRGrabInteractable rugbyGrab;
+    private bool brushCollectedForGluing;
+    private bool rugbyCollectedForGluing;
 
     private void Awake()
     {
@@ -62,10 +80,13 @@ public sealed class WorkshopGuidanceManager : MonoBehaviour
             FindFirstObjectByType<LeatherRespawn>(FindObjectsInactive.Include);
 
         ResolveShoeSelectionBoard();
+        ResolveNavigationArrows();
+        ConfigureNavigationArrows();
         AttachAssistantPanels();
         SetOptionalObject(materialsTableHighlight, false);
         SetOptionalObject(tracingAreaHighlight, false);
         SetOptionalObject(navigationArrow, false);
+        ShowOnlyStepArrow(null);
     }
 
     private void Start()
@@ -77,8 +98,11 @@ public sealed class WorkshopGuidanceManager : MonoBehaviour
         leather ??= leatherWorkflow != null ? leatherWorkflow.leather :
             FindFirstObjectByType<LeatherRespawn>(FindObjectsInactive.Include);
         ResolveShoeSelectionBoard();
+        ResolveNavigationArrows();
+        ConfigureNavigationArrows();
         AttachAssistantPanels();
         Subscribe();
+        StartCoroutine(BindToolGrabEvents());
 
         if (session == null || session.CurrentProcess == WorkshopProcess.ShoeSelection)
         {
@@ -92,6 +116,7 @@ public sealed class WorkshopGuidanceManager : MonoBehaviour
 
     private void OnDestroy()
     {
+        UnbindToolGrabEvents();
         Unsubscribe();
     }
 
@@ -145,6 +170,7 @@ public sealed class WorkshopGuidanceManager : MonoBehaviour
 
         SetOptionalObject(materialsTableHighlight, guidedMode);
         SetOptionalObject(navigationArrow, guidedMode);
+        ShowOnlyStepArrow(leatherArrow);
         SetInstruction(
             $"Nice! You selected {shoe.DisplayName}. Proceed to the materials table and grab the leather.");
         PlayVoice(shoeSelectedVoice != null ? shoeSelectedVoice : grabLeatherVoice);
@@ -152,6 +178,7 @@ public sealed class WorkshopGuidanceManager : MonoBehaviour
 
     private void OnLeatherGrabbed()
     {
+        SetOptionalObject(leatherArrow, false);
         SetOptionalObject(materialsTableHighlight, false);
         SetOptionalObject(tracingAreaHighlight, guidedMode);
         SetOptionalObject(navigationArrow, guidedMode);
@@ -164,12 +191,14 @@ public sealed class WorkshopGuidanceManager : MonoBehaviour
     {
         SetOptionalObject(tracingAreaHighlight, false);
         SetOptionalObject(navigationArrow, false);
+        ShowOnlyStepArrow(chalkArrow);
         SetInstruction("Leather placed. Grab the chalk to start tracing.");
         PlayVoice(leatherPlacedVoice);
     }
 
     private void OnTracingStarted()
     {
+        SetOptionalObject(chalkArrow, false);
         SetInstruction("Follow the active trace points around each shoe pattern.");
         PlayVoice(tracingStartedVoice);
     }
@@ -180,10 +209,202 @@ public sealed class WorkshopGuidanceManager : MonoBehaviour
 
         if (process == WorkshopProcess.Cutting)
         {
+            ShowOnlyStepArrow(scissorsArrow);
             SetInstruction(
                 "Grab the scissors. Move the CutPoint near the yellow outline and press the index trigger.");
             PlayVoice(cuttingStartedVoice);
         }
+        else if (process == WorkshopProcess.BondingAndGluing)
+        {
+            brushCollectedForGluing = false;
+            rugbyCollectedForGluing = false;
+            ShowOnlyStepArrow(gluingArrow);
+        }
+        else if (process != WorkshopProcess.PatternMaking)
+        {
+            ShowOnlyStepArrow(null);
+        }
+    }
+
+    private IEnumerator BindToolGrabEvents()
+    {
+        for (int attempt = 0; attempt < 60; attempt++)
+        {
+            ResolveToolGrabs();
+            if (chalkGrab != null && scissorsGrab != null &&
+                brushGrab != null && rugbyGrab != null)
+                yield break;
+
+            yield return null;
+        }
+
+        Debug.LogWarning(
+            "Workshop navigation arrows could not bind to every workshop tool. " +
+            "Any resolved arrow guidance will continue to work.",
+            this);
+    }
+
+    private void ResolveToolGrabs()
+    {
+        if (chalkGrab == null)
+        {
+            ChalkGrabDetector detector = FindFirstObjectByType<ChalkGrabDetector>(
+                FindObjectsInactive.Include);
+            if (detector != null)
+            {
+                chalkGrab = detector.GetComponent<XRGrabInteractable>();
+                if (chalkGrab != null)
+                    chalkGrab.selectEntered.AddListener(OnChalkGrabbed);
+            }
+        }
+
+        if (scissorsGrab == null)
+        {
+            ScissorsPrimaryButton scissors = FindFirstObjectByType<ScissorsPrimaryButton>(
+                FindObjectsInactive.Include);
+            if (scissors != null)
+            {
+                scissorsGrab = scissors.GetComponent<XRGrabInteractable>();
+                if (scissorsGrab != null)
+                    scissorsGrab.selectEntered.AddListener(OnScissorsGrabbed);
+            }
+        }
+
+        if (brushGrab == null)
+        {
+            brushGrab = FindToolGrab(IsBrushName);
+            if (brushGrab != null)
+                brushGrab.selectEntered.AddListener(OnBrushGrabbed);
+        }
+
+        if (rugbyGrab == null)
+        {
+            rugbyGrab = FindToolGrab(IsRugbyName);
+            if (rugbyGrab != null)
+                rugbyGrab.selectEntered.AddListener(OnRugbyGrabbed);
+        }
+    }
+
+    private void UnbindToolGrabEvents()
+    {
+        if (chalkGrab != null)
+            chalkGrab.selectEntered.RemoveListener(OnChalkGrabbed);
+        if (scissorsGrab != null)
+            scissorsGrab.selectEntered.RemoveListener(OnScissorsGrabbed);
+        if (brushGrab != null)
+            brushGrab.selectEntered.RemoveListener(OnBrushGrabbed);
+        if (rugbyGrab != null)
+            rugbyGrab.selectEntered.RemoveListener(OnRugbyGrabbed);
+    }
+
+    private void OnChalkGrabbed(SelectEnterEventArgs args) =>
+        SetOptionalObject(chalkArrow, false);
+
+    private void OnScissorsGrabbed(SelectEnterEventArgs args) =>
+        SetOptionalObject(scissorsArrow, false);
+
+    private void OnBrushGrabbed(SelectEnterEventArgs args)
+    {
+        if (session == null ||
+            session.CurrentProcess != WorkshopProcess.BondingAndGluing)
+            return;
+
+        brushCollectedForGluing = true;
+        RefreshGluingArrow();
+    }
+
+    private void OnRugbyGrabbed(SelectEnterEventArgs args)
+    {
+        if (session == null ||
+            session.CurrentProcess != WorkshopProcess.BondingAndGluing)
+            return;
+
+        rugbyCollectedForGluing = true;
+        RefreshGluingArrow();
+    }
+
+    private void RefreshGluingArrow()
+    {
+        SetOptionalObject(
+            gluingArrow,
+            guidedMode && !(brushCollectedForGluing && rugbyCollectedForGluing));
+    }
+
+    private static XRGrabInteractable FindToolGrab(Func<string, bool> nameMatch)
+    {
+        foreach (XRGrabInteractable grab in FindObjectsByType<XRGrabInteractable>(
+                     FindObjectsInactive.Include,
+                     FindObjectsSortMode.None))
+        {
+            if (grab == null)
+                continue;
+
+            foreach (Transform item in grab.GetComponentsInChildren<Transform>(true))
+                if (item != null && nameMatch(item.name))
+                    return grab;
+        }
+
+        return null;
+    }
+
+    private static bool IsBrushName(string objectName) =>
+        objectName.IndexOf("paintbrush", StringComparison.OrdinalIgnoreCase) >= 0 ||
+        objectName.IndexOf("gluebrush", StringComparison.OrdinalIgnoreCase) >= 0 ||
+        objectName.IndexOf("glue brush", StringComparison.OrdinalIgnoreCase) >= 0;
+
+    private static bool IsRugbyName(string objectName) =>
+        objectName.IndexOf("rugby", StringComparison.OrdinalIgnoreCase) >= 0 &&
+        objectName.IndexOf("liquid", StringComparison.OrdinalIgnoreCase) < 0 &&
+        objectName.IndexOf("label", StringComparison.OrdinalIgnoreCase) < 0;
+
+    private void ResolveNavigationArrows()
+    {
+        leatherArrow ??= FindSceneObject("leather arrow");
+        chalkArrow ??= FindSceneObject("chalk arrow");
+        scissorsArrow ??= FindSceneObject("scissors arrow");
+        gluingArrow ??= FindSceneObject("gluing arrow");
+    }
+
+    private void ConfigureNavigationArrows()
+    {
+        ConfigureNavigationArrow(leatherArrow);
+        ConfigureNavigationArrow(chalkArrow);
+        ConfigureNavigationArrow(scissorsArrow);
+        ConfigureNavigationArrow(gluingArrow);
+    }
+
+    private void ConfigureNavigationArrow(GameObject arrow)
+    {
+        if (arrow == null)
+            return;
+
+        FloatingArrowAnimation bob =
+            arrow.GetComponent<FloatingArrowAnimation>() ??
+            arrow.AddComponent<FloatingArrowAnimation>();
+        bob.Configure(arrowBobDistance, arrowBobCycleSeconds);
+    }
+
+    private void ShowOnlyStepArrow(GameObject arrowToShow)
+    {
+        SetOptionalObject(leatherArrow, guidedMode && leatherArrow == arrowToShow);
+        SetOptionalObject(chalkArrow, guidedMode && chalkArrow == arrowToShow);
+        SetOptionalObject(scissorsArrow, guidedMode && scissorsArrow == arrowToShow);
+        SetOptionalObject(gluingArrow, guidedMode && gluingArrow == arrowToShow);
+    }
+
+    private static GameObject FindSceneObject(string exactName)
+    {
+        foreach (Transform candidate in FindObjectsByType<Transform>(
+                     FindObjectsInactive.Include,
+                     FindObjectsSortMode.None))
+        {
+            if (candidate != null && candidate.name.Equals(
+                    exactName,
+                    StringComparison.OrdinalIgnoreCase))
+                return candidate.gameObject;
+        }
+
+        return null;
     }
 
     private void AttachAssistantPanels()
