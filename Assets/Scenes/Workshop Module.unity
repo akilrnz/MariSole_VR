@@ -171168,6 +171168,11 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 308901136}
   m_Mesh: {fileID: 10210, guid: 0000000000000000e000000000000000, type: 0}
+--- !u!1 &309024947 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 919132149155446097, guid: a32416fc5eb2f904c978e215afabdb37, type: 3}
+  m_PrefabInstance: {fileID: 1182777370}
+  m_PrefabAsset: {fileID: 0}
 --- !u!1 &309551155
 GameObject:
   m_ObjectHideFlags: 0
@@ -193754,6 +193759,11 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 346673055}
   m_Mesh: {fileID: 10210, guid: 0000000000000000e000000000000000, type: 0}
+--- !u!1 &346688248 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 919132149155446097, guid: a32416fc5eb2f904c978e215afabdb37, type: 3}
+  m_PrefabInstance: {fileID: 255491485}
+  m_PrefabAsset: {fileID: 0}
 --- !u!1 &346803624
 GameObject:
   m_ObjectHideFlags: 0
@@ -791405,6 +791415,11 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1402195446}
   m_Mesh: {fileID: 10210, guid: 0000000000000000e000000000000000, type: 0}
+--- !u!1 &1402232731 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 919132149155446097, guid: a32416fc5eb2f904c978e215afabdb37, type: 3}
+  m_PrefabInstance: {fileID: 1520899806}
+  m_PrefabAsset: {fileID: 0}
 --- !u!1 &1402486412
 GameObject:
   m_ObjectHideFlags: 0
@@ -952568,6 +952583,11 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1686726346}
   m_Mesh: {fileID: 10210, guid: 0000000000000000e000000000000000, type: 0}
+--- !u!1 &1686785737 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 919132149155446097, guid: a32416fc5eb2f904c978e215afabdb37, type: 3}
+  m_PrefabInstance: {fileID: 1062075655}
+  m_PrefabAsset: {fileID: 0}
 --- !u!1 &1687045541
 GameObject:
   m_ObjectHideFlags: 0
@@ -1135898,6 +1135918,12 @@ MonoBehaviour:
   materialsTableHighlight: {fileID: 0}
   tracingAreaHighlight: {fileID: 0}
   navigationArrow: {fileID: 0}
+  leatherArrow: {fileID: 1402232731}
+  chalkArrow: {fileID: 309024947}
+  scissorsArrow: {fileID: 346688248}
+  gluingArrow: {fileID: 1686785737}
+  arrowBobDistance: 0.06
+  arrowBobCycleSeconds: 1.8
   shoeSelectedVoice: {fileID: 0}
   grabLeatherVoice: {fileID: 0}
   bringLeatherVoice: {fileID: 0}
