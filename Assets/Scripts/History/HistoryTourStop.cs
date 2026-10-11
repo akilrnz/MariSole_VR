@@ -10,9 +10,17 @@ public sealed class HistoryTourStop : MonoBehaviour
     [SerializeField, Min(1)] private int displayNumber = 1;
     [SerializeField] private AudioClip narration;
     [SerializeField] private HistoryTourGuidance guidance;
+    [Tooltip("Optional custom parking point for the floating NPC. If empty, the destination arrow is used.")]
+    [SerializeField] private Transform npcAnchor;
 
     public int DisplayNumber => displayNumber;
     public AudioClip Narration => narration;
+    public Transform NpcDestination =>
+        npcAnchor != null
+            ? npcAnchor
+            : guidance != null
+                ? guidance.DestinationTransform
+                : transform;
     public bool IsCompleted { get; private set; }
 
     private void Awake()

@@ -95,7 +95,7 @@ public sealed class MariSoleUITheme : MonoBehaviour
 
         return ContainsAny(canvas.name,
             "marisole", "menu", "tutorial", "objective", "selection",
-            "assessment", "guidance", "assistant", "confirmation", "workshop");
+            "assessment", "guidance", "assistant", "confirmation", "workshop", "quiz");
     }
 
     private static bool IsStartMenuCanvas(Canvas canvas)

@@ -10,6 +10,8 @@ public sealed class HistoryTourGuidance : MonoBehaviour
     [SerializeField] private GameObject destinationArrowPoint;
 
     public bool IsActive { get; private set; }
+    public Transform DestinationTransform =>
+        destinationArrowPoint != null ? destinationArrowPoint.transform : transform;
 
     private void Awake() => SetActive(false);
 

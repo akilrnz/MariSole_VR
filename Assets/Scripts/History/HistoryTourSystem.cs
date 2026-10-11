@@ -9,6 +9,7 @@ public enum HistoryTourState
     Welcome,
     NavigateToStand,
     PlayingNarration,
+    Quiz,
     Complete
 }
 
@@ -31,9 +32,20 @@ public sealed class HistoryTourSystem : MonoBehaviour
     [SerializeField, Min(0.0001f)] private float welcomePanelScale = 0.0018f;
     [SerializeField, Min(0.1f)] private float welcomePanelFollowSpeed = 6f;
 
+    [Header("Narration Panel Obstacle Avoidance")]
+    [SerializeField] private LayerMask panelObstacleLayers = ~0;
+    [SerializeField, Min(0f)] private float panelObstacleClearance = 0.08f;
+    [SerializeField, Min(0.02f)] private float panelPlacementCheckInterval = 0.12f;
+    [SerializeField, Min(0.01f)] private float panelPositionSmoothTime = 0.18f;
+    [SerializeField, Min(0.1f)] private float panelMaximumMoveSpeed = 4f;
+    [SerializeField, Min(0.1f)] private float panelRotationFollowSpeed = 8f;
+
     [Header("Ordered Information Stands (14)")]
     [Tooltip("Order is the tour order. Element 0 is Stand 1, reached from the spawn area.")]
     [SerializeField] private HistoryTourStop[] tourStops = new HistoryTourStop[14];
+
+    [Header("NPC Tour Guide")]
+    [SerializeField] private HistoryTourNpcGuide npcTourGuide;
 
     [Header("Narration")]
     [SerializeField] private AudioSource narrationSource;
@@ -63,6 +75,28 @@ public sealed class HistoryTourSystem : MonoBehaviour
     private bool backgroundMusicMuted;
     private bool narrationMuted;
     private bool tourAudioPaused;
+    private bool narrationPlaybackActive;
+    private HistoryQuizController quizController;
+    private HistoryTourStop quizPendingStop;
+
+    private sealed class PanelFollowState
+    {
+        public Vector3 TargetPosition;
+        public Quaternion TargetRotation;
+        public Vector3 Velocity;
+        public float NextCheckTime;
+        public bool HasTarget;
+    }
+
+    private static readonly float[] PanelYawOffsets =
+        { 0f, -15f, 15f, -30f, 30f, -45f, 45f, -60f, 60f, -75f, 75f, -85f, 85f };
+    private static readonly float[] PanelHeightOffsets =
+        { 0f, 0.18f, -0.12f, 0.38f, -0.28f, 0.65f, 0.85f };
+    private const int PanelPhysicsHitCapacity = 128;
+    private readonly Collider[] panelOverlapHits = new Collider[PanelPhysicsHitCapacity];
+    private readonly RaycastHit[] panelCastHits = new RaycastHit[PanelPhysicsHitCapacity];
+    private readonly PanelFollowState welcomeFollowState = new();
+    private readonly PanelFollowState completionFollowState = new();
 
     public HistoryTourState CurrentState { get; private set; }
     public int CurrentStopIndex => currentStopIndex;
@@ -71,8 +105,10 @@ public sealed class HistoryTourSystem : MonoBehaviour
             ? tourStops[currentStopIndex]
             : null;
     public bool CanSkipCurrentNarration =>
-        CurrentState == HistoryTourState.PlayingNarration &&
-        narrationSource != null && (narrationSource.isPlaying || tourAudioPaused);
+        (CurrentState == HistoryTourState.Welcome ||
+         CurrentState == HistoryTourState.PlayingNarration) &&
+        narrationPlaybackActive && narrationSource != null &&
+        (narrationSource.isPlaying || tourAudioPaused);
     public bool BackgroundMusicMuted => backgroundMusicMuted;
     public bool NarrationMuted => narrationMuted;
     public float BackgroundMusicVolume => backgroundMusicVolume;
@@ -82,6 +118,9 @@ public sealed class HistoryTourSystem : MonoBehaviour
     {
         EnsureNarrationSource();
         EnsureBackgroundMusicSource();
+        EnsureNpcTourGuide();
+        quizController = GetComponent<HistoryQuizController>() ??
+                         gameObject.AddComponent<HistoryQuizController>();
         ResetTourVisuals();
     }
 
@@ -94,6 +133,12 @@ public sealed class HistoryTourSystem : MonoBehaviour
         {
             PositionWelcomePanel(false);
         }
+
+        if (CurrentState == HistoryTourState.Complete &&
+            completionPanel != null && completionPanel.activeInHierarchy)
+        {
+            PositionCompletionPanel(false);
+        }
     }
 
     private void OnDestroy()
@@ -104,6 +149,7 @@ public sealed class HistoryTourSystem : MonoBehaviour
             StopCoroutine(musicFadeRoutine);
         narrationSource?.Stop();
         backgroundMusicSource?.Stop();
+        narrationPlaybackActive = false;
     }
 
     public void BeginTour()
@@ -112,9 +158,13 @@ public sealed class HistoryTourSystem : MonoBehaviour
             StopCoroutine(sequenceRoutine);
 
         narrationSource?.Stop();
+        narrationPlaybackActive = false;
         skipCurrentNarrationRequested = false;
         StartBackgroundMusic();
         ResetTourVisuals();
+        npcTourGuide?.SetVisible(true);
+        npcTourGuide?.ResetToWelcome();
+        FaceNpcTowardPlayer();
         CurrentState = HistoryTourState.Welcome;
         sequenceRoutine = StartCoroutine(RunWelcome());
     }
@@ -232,6 +282,8 @@ public sealed class HistoryTourSystem : MonoBehaviour
 
     private IEnumerator PlayWelcomeNarration()
     {
+        FaceNpcTowardPlayer();
+
         if (welcomeNarration == null || narrationSource == null)
         {
             if (welcomeIntroSeconds > 0f)
@@ -243,6 +295,7 @@ public sealed class HistoryTourSystem : MonoBehaviour
         FadeBackgroundMusicTo(0f);
         narrationSource.Stop();
         narrationSource.clip = welcomeNarration;
+        narrationPlaybackActive = true;
         narrationSource.Play();
         if (tourAudioPaused)
             narrationSource.Pause();
@@ -262,6 +315,7 @@ public sealed class HistoryTourSystem : MonoBehaviour
             yield return null;
         }
 
+        narrationPlaybackActive = false;
         FadeBackgroundMusicTo(EffectiveBackgroundMusicVolume);
     }
 
@@ -276,6 +330,10 @@ public sealed class HistoryTourSystem : MonoBehaviour
     private IEnumerator PlayStopNarration(HistoryTourStop stop)
     {
         skipCurrentNarrationRequested = false;
+        while (npcTourGuide != null && npcTourGuide.IsTravelling)
+            yield return null;
+
+        FaceNpcTowardPlayer();
         yield return PlayClip(stop.Narration);
 
         bool wasSkipped = skipCurrentNarrationRequested;
@@ -283,8 +341,32 @@ public sealed class HistoryTourSystem : MonoBehaviour
         if (!wasSkipped && narrationEndPause > 0f)
             yield return new WaitForSecondsRealtime(narrationEndPause);
 
-        stop.MarkCompleted();
         sequenceRoutine = null;
+        int completedStopNumber = currentStopIndex + 1;
+        if (quizController != null &&
+            quizController.TryBeginQuiz(completedStopNumber, CompleteQuizAndAdvance))
+        {
+            quizPendingStop = stop;
+            CurrentState = HistoryTourState.Quiz;
+            yield break;
+        }
+
+        CompleteStopAndAdvance(stop);
+    }
+
+    private void CompleteQuizAndAdvance()
+    {
+        if (CurrentState != HistoryTourState.Quiz || quizPendingStop == null)
+            return;
+
+        HistoryTourStop completedStop = quizPendingStop;
+        quizPendingStop = null;
+        CompleteStopAndAdvance(completedStop);
+    }
+
+    private void CompleteStopAndAdvance(HistoryTourStop stop)
+    {
+        stop?.MarkCompleted();
         ActivateStop(currentStopIndex + 1);
     }
 
@@ -296,6 +378,7 @@ public sealed class HistoryTourSystem : MonoBehaviour
         FadeBackgroundMusicTo(0f);
         narrationSource.Stop();
         narrationSource.clip = clip;
+        narrationPlaybackActive = true;
         narrationSource.Play();
         if (tourAudioPaused)
             narrationSource.Pause();
@@ -305,6 +388,7 @@ public sealed class HistoryTourSystem : MonoBehaviour
         while (narrationSource != null && (narrationSource.isPlaying || tourAudioPaused))
             yield return null;
 
+        narrationPlaybackActive = false;
         FadeBackgroundMusicTo(EffectiveBackgroundMusicVolume);
     }
 
@@ -392,6 +476,7 @@ public sealed class HistoryTourSystem : MonoBehaviour
 
         CurrentState = HistoryTourState.NavigateToStand;
         stop.SetGuidanceActive(true);
+        npcTourGuide?.MoveToStop(stop);
     }
 
     private void CompleteTour()
@@ -404,11 +489,13 @@ public sealed class HistoryTourSystem : MonoBehaviour
             completionText.text = completionMessage;
         if (completionPanel != null)
         {
-            PositionPanelInFront(completionPanel, 1.5f, 0f);
+            PositionCompletionPanel(true);
             completionPanel.SetActive(true);
         }
         if (simulationEntranceGuidance != null)
             simulationEntranceGuidance.SetActive(true);
+        npcTourGuide?.StopAtCurrentPosition();
+        FaceNpcTowardPlayer();
 
         sequenceRoutine = StartCoroutine(RunCompletionNarration());
     }
@@ -426,58 +513,291 @@ public sealed class HistoryTourSystem : MonoBehaviour
 
     private void PositionWelcomePanel(bool immediate)
     {
-        Camera camera = ResolvePlayerCamera();
-        if (welcomePanel == null || camera == null)
+        if (welcomePanel == null)
             return;
 
-        Transform cameraTransform = camera.transform;
-        Vector3 forward = Vector3.ProjectOnPlane(cameraTransform.forward, Vector3.up).normalized;
-        if (forward.sqrMagnitude < 0.1f)
-            forward = Vector3.forward;
-
-        Vector3 targetPosition = cameraTransform.position +
-                                 forward * welcomePanelDistance +
-                                 Vector3.up * welcomePanelVerticalOffset;
-        Quaternion targetRotation = Quaternion.LookRotation(forward, Vector3.up);
-        Vector3 targetScale = Vector3.one * welcomePanelScale;
-
-        if (immediate || !welcomePanelPositionInitialized)
-        {
-            welcomePanel.transform.SetPositionAndRotation(targetPosition, targetRotation);
-            welcomePanel.transform.localScale = targetScale;
-            welcomePanelPositionInitialized = true;
-            return;
-        }
-
-        float blend = 1f - Mathf.Exp(-welcomePanelFollowSpeed * Time.unscaledDeltaTime);
-        welcomePanel.transform.position = Vector3.Lerp(
-            welcomePanel.transform.position,
-            targetPosition,
-            blend);
-        welcomePanel.transform.rotation = Quaternion.Slerp(
-            welcomePanel.transform.rotation,
-            targetRotation,
-            blend);
-        welcomePanel.transform.localScale = Vector3.Lerp(
-            welcomePanel.transform.localScale,
-            targetScale,
-            blend);
+        welcomePanel.transform.localScale = Vector3.one * welcomePanelScale;
+        UpdatePanelPlacement(
+            welcomePanel,
+            welcomePanelDistance,
+            welcomePanelVerticalOffset,
+            welcomeFollowState,
+            immediate || !welcomePanelPositionInitialized);
+        welcomePanelPositionInitialized = welcomeFollowState.HasTarget;
     }
 
-    private void PositionPanelInFront(GameObject panel, float distance, float verticalOffset)
+    private void PositionCompletionPanel(bool immediate)
+    {
+        UpdatePanelPlacement(
+            completionPanel,
+            1.5f,
+            0f,
+            completionFollowState,
+            immediate);
+    }
+
+    private void UpdatePanelPlacement(
+        GameObject panel,
+        float preferredDistance,
+        float verticalOffset,
+        PanelFollowState state,
+        bool immediate)
     {
         Camera camera = ResolvePlayerCamera();
         if (panel == null || camera == null)
             return;
 
-        Transform cameraTransform = camera.transform;
-        Vector3 forward = Vector3.ProjectOnPlane(cameraTransform.forward, Vector3.up).normalized;
-        if (forward.sqrMagnitude < 0.1f)
-            forward = Vector3.forward;
+        if (immediate || !state.HasTarget || Time.unscaledTime >= state.NextCheckTime)
+        {
+            state.NextCheckTime = Time.unscaledTime + panelPlacementCheckInterval;
+            if (TryFindSafePanelPose(
+                    panel,
+                    camera,
+                    preferredDistance,
+                    verticalOffset,
+                    out Vector3 position,
+                    out Quaternion rotation))
+            {
+                state.TargetPosition = position;
+                state.TargetRotation = rotation;
+                state.HasTarget = true;
+            }
+        }
 
-        panel.transform.SetPositionAndRotation(
-            cameraTransform.position + forward * distance + Vector3.up * verticalOffset,
-            Quaternion.LookRotation(forward, Vector3.up));
+        if (!state.HasTarget)
+            return;
+
+        bool resetImmediately = immediate ||
+                                ShouldResetPanelPoseImmediately(
+                                    panel,
+                                    camera,
+                                    Mathf.Max(2.4f, preferredDistance));
+        if (resetImmediately)
+        {
+            panel.transform.SetPositionAndRotation(state.TargetPosition, state.TargetRotation);
+            state.Velocity = Vector3.zero;
+            return;
+        }
+
+        Vector3 nextPosition = Vector3.SmoothDamp(
+            panel.transform.position,
+            state.TargetPosition,
+            ref state.Velocity,
+            panelPositionSmoothTime,
+            panelMaximumMoveSpeed,
+            Time.unscaledDeltaTime);
+        float rotationBlend = 1f - Mathf.Exp(-panelRotationFollowSpeed * Time.unscaledDeltaTime);
+        Quaternion nextRotation = Quaternion.Slerp(
+            panel.transform.rotation,
+            state.TargetRotation,
+            rotationBlend);
+
+        if (!IsPanelPoseSafe(panel, nextPosition, nextRotation, camera, true) ||
+            !IsPanelTransitionSafe(panel, panel.transform.position, nextPosition, panel.transform.rotation, camera))
+        {
+            state.Velocity = Vector3.zero;
+            state.NextCheckTime = 0f;
+            return;
+        }
+
+        panel.transform.SetPositionAndRotation(nextPosition, nextRotation);
+    }
+
+    private static bool ShouldResetPanelPoseImmediately(
+        GameObject panel,
+        Camera camera,
+        float maximumDistance)
+    {
+        Vector3 toPanel = panel.transform.position - camera.transform.position;
+        Vector3 horizontalToPanel = Vector3.ProjectOnPlane(toPanel, Vector3.up);
+        if (horizontalToPanel.magnitude > maximumDistance + 0.75f)
+            return true;
+
+        if (horizontalToPanel.sqrMagnitude <= 0.001f)
+            return true;
+
+        Vector3 cameraForward = GetHorizontalForward(camera.transform.forward);
+        return Vector3.Dot(cameraForward, horizontalToPanel.normalized) < -0.15f;
+    }
+
+    private bool TryFindSafePanelPose(
+        GameObject panel,
+        Camera camera,
+        float preferredDistance,
+        float verticalOffset,
+        out Vector3 safePosition,
+        out Quaternion safeRotation)
+    {
+        Vector3 cameraForward = GetHorizontalForward(camera.transform.forward);
+        Vector3 cameraPosition = camera.transform.position;
+        Vector3 preferredPosition = cameraPosition +
+                                    cameraForward * preferredDistance +
+                                    Vector3.up * verticalOffset;
+        float minimumDistance = Mathf.Min(1.0f, preferredDistance);
+        float maximumDistance = Mathf.Max(2.4f, preferredDistance);
+        float[] distances =
+        {
+            preferredDistance,
+            preferredDistance - 0.25f,
+            preferredDistance + 0.25f,
+            minimumDistance,
+            maximumDistance
+        };
+
+        safePosition = default;
+        safeRotation = default;
+        float bestScore = float.PositiveInfinity;
+        bool found = false;
+
+        foreach (float heightOffset in PanelHeightOffsets)
+        {
+            foreach (float distanceValue in distances)
+            {
+                float distance = Mathf.Clamp(distanceValue, minimumDistance, maximumDistance);
+                foreach (float yaw in PanelYawOffsets)
+                {
+                    Vector3 direction = Quaternion.AngleAxis(yaw, Vector3.up) * cameraForward;
+                    Vector3 candidatePosition = cameraPosition +
+                                                direction * distance +
+                                                Vector3.up * (verticalOffset + heightOffset);
+                    Quaternion candidateRotation = Quaternion.LookRotation(direction, Vector3.up);
+                    if (!IsPanelPoseSafe(panel, candidatePosition, candidateRotation, camera, true))
+                        continue;
+
+                    float score = (candidatePosition - preferredPosition).sqrMagnitude +
+                                  Mathf.Abs(yaw) * 0.004f +
+                                  Mathf.Abs(heightOffset) * 0.35f;
+                    if (score >= bestScore)
+                        continue;
+
+                    bestScore = score;
+                    safePosition = candidatePosition;
+                    safeRotation = candidateRotation;
+                    found = true;
+                }
+            }
+        }
+
+        return found;
+    }
+
+    private bool IsPanelPoseSafe(
+        GameObject panel,
+        Vector3 position,
+        Quaternion rotation,
+        Camera camera,
+        bool requireLineOfSight)
+    {
+        Vector3 halfExtents = GetPanelHalfExtents(panel);
+        int overlapCount = Physics.OverlapBoxNonAlloc(
+            position,
+            halfExtents,
+            panelOverlapHits,
+            rotation,
+            panelObstacleLayers,
+            QueryTriggerInteraction.Ignore);
+
+        for (int i = 0; i < overlapCount; i++)
+        {
+            if (IsRelevantPanelObstacle(panelOverlapHits[i], panel, camera))
+                return false;
+        }
+
+        if (!requireLineOfSight)
+            return true;
+
+        Vector3 toPanel = position - camera.transform.position;
+        float distance = toPanel.magnitude;
+        if (distance <= 0.01f)
+            return false;
+
+        int hitCount = Physics.SphereCastNonAlloc(
+            camera.transform.position,
+            0.06f,
+            toPanel / distance,
+            panelCastHits,
+            Mathf.Max(0f, distance - 0.05f),
+            panelObstacleLayers,
+            QueryTriggerInteraction.Ignore);
+
+        for (int i = 0; i < hitCount; i++)
+        {
+            if (IsRelevantPanelObstacle(panelCastHits[i].collider, panel, camera))
+                return false;
+        }
+
+        return true;
+    }
+
+    private bool IsPanelTransitionSafe(
+        GameObject panel,
+        Vector3 from,
+        Vector3 to,
+        Quaternion rotation,
+        Camera camera)
+    {
+        Vector3 delta = to - from;
+        float distance = delta.magnitude;
+        if (distance <= 0.001f)
+            return true;
+
+        int hitCount = Physics.BoxCastNonAlloc(
+            from,
+            GetPanelHalfExtents(panel),
+            delta / distance,
+            panelCastHits,
+            rotation,
+            distance,
+            panelObstacleLayers,
+            QueryTriggerInteraction.Ignore);
+
+        for (int i = 0; i < hitCount; i++)
+        {
+            if (IsRelevantPanelObstacle(panelCastHits[i].collider, panel, camera))
+                return false;
+        }
+
+        return true;
+    }
+
+    private bool IsRelevantPanelObstacle(Collider candidate, GameObject panel, Camera camera)
+    {
+        if (candidate == null || !candidate.enabled || candidate.isTrigger)
+            return false;
+        if (candidate.transform.IsChildOf(panel.transform))
+            return false;
+        if (candidate.transform.root == camera.transform.root)
+            return false;
+
+        return true;
+    }
+
+    private Vector3 GetPanelHalfExtents(GameObject panel)
+    {
+        RectTransform rect = panel.GetComponent<RectTransform>();
+        if (rect == null)
+            return Vector3.one * panelObstacleClearance;
+
+        Vector3 scale = rect.lossyScale;
+        return new Vector3(
+            rect.rect.width * Mathf.Abs(scale.x) * 0.5f + panelObstacleClearance,
+            rect.rect.height * Mathf.Abs(scale.y) * 0.5f + panelObstacleClearance,
+            0.06f + panelObstacleClearance);
+    }
+
+    private static Vector3 GetHorizontalForward(Vector3 forward)
+    {
+        Vector3 horizontal = Vector3.ProjectOnPlane(forward, Vector3.up).normalized;
+        return horizontal.sqrMagnitude >= 0.1f ? horizontal : Vector3.forward;
+    }
+
+    private static void ResetPanelFollowState(PanelFollowState state)
+    {
+        state.TargetPosition = default;
+        state.TargetRotation = default;
+        state.Velocity = Vector3.zero;
+        state.NextCheckTime = 0f;
+        state.HasTarget = false;
     }
 
     private Camera ResolvePlayerCamera()
@@ -506,7 +826,11 @@ public sealed class HistoryTourSystem : MonoBehaviour
     private void ResetTourVisuals()
     {
         currentStopIndex = -1;
+        quizPendingStop = null;
+        quizController?.ResetSession();
         welcomePanelPositionInitialized = false;
+        ResetPanelFollowState(welcomeFollowState);
+        ResetPanelFollowState(completionFollowState);
         if (welcomePanel != null)
             welcomePanel.SetActive(false);
         if (completionPanel != null)
@@ -543,5 +867,44 @@ public sealed class HistoryTourSystem : MonoBehaviour
         backgroundMusicSource.loop = true;
         backgroundMusicSource.spatialBlend = 0f;
         backgroundMusicSource.volume = backgroundMusicVolume;
+    }
+
+    private void EnsureNpcTourGuide()
+    {
+        npcTourGuide ??= FindFirstObjectByType<HistoryTourNpcGuide>(
+            FindObjectsInactive.Include);
+        if (npcTourGuide != null)
+            return;
+
+        foreach (Transform candidate in FindObjectsByType<Transform>(
+                     FindObjectsInactive.Include,
+                     FindObjectsSortMode.None))
+        {
+            if (candidate == null)
+                continue;
+
+            string normalizedName = candidate.name
+                .Replace("_", string.Empty)
+                .Replace("-", string.Empty)
+                .Replace(" ", string.Empty)
+                .ToLowerInvariant();
+            if (normalizedName != "npcmarisole" && normalizedName != "npcmarisoler")
+                continue;
+
+            npcTourGuide = candidate.GetComponent<HistoryTourNpcGuide>() ??
+                           candidate.gameObject.AddComponent<HistoryTourNpcGuide>();
+            return;
+        }
+
+        Debug.LogWarning(
+            "History Tour could not find NPC_marisole. Assign an NPC Tour Guide in the Inspector.",
+            this);
+    }
+
+    private void FaceNpcTowardPlayer()
+    {
+        Camera camera = ResolvePlayerCamera();
+        if (camera != null)
+            npcTourGuide?.FaceTarget(camera.transform);
     }
 }

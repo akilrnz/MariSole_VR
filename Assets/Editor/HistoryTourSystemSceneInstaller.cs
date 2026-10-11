@@ -83,6 +83,7 @@ public static class HistoryTourSystemSceneInstaller
                     ConfigureHistoryTeleporter(scene);
                     ConfigureSceneSeats(scene);
                     ConfigureHistoryModuleMenu(existing, scene);
+                    ConfigureInfoStandObstacleColliders(existing, scene);
                     return true;
                 }
             }
@@ -129,6 +130,7 @@ public static class HistoryTourSystemSceneInstaller
             ConfigureHistoryTeleporter(scene);
             ConfigureSceneSeats(scene);
             ConfigureHistoryModuleMenu(system, scene);
+            ConfigureInfoStandObstacleColliders(system, scene);
             return true;
         }
         finally
@@ -1595,6 +1597,106 @@ public static class HistoryTourSystemSceneInstaller
         EditorUtility.SetDirty(menu);
         EditorSceneManager.MarkSceneDirty(scene);
         EditorSceneManager.SaveScene(scene);
+    }
+
+    private static void ConfigureInfoStandObstacleColliders(HistoryTourSystem system, Scene scene)
+    {
+        SerializedObject serializedSystem = new(system);
+        SerializedProperty stops = serializedSystem.FindProperty("tourStops");
+        bool changed = false;
+
+        for (int i = 0; i < stops.arraySize; i++)
+        {
+            HistoryTourStop stop = stops.GetArrayElementAtIndex(i).objectReferenceValue as HistoryTourStop;
+            if (stop == null || stop.gameObject.scene != scene || HasSolidCollider(stop.gameObject))
+                continue;
+
+            if (!TryGetLocalVisualBounds(stop.transform, out Bounds localBounds))
+                continue;
+
+            BoxCollider collider = Undo.AddComponent<BoxCollider>(stop.gameObject);
+            collider.center = localBounds.center;
+            collider.size = new Vector3(
+                Mathf.Max(0.05f, localBounds.size.x),
+                Mathf.Max(0.05f, localBounds.size.y),
+                Mathf.Max(0.05f, localBounds.size.z));
+            collider.isTrigger = false;
+            EditorUtility.SetDirty(collider);
+            changed = true;
+        }
+
+        if (!changed)
+            return;
+
+        EditorSceneManager.MarkSceneDirty(scene);
+        EditorSceneManager.SaveScene(scene);
+        Debug.Log("Added fitted obstacle colliders to History information stands that had no physical collider.", system);
+    }
+
+    private static bool HasSolidCollider(GameObject root)
+    {
+        foreach (Collider collider in root.GetComponentsInChildren<Collider>(true))
+        {
+            if (collider != null && collider.enabled && !collider.isTrigger)
+                return true;
+        }
+
+        return false;
+    }
+
+    private static bool TryGetLocalVisualBounds(Transform root, out Bounds localBounds)
+    {
+        localBounds = default;
+        bool found = false;
+        foreach (Renderer renderer in root.GetComponentsInChildren<Renderer>(true))
+        {
+            if (renderer == null || !renderer.enabled ||
+                renderer is LineRenderer || IsGuidanceVisual(renderer.transform))
+            {
+                continue;
+            }
+
+            Bounds worldBounds = renderer.bounds;
+            Vector3 min = worldBounds.min;
+            Vector3 max = worldBounds.max;
+            for (int x = 0; x <= 1; x++)
+            for (int y = 0; y <= 1; y++)
+            for (int z = 0; z <= 1; z++)
+            {
+                Vector3 worldCorner = new(
+                    x == 0 ? min.x : max.x,
+                    y == 0 ? min.y : max.y,
+                    z == 0 ? min.z : max.z);
+                Vector3 localCorner = root.InverseTransformPoint(worldCorner);
+                if (!found)
+                {
+                    localBounds = new Bounds(localCorner, Vector3.zero);
+                    found = true;
+                }
+                else
+                {
+                    localBounds.Encapsulate(localCorner);
+                }
+            }
+        }
+
+        return found;
+    }
+
+    private static bool IsGuidanceVisual(Transform candidate)
+    {
+        for (Transform current = candidate; current != null; current = current.parent)
+        {
+            string normalized = current.name.ToLowerInvariant();
+            if (normalized.Contains("arrow") ||
+                normalized.Contains("guidance") ||
+                normalized.Contains("direction path"))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static GameObject GetDestinationArrow(HistoryTourGuidance guidance)
