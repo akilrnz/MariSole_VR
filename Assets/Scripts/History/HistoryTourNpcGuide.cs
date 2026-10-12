@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
@@ -25,6 +26,9 @@ public sealed class HistoryTourNpcGuide : MonoBehaviour
     private Vector3 basePosition;
     private Vector3 targetPosition;
     private Transform conversationTarget;
+    private readonly List<Vector3> route = new();
+    private readonly List<Vector3> routeScratch = new();
+    private int routeIndex;
     private float bobPhase;
     private bool initialized;
     private bool travelling;
@@ -50,7 +54,7 @@ public sealed class HistoryTourNpcGuide : MonoBehaviour
             if (remainingDistance <= arrivalDistance)
             {
                 basePosition = targetPosition;
-                travelling = false;
+                travelling = AdvanceToNextRoutePoint();
             }
             else
             {
@@ -86,6 +90,8 @@ public sealed class HistoryTourNpcGuide : MonoBehaviour
     {
         InitializeIfNeeded();
         conversationTarget = null;
+        route.Clear();
+        routeIndex = 0;
         targetPosition = destination + Vector3.up * destinationVerticalOffset;
         travelling = Vector3.Distance(basePosition, targetPosition) > arrivalDistance;
         if (!travelling)
@@ -96,6 +102,7 @@ public sealed class HistoryTourNpcGuide : MonoBehaviour
     {
         InitializeIfNeeded();
         travelling = false;
+        route.Clear();
         basePosition = welcomePosition;
         transform.SetPositionAndRotation(welcomePosition, welcomeRotation);
         bobPhase = bobPhaseOffset;
@@ -120,7 +127,66 @@ public sealed class HistoryTourNpcGuide : MonoBehaviour
     {
         InitializeIfNeeded();
         travelling = false;
+        route.Clear();
         basePosition = transform.position - Vector3.up * CurrentBobOffset;
+    }
+
+    public void MoveAlongPath(DynamicDirectionPath path, Transform destination)
+    {
+        Vector3 destinationPosition = destination != null
+            ? destination.position
+            : path != null && path.Destination != null
+                ? path.Destination.position
+                : basePosition;
+
+        if (path != null && path.TryBuildWorldRoute(basePosition, routeScratch))
+            FollowRoute(routeScratch, destinationPosition);
+        else
+            MoveTo(destinationPosition);
+    }
+
+    private void FollowRoute(List<Vector3> sourceRoute, Vector3 destination)
+    {
+        InitializeIfNeeded();
+        conversationTarget = null;
+        route.Clear();
+        routeIndex = 0;
+
+        Vector3 finalDestination = destination + Vector3.up * destinationVerticalOffset;
+        float heightOffset = sourceRoute.Count > 0
+            ? finalDestination.y - sourceRoute[^1].y
+            : 0f;
+        foreach (Vector3 point in sourceRoute)
+            route.Add(point + Vector3.up * heightOffset);
+
+        if (route.Count == 0 || Vector3.Distance(route[^1], finalDestination) > arrivalDistance)
+            route.Add(finalDestination);
+        else
+            route[^1] = finalDestination;
+
+        while (routeIndex < route.Count &&
+               Vector3.Distance(basePosition, route[routeIndex]) <= arrivalDistance)
+        {
+            routeIndex++;
+        }
+
+        travelling = routeIndex < route.Count;
+        targetPosition = travelling ? route[routeIndex] : finalDestination;
+        if (!travelling)
+            basePosition = finalDestination;
+    }
+
+    private bool AdvanceToNextRoutePoint()
+    {
+        routeIndex++;
+        if (routeIndex >= route.Count)
+        {
+            route.Clear();
+            return false;
+        }
+
+        targetPosition = route[routeIndex];
+        return true;
     }
 
     private void InitializeIfNeeded()

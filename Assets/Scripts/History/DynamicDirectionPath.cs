@@ -30,7 +30,20 @@ public sealed class DynamicDirectionPath : MonoBehaviour
     private Quaternion arrowRotationOffset = Quaternion.identity;
     private float nextRefreshTime;
 
+    public Transform Destination => destination;
+
     public void Configure(Transform destinationTransform) => destination = destinationTransform;
+
+    public bool TryBuildWorldRoute(Vector3 source, List<Vector3> results)
+    {
+        results.Clear();
+        if (destination == null)
+            return false;
+
+        BuildRoute(source, destination.position);
+        results.AddRange(routePoints);
+        return results.Count >= 2;
+    }
 
     private void Awake()
     {

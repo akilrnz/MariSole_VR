@@ -1,0 +1,115 @@
+using TMPro;
+using UnityEngine;
+using UnityEngine.Events;
+using UnityEngine.EventSystems;
+using UnityEngine.UI;
+using UnityEngine.XR.Interaction.Toolkit.UI;
+
+internal static class HistoryVrUiFactory
+{
+    private static readonly Color PanelColor = new(0.12f, 0.065f, 0.035f, 0.92f);
+    private static readonly Color ButtonColor = new(0.32f, 0.16f, 0.07f, 0.98f);
+    private static readonly Color HighlightColor = new(0.48f, 0.27f, 0.10f, 1f);
+    private static readonly Color Gold = new(1f, 0.76f, 0.18f, 1f);
+
+    public static void EnsureXrEventSystem()
+    {
+        EventSystem eventSystem = Object.FindFirstObjectByType<EventSystem>(FindObjectsInactive.Include);
+        if (eventSystem == null)
+        {
+            GameObject root = new("XR UI EventSystem", typeof(EventSystem));
+            eventSystem = root.GetComponent<EventSystem>();
+        }
+
+        if (eventSystem.GetComponent<XRUIInputModule>() == null)
+            eventSystem.gameObject.AddComponent<XRUIInputModule>();
+    }
+
+    public static Canvas CreateWorldCanvas(string name, Vector2 size, float scale, int sortingOrder)
+    {
+        GameObject root = new(
+            name,
+            typeof(RectTransform),
+            typeof(Canvas),
+            typeof(CanvasScaler),
+            typeof(TrackedDeviceGraphicRaycaster));
+        RectTransform rect = root.GetComponent<RectTransform>();
+        rect.sizeDelta = size;
+        root.transform.localScale = Vector3.one * scale;
+
+        Canvas canvas = root.GetComponent<Canvas>();
+        canvas.renderMode = RenderMode.WorldSpace;
+        canvas.sortingOrder = sortingOrder;
+        root.GetComponent<CanvasScaler>().dynamicPixelsPerUnit = 12f;
+        return canvas;
+    }
+
+    public static Image CreatePanel(Transform parent, string name, Vector2 size)
+    {
+        GameObject panelObject = new(name, typeof(RectTransform), typeof(Image));
+        panelObject.transform.SetParent(parent, false);
+        RectTransform rect = panelObject.GetComponent<RectTransform>();
+        rect.anchorMin = rect.anchorMax = new Vector2(0.5f, 0.5f);
+        rect.sizeDelta = size;
+        panelObject.GetComponent<Image>().color = PanelColor;
+        return panelObject.GetComponent<Image>();
+    }
+
+    public static TMP_Text CreateText(
+        Transform parent,
+        string name,
+        string value,
+        float fontSize,
+        Vector2 position,
+        Vector2 size)
+    {
+        GameObject textObject = new(name, typeof(RectTransform), typeof(TextMeshProUGUI));
+        textObject.transform.SetParent(parent, false);
+        RectTransform rect = textObject.GetComponent<RectTransform>();
+        rect.anchorMin = rect.anchorMax = new Vector2(0.5f, 0.5f);
+        rect.anchoredPosition = position;
+        rect.sizeDelta = size;
+
+        TMP_Text text = textObject.GetComponent<TMP_Text>();
+        text.text = value;
+        text.fontSize = fontSize;
+        text.color = Gold;
+        text.alignment = TextAlignmentOptions.Center;
+        text.enableWordWrapping = true;
+        text.raycastTarget = false;
+        return text;
+    }
+
+    public static Button CreateButton(
+        Transform parent,
+        string name,
+        string label,
+        Vector2 position,
+        Vector2 size,
+        UnityAction action)
+    {
+        GameObject buttonObject = new(name, typeof(RectTransform), typeof(Image), typeof(Button));
+        buttonObject.transform.SetParent(parent, false);
+        RectTransform rect = buttonObject.GetComponent<RectTransform>();
+        rect.anchorMin = rect.anchorMax = new Vector2(0.5f, 0.5f);
+        rect.anchoredPosition = position;
+        rect.sizeDelta = size;
+
+        Image image = buttonObject.GetComponent<Image>();
+        image.color = ButtonColor;
+        image.raycastTarget = true;
+
+        Button button = buttonObject.GetComponent<Button>();
+        ColorBlock colors = button.colors;
+        colors.normalColor = ButtonColor;
+        colors.highlightedColor = HighlightColor;
+        colors.selectedColor = HighlightColor;
+        button.colors = colors;
+        button.targetGraphic = image;
+        button.onClick.AddListener(action);
+
+        TMP_Text text = CreateText(buttonObject.transform, "Label", label, 27f, Vector2.zero, size - new Vector2(30f, 14f));
+        text.fontStyle = FontStyles.Bold;
+        return button;
+    }
+}

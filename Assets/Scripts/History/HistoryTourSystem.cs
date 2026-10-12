@@ -78,6 +78,9 @@ public sealed class HistoryTourSystem : MonoBehaviour
     private bool narrationPlaybackActive;
     private HistoryQuizController quizController;
     private HistoryTourStop quizPendingStop;
+    private HistoryNpcInteraction npcInteraction;
+    private HistoryTourCompletionChoices completionChoices;
+    private bool exitJourneyStarted;
 
     private sealed class PanelFollowState
     {
@@ -113,12 +116,17 @@ public sealed class HistoryTourSystem : MonoBehaviour
     public bool NarrationMuted => narrationMuted;
     public float BackgroundMusicVolume => backgroundMusicVolume;
     public float NarrationVolume => narrationSource != null ? narrationSource.volume : 1f;
+    public bool CanInteractWithNpc =>
+        CurrentState == HistoryTourState.Complete &&
+        (!exitJourneyStarted || npcTourGuide == null || !npcTourGuide.IsTravelling) &&
+        (completionPanel == null || !completionPanel.activeInHierarchy);
 
     private void Awake()
     {
         EnsureNarrationSource();
         EnsureBackgroundMusicSource();
         EnsureNpcTourGuide();
+        EnsureCompletionChoices();
         quizController = GetComponent<HistoryQuizController>() ??
                          gameObject.AddComponent<HistoryQuizController>();
         ResetTourVisuals();
@@ -160,6 +168,7 @@ public sealed class HistoryTourSystem : MonoBehaviour
         narrationSource?.Stop();
         narrationPlaybackActive = false;
         skipCurrentNarrationRequested = false;
+        exitJourneyStarted = false;
         StartBackgroundMusic();
         ResetTourVisuals();
         npcTourGuide?.SetVisible(true);
@@ -253,6 +262,53 @@ public sealed class HistoryTourSystem : MonoBehaviour
         }
 
         SceneManager.LoadScene(workshopSceneName);
+    }
+
+    public void ExploreMuseum()
+    {
+        if (CurrentState != HistoryTourState.Complete)
+            return;
+
+        exitJourneyStarted = false;
+        if (completionPanel != null)
+            completionPanel.SetActive(false);
+        if (simulationEntranceGuidance != null)
+            simulationEntranceGuidance.SetActive(false);
+        npcTourGuide?.StopAtCurrentPosition();
+        FaceNpcTowardPlayer();
+    }
+
+    public void StartSimulationJourney()
+    {
+        if (CurrentState != HistoryTourState.Complete)
+            return;
+
+        StopCurrentSequence(true);
+        exitJourneyStarted = true;
+        if (completionPanel != null)
+            completionPanel.SetActive(false);
+        if (simulationEntranceGuidance == null)
+            return;
+
+        simulationEntranceGuidance.SetActive(true);
+        DynamicDirectionPath path =
+            simulationEntranceGuidance.GetComponentInChildren<DynamicDirectionPath>(true);
+        npcTourGuide?.MoveAlongPath(path, path != null ? path.Destination : null);
+    }
+
+    public void RestartFromFirstStand()
+    {
+        if (CurrentState != HistoryTourState.Complete)
+            return;
+
+        StopCurrentSequence(true);
+        exitJourneyStarted = false;
+        narrationPlaybackActive = false;
+        skipCurrentNarrationRequested = false;
+        StartBackgroundMusic();
+        ResetTourVisuals();
+        npcTourGuide?.SetVisible(true);
+        ActivateStop(0);
     }
 
     private IEnumerator RunWelcome()
@@ -483,6 +539,7 @@ public sealed class HistoryTourSystem : MonoBehaviour
     {
         currentStopIndex = tourStops.Length;
         CurrentState = HistoryTourState.Complete;
+        exitJourneyStarted = false;
         narrationSource?.Stop();
 
         if (completionText != null)
@@ -493,7 +550,7 @@ public sealed class HistoryTourSystem : MonoBehaviour
             completionPanel.SetActive(true);
         }
         if (simulationEntranceGuidance != null)
-            simulationEntranceGuidance.SetActive(true);
+            simulationEntranceGuidance.SetActive(false);
         npcTourGuide?.StopAtCurrentPosition();
         FaceNpcTowardPlayer();
 
@@ -842,6 +899,22 @@ public sealed class HistoryTourSystem : MonoBehaviour
             stop?.ResetStop();
     }
 
+    private void StopCurrentSequence(bool stopNarration)
+    {
+        if (sequenceRoutine != null)
+        {
+            StopCoroutine(sequenceRoutine);
+            sequenceRoutine = null;
+        }
+
+        if (!stopNarration)
+            return;
+
+        narrationSource?.Stop();
+        narrationPlaybackActive = false;
+        FadeBackgroundMusicTo(EffectiveBackgroundMusicVolume);
+    }
+
     private void DisableAllGuidance()
     {
         foreach (HistoryTourStop stop in tourStops)
@@ -873,32 +946,47 @@ public sealed class HistoryTourSystem : MonoBehaviour
     {
         npcTourGuide ??= FindFirstObjectByType<HistoryTourNpcGuide>(
             FindObjectsInactive.Include);
-        if (npcTourGuide != null)
-            return;
-
-        foreach (Transform candidate in FindObjectsByType<Transform>(
-                     FindObjectsInactive.Include,
-                     FindObjectsSortMode.None))
+        if (npcTourGuide == null)
         {
-            if (candidate == null)
-                continue;
+            foreach (Transform candidate in FindObjectsByType<Transform>(
+                         FindObjectsInactive.Include,
+                         FindObjectsSortMode.None))
+            {
+                if (candidate == null)
+                    continue;
 
-            string normalizedName = candidate.name
-                .Replace("_", string.Empty)
-                .Replace("-", string.Empty)
-                .Replace(" ", string.Empty)
-                .ToLowerInvariant();
-            if (normalizedName != "npcmarisole" && normalizedName != "npcmarisoler")
-                continue;
+                string normalizedName = candidate.name
+                    .Replace("_", string.Empty)
+                    .Replace("-", string.Empty)
+                    .Replace(" ", string.Empty)
+                    .ToLowerInvariant();
+                if (normalizedName != "npcmarisole" && normalizedName != "npcmarisoler")
+                    continue;
 
-            npcTourGuide = candidate.GetComponent<HistoryTourNpcGuide>() ??
-                           candidate.gameObject.AddComponent<HistoryTourNpcGuide>();
+                npcTourGuide = candidate.GetComponent<HistoryTourNpcGuide>() ??
+                               candidate.gameObject.AddComponent<HistoryTourNpcGuide>();
+                break;
+            }
+        }
+
+        if (npcTourGuide == null)
+        {
+            Debug.LogWarning(
+                "History Tour could not find NPC_marisole. Assign an NPC Tour Guide in the Inspector.",
+                this);
             return;
         }
 
-        Debug.LogWarning(
-            "History Tour could not find NPC_marisole. Assign an NPC Tour Guide in the Inspector.",
-            this);
+        npcInteraction = npcTourGuide.GetComponent<HistoryNpcInteraction>() ??
+                         npcTourGuide.gameObject.AddComponent<HistoryNpcInteraction>();
+        npcInteraction.Configure(this);
+    }
+
+    private void EnsureCompletionChoices()
+    {
+        completionChoices = GetComponent<HistoryTourCompletionChoices>() ??
+                            gameObject.AddComponent<HistoryTourCompletionChoices>();
+        completionChoices.Configure(this, completionPanel);
     }
 
     private void FaceNpcTowardPlayer()
