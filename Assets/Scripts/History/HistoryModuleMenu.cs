@@ -33,6 +33,7 @@ public sealed class HistoryModuleMenu : MonoBehaviour
 
     private InputAction menuAction;
     private Button skipButton;
+    private Button skipTourButton;
     private TMP_Text musicMuteLabel;
     private TMP_Text narrationMuteLabel;
     private GameObject confirmationPanel;
@@ -66,6 +67,8 @@ public sealed class HistoryModuleMenu : MonoBehaviour
 
         if (skipButton != null)
             skipButton.gameObject.SetActive(tourSystem != null && tourSystem.CanSkipCurrentNarration);
+        if (skipTourButton != null)
+            skipTourButton.gameObject.SetActive(tourSystem != null && tourSystem.CanSkipWholeTour);
     }
 
     public void ToggleMenu()
@@ -94,6 +97,13 @@ public sealed class HistoryModuleMenu : MonoBehaviour
     {
         tourSystem?.SkipCurrentNarration();
         ResumeTour();
+    }
+
+    public void SkipWholeTour()
+    {
+        tourSystem?.SetTourAudioPaused(false);
+        tourSystem?.SkipWholeTour();
+        SetMenuVisible(false);
     }
 
     public void ToggleMusicMute()
@@ -201,7 +211,10 @@ public sealed class HistoryModuleMenu : MonoBehaviour
         title.fontStyle = FontStyles.Bold;
 
         CreateButton(panel.rectTransform, "Resume Button", "RESUME TOUR", new Vector2(0f, 235f), ResumeTour);
-        skipButton = CreateButton(panel.rectTransform, "Skip Button", "SKIP CURRENT NARRATION", new Vector2(0f, 145f), SkipNarration);
+        skipButton = CreateButton(panel.rectTransform, "Skip Button", "SKIP CURRENT NARRATION",
+            new Vector2(-190f, 145f), SkipNarration, new Vector2(350f, 72f));
+        skipTourButton = CreateButton(panel.rectTransform, "Skip Whole Tour Button", "SKIP WHOLE TOUR",
+            new Vector2(190f, 145f), SkipWholeTour, new Vector2(350f, 72f));
 
         CreateText(panel.rectTransform, "Music Label", "BACKGROUND MUSIC", 25f,
             new Vector2(-205f, 58f), new Vector2(300f, 45f), Color.white);
@@ -257,6 +270,9 @@ public sealed class HistoryModuleMenu : MonoBehaviour
         TMP_Text text = CreateText(background.rectTransform, "Label", label, 25f, Vector2.zero,
             background.rectTransform.sizeDelta - new Vector2(20f, 10f), accentColor);
         text.fontStyle = FontStyles.Bold;
+        text.enableAutoSizing = true;
+        text.fontSizeMin = 17f;
+        text.fontSizeMax = 25f;
         return button;
     }
 

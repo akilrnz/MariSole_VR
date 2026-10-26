@@ -99764,6 +99764,8 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 292146224}
+  - component: {fileID: 292146226}
+  - component: {fileID: 292146225}
   m_Layer: 0
   m_Name: Marikina Giant Shoe
   m_TagString: Untagged
@@ -99790,6 +99792,97 @@ Transform:
   - {fileID: 286800819}
   m_Father: {fileID: 598171847}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &292146225
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 292146223}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 76740a8aad9e51a44a414b600d0ea5fd, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::HistoryExhibitFact
+  factTitle: Marikina Giant Shoe
+  factText: The Marikina Giant Shoes showcase the city's shoemaking skill and were
+    recognized by Guinness World Records in 2002. Their enormous scale celebrates
+    Marikina's identity as the Shoe Capital of the Philippines.
+  optionalFactNarration: {fileID: 0}
+--- !u!114 &292146226
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 292146223}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8a35f6cfbfba9b548aaa00d52cfe8a50, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.XR.Interaction.Toolkit::UnityEngine.XR.Interaction.Toolkit.Interactables.XRSimpleInteractable
+  m_InteractionManager: {fileID: 0}
+  m_Colliders: []
+  m_InteractionLayers:
+    m_Bits: 1
+  m_DistanceCalculationMode: 1
+  m_SelectMode: 0
+  m_FocusMode: 1
+  m_CustomReticle: {fileID: 0}
+  m_AllowGazeInteraction: 0
+  m_AllowGazeSelect: 0
+  m_OverrideGazeTimeToSelect: 0
+  m_GazeTimeToSelect: 0.5
+  m_OverrideTimeToAutoDeselectGaze: 0
+  m_TimeToAutoDeselectGaze: 3
+  m_AllowGazeAssistance: 0
+  m_FirstHoverEntered:
+    m_PersistentCalls:
+      m_Calls: []
+  m_LastHoverExited:
+    m_PersistentCalls:
+      m_Calls: []
+  m_HoverEntered:
+    m_PersistentCalls:
+      m_Calls: []
+  m_HoverExited:
+    m_PersistentCalls:
+      m_Calls: []
+  m_FirstSelectEntered:
+    m_PersistentCalls:
+      m_Calls: []
+  m_LastSelectExited:
+    m_PersistentCalls:
+      m_Calls: []
+  m_SelectEntered:
+    m_PersistentCalls:
+      m_Calls: []
+  m_SelectExited:
+    m_PersistentCalls:
+      m_Calls: []
+  m_FirstFocusEntered:
+    m_PersistentCalls:
+      m_Calls: []
+  m_LastFocusExited:
+    m_PersistentCalls:
+      m_Calls: []
+  m_FocusEntered:
+    m_PersistentCalls:
+      m_Calls: []
+  m_FocusExited:
+    m_PersistentCalls:
+      m_Calls: []
+  m_Activated:
+    m_PersistentCalls:
+      m_Calls: []
+  m_Deactivated:
+    m_PersistentCalls:
+      m_Calls: []
+  m_StartingHoverFilters: []
+  m_StartingSelectFilters: []
+  m_StartingInteractionStrengthFilters: []
+  m_AutoFindParentInteractableInHierarchy: 0
+  m_ParentInteractableObject: {fileID: 0}
 --- !u!1 &292183951
 GameObject:
   m_ObjectHideFlags: 0
@@ -169595,6 +169688,7 @@ MonoBehaviour:
   narration: {fileID: 8300000, guid: 5c422d751fc8d984483d294e750a6927, type: 3}
   guidance: {fileID: 1152569470}
   npcAnchor: {fileID: 0}
+  npcMouthAnimator: {fileID: 0}
 --- !u!65 &496115608
 BoxCollider:
   m_ObjectHideFlags: 0
@@ -197374,6 +197468,149 @@ BoxCollider:
   serializedVersion: 3
   m_Size: {x: 1, y: 1, z: 1}
   m_Center: {x: 0, y: 0, z: 0}
+--- !u!1001 &572619478
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 1356867057}
+    m_Modifications:
+    - target: {fileID: -8679921383154817045, guid: 3bbb1987f94b54e4599db285922ed879, type: 3}
+      propertyPath: m_LocalScale.x
+      value: 4.222953
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 3bbb1987f94b54e4599db285922ed879, type: 3}
+      propertyPath: m_LocalScale.y
+      value: 4.222953
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 3bbb1987f94b54e4599db285922ed879, type: 3}
+      propertyPath: m_LocalScale.z
+      value: 4.222953
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 3bbb1987f94b54e4599db285922ed879, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 0.75419575
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 3bbb1987f94b54e4599db285922ed879, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: -0.03258314
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 3bbb1987f94b54e4599db285922ed879, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: -0.15794577
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 3bbb1987f94b54e4599db285922ed879, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 3bbb1987f94b54e4599db285922ed879, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 3bbb1987f94b54e4599db285922ed879, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 3bbb1987f94b54e4599db285922ed879, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 3bbb1987f94b54e4599db285922ed879, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 3bbb1987f94b54e4599db285922ed879, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 3bbb1987f94b54e4599db285922ed879, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -7918335002988649766, guid: 3bbb1987f94b54e4599db285922ed879, type: 3}
+      propertyPath: 'm_Materials.Array.data[0]'
+      value: 
+      objectReference: {fileID: -6478536213147159724, guid: d641ddf3fa6244d499cdd2f68b9cc394, type: 3}
+    - target: {fileID: -6119863022517559933, guid: 3bbb1987f94b54e4599db285922ed879, type: 3}
+      propertyPath: 'm_Materials.Array.data[0]'
+      value: 
+      objectReference: {fileID: -8693172909504858975, guid: d641ddf3fa6244d499cdd2f68b9cc394, type: 3}
+    - target: {fileID: -4335754383516791110, guid: 3bbb1987f94b54e4599db285922ed879, type: 3}
+      propertyPath: 'm_Materials.Array.data[0]'
+      value: 
+      objectReference: {fileID: 880774007180850119, guid: d641ddf3fa6244d499cdd2f68b9cc394, type: 3}
+    - target: {fileID: -2687512809712782197, guid: 3bbb1987f94b54e4599db285922ed879, type: 3}
+      propertyPath: 'm_Materials.Array.data[0]'
+      value: 
+      objectReference: {fileID: -7198559261415225722, guid: d641ddf3fa6244d499cdd2f68b9cc394, type: 3}
+    - target: {fileID: -2185593041823965714, guid: 3bbb1987f94b54e4599db285922ed879, type: 3}
+      propertyPath: 'm_Materials.Array.data[0]'
+      value: 
+      objectReference: {fileID: -3522955778539423533, guid: d641ddf3fa6244d499cdd2f68b9cc394, type: 3}
+    - target: {fileID: -1658988497585416722, guid: 3bbb1987f94b54e4599db285922ed879, type: 3}
+      propertyPath: 'm_Materials.Array.data[0]'
+      value: 
+      objectReference: {fileID: -6922793697723135513, guid: d641ddf3fa6244d499cdd2f68b9cc394, type: 3}
+    - target: {fileID: 730696229850725272, guid: 3bbb1987f94b54e4599db285922ed879, type: 3}
+      propertyPath: 'm_Materials.Array.data[0]'
+      value: 
+      objectReference: {fileID: -5605289326131794027, guid: d641ddf3fa6244d499cdd2f68b9cc394, type: 3}
+    - target: {fileID: 882129737928793925, guid: 3bbb1987f94b54e4599db285922ed879, type: 3}
+      propertyPath: 'm_Materials.Array.data[0]'
+      value: 
+      objectReference: {fileID: -3846018093981099296, guid: d641ddf3fa6244d499cdd2f68b9cc394, type: 3}
+    - target: {fileID: 919132149155446097, guid: 3bbb1987f94b54e4599db285922ed879, type: 3}
+      propertyPath: m_Name
+      value: NPC Closed Mouth Model
+      objectReference: {fileID: 0}
+    - target: {fileID: 1245130986879483567, guid: 3bbb1987f94b54e4599db285922ed879, type: 3}
+      propertyPath: 'm_Materials.Array.data[0]'
+      value: 
+      objectReference: {fileID: 9185737683893222716, guid: d641ddf3fa6244d499cdd2f68b9cc394, type: 3}
+    - target: {fileID: 1357802818203602035, guid: 3bbb1987f94b54e4599db285922ed879, type: 3}
+      propertyPath: 'm_Materials.Array.data[0]'
+      value: 
+      objectReference: {fileID: -6087771358165109452, guid: d641ddf3fa6244d499cdd2f68b9cc394, type: 3}
+    - target: {fileID: 2016854571507371160, guid: 3bbb1987f94b54e4599db285922ed879, type: 3}
+      propertyPath: 'm_Materials.Array.data[0]'
+      value: 
+      objectReference: {fileID: -4246479402191905792, guid: d641ddf3fa6244d499cdd2f68b9cc394, type: 3}
+    - target: {fileID: 2395281992658030138, guid: 3bbb1987f94b54e4599db285922ed879, type: 3}
+      propertyPath: 'm_Materials.Array.data[0]'
+      value: 
+      objectReference: {fileID: 3780671244086486322, guid: d641ddf3fa6244d499cdd2f68b9cc394, type: 3}
+    - target: {fileID: 2786534777698132407, guid: 3bbb1987f94b54e4599db285922ed879, type: 3}
+      propertyPath: 'm_Materials.Array.data[0]'
+      value: 
+      objectReference: {fileID: 637949407474519127, guid: d641ddf3fa6244d499cdd2f68b9cc394, type: 3}
+    - target: {fileID: 2812951923807868939, guid: 3bbb1987f94b54e4599db285922ed879, type: 3}
+      propertyPath: 'm_Materials.Array.data[0]'
+      value: 
+      objectReference: {fileID: 6699446615349125189, guid: d641ddf3fa6244d499cdd2f68b9cc394, type: 3}
+    - target: {fileID: 7339356831882890532, guid: 3bbb1987f94b54e4599db285922ed879, type: 3}
+      propertyPath: 'm_Materials.Array.data[0]'
+      value: 
+      objectReference: {fileID: -8274133419916619345, guid: d641ddf3fa6244d499cdd2f68b9cc394, type: 3}
+    - target: {fileID: 9168971406243677606, guid: 3bbb1987f94b54e4599db285922ed879, type: 3}
+      propertyPath: 'm_Materials.Array.data[0]'
+      value: 
+      objectReference: {fileID: 725804396391725484, guid: d641ddf3fa6244d499cdd2f68b9cc394, type: 3}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: 3bbb1987f94b54e4599db285922ed879, type: 3}
+--- !u!1 &572619479 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 919132149155446097, guid: 3bbb1987f94b54e4599db285922ed879, type: 3}
+  m_PrefabInstance: {fileID: 572619478}
+  m_PrefabAsset: {fileID: 0}
+--- !u!4 &572619480 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: -8679921383154817045, guid: 3bbb1987f94b54e4599db285922ed879, type: 3}
+  m_PrefabInstance: {fileID: 572619478}
+  m_PrefabAsset: {fileID: 0}
 --- !u!1 &572836495
 GameObject:
   m_ObjectHideFlags: 0
@@ -229977,6 +230214,7 @@ MonoBehaviour:
   narration: {fileID: 8300000, guid: 18508bf1cb8355142a78e38501cd19b5, type: 3}
   guidance: {fileID: 1093867696}
   npcAnchor: {fileID: 0}
+  npcMouthAnimator: {fileID: 0}
 --- !u!65 &669062417
 BoxCollider:
   m_ObjectHideFlags: 0
@@ -252462,6 +252700,7 @@ MonoBehaviour:
   narration: {fileID: 8300000, guid: 1bd817da9714b3a4597bea688e7afc7e, type: 3}
   guidance: {fileID: 2109726826}
   npcAnchor: {fileID: 0}
+  npcMouthAnimator: {fileID: 0}
 --- !u!65 &726938595
 BoxCollider:
   m_ObjectHideFlags: 0
@@ -274262,6 +274501,7 @@ MonoBehaviour:
   narration: {fileID: 8300000, guid: 90ede75aaa9232541a75abff45f814de, type: 3}
   guidance: {fileID: 822332235}
   npcAnchor: {fileID: 0}
+  npcMouthAnimator: {fileID: 0}
 --- !u!1 &796365260
 GameObject:
   m_ObjectHideFlags: 0
@@ -275105,6 +275345,7 @@ MonoBehaviour:
   narration: {fileID: 8300000, guid: a06f841b216e3464fbf1706ae9d36e40, type: 3}
   guidance: {fileID: 350677010}
   npcAnchor: {fileID: 0}
+  npcMouthAnimator: {fileID: 0}
 --- !u!1 &798982287
 GameObject:
   m_ObjectHideFlags: 0
@@ -303112,6 +303353,7 @@ MonoBehaviour:
   narration: {fileID: 8300000, guid: 3d4febc5394527a4bb4743da79a115c9, type: 3}
   guidance: {fileID: 357521931}
   npcAnchor: {fileID: 0}
+  npcMouthAnimator: {fileID: 0}
 --- !u!65 &882079681
 BoxCollider:
   m_ObjectHideFlags: 0
@@ -313042,6 +313284,7 @@ MonoBehaviour:
   narration: {fileID: 8300000, guid: 83212a209bc92ee4daeccc10cdad7a90, type: 3}
   guidance: {fileID: 1502065102}
   npcAnchor: {fileID: 0}
+  npcMouthAnimator: {fileID: 0}
 --- !u!65 &911061416
 BoxCollider:
   m_ObjectHideFlags: 0
@@ -355284,13 +355527,88 @@ PrefabInstance:
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: -7918335002988649766, guid: d641ddf3fa6244d499cdd2f68b9cc394, type: 3}
+      propertyPath: m_Enabled
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -6252875384219276939, guid: d641ddf3fa6244d499cdd2f68b9cc394, type: 3}
+      propertyPath: m_Enabled
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -6119863022517559933, guid: d641ddf3fa6244d499cdd2f68b9cc394, type: 3}
+      propertyPath: m_Enabled
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -4335754383516791110, guid: d641ddf3fa6244d499cdd2f68b9cc394, type: 3}
+      propertyPath: m_Enabled
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -2687512809712782197, guid: d641ddf3fa6244d499cdd2f68b9cc394, type: 3}
+      propertyPath: m_Enabled
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -2185593041823965714, guid: d641ddf3fa6244d499cdd2f68b9cc394, type: 3}
+      propertyPath: m_Enabled
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -1658988497585416722, guid: d641ddf3fa6244d499cdd2f68b9cc394, type: 3}
+      propertyPath: m_Enabled
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 730696229850725272, guid: d641ddf3fa6244d499cdd2f68b9cc394, type: 3}
+      propertyPath: m_Enabled
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 882129737928793925, guid: d641ddf3fa6244d499cdd2f68b9cc394, type: 3}
+      propertyPath: m_Enabled
+      value: 0
+      objectReference: {fileID: 0}
     - target: {fileID: 919132149155446097, guid: d641ddf3fa6244d499cdd2f68b9cc394, type: 3}
       propertyPath: m_Name
       value: NPC_marisole
       objectReference: {fileID: 0}
+    - target: {fileID: 1245130986879483567, guid: d641ddf3fa6244d499cdd2f68b9cc394, type: 3}
+      propertyPath: m_Enabled
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 1357802818203602035, guid: d641ddf3fa6244d499cdd2f68b9cc394, type: 3}
+      propertyPath: m_Enabled
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 2016854571507371160, guid: d641ddf3fa6244d499cdd2f68b9cc394, type: 3}
+      propertyPath: m_Enabled
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 2395281992658030138, guid: d641ddf3fa6244d499cdd2f68b9cc394, type: 3}
+      propertyPath: m_Enabled
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 2786534777698132407, guid: d641ddf3fa6244d499cdd2f68b9cc394, type: 3}
+      propertyPath: m_Enabled
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 2812951923807868939, guid: d641ddf3fa6244d499cdd2f68b9cc394, type: 3}
+      propertyPath: m_Enabled
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 5927813514384899066, guid: d641ddf3fa6244d499cdd2f68b9cc394, type: 3}
+      propertyPath: m_Enabled
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7339356831882890532, guid: d641ddf3fa6244d499cdd2f68b9cc394, type: 3}
+      propertyPath: m_Enabled
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 9168971406243677606, guid: d641ddf3fa6244d499cdd2f68b9cc394, type: 3}
+      propertyPath: m_Enabled
+      value: 0
+      objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
-    m_AddedGameObjects: []
+    m_AddedGameObjects:
+    - targetCorrespondingSourceObject: {fileID: -8679921383154817045, guid: d641ddf3fa6244d499cdd2f68b9cc394, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 572619480}
     m_AddedComponents:
     - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: d641ddf3fa6244d499cdd2f68b9cc394, type: 3}
       insertIndex: -1
@@ -355298,6 +355616,9 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: d641ddf3fa6244d499cdd2f68b9cc394, type: 3}
       insertIndex: -1
       addedObject: {fileID: 1356867056}
+    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: d641ddf3fa6244d499cdd2f68b9cc394, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 1356867058}
   m_SourcePrefab: {fileID: 100100000, guid: d641ddf3fa6244d499cdd2f68b9cc394, type: 3}
 --- !u!1 &1031493765
 GameObject:
@@ -365931,6 +366252,8 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 1059089895}
+  - component: {fileID: 1059089897}
+  - component: {fileID: 1059089896}
   m_Layer: 0
   m_Name: ALTAR OF PORTRAITS
   m_TagString: Untagged
@@ -365957,6 +366280,98 @@ Transform:
   - {fileID: 1060130622}
   m_Father: {fileID: 598171847}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1059089896
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1059089894}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 76740a8aad9e51a44a414b600d0ea5fd, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::HistoryExhibitFact
+  factTitle: Altar of Portraits
+  factText: "This display honors pioneers of Marikina's shoemaking industry. Don
+    Laureano \u201CKapitan Moy\u201D Guevara established the first shoe workshop
+    in Marikina in 1887, while skilled makers such as Tiburcio Eustaquio helped improve
+    shoe patterns and measurements."
+  optionalFactNarration: {fileID: 0}
+--- !u!114 &1059089897
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1059089894}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8a35f6cfbfba9b548aaa00d52cfe8a50, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.XR.Interaction.Toolkit::UnityEngine.XR.Interaction.Toolkit.Interactables.XRSimpleInteractable
+  m_InteractionManager: {fileID: 0}
+  m_Colliders: []
+  m_InteractionLayers:
+    m_Bits: 1
+  m_DistanceCalculationMode: 1
+  m_SelectMode: 0
+  m_FocusMode: 1
+  m_CustomReticle: {fileID: 0}
+  m_AllowGazeInteraction: 0
+  m_AllowGazeSelect: 0
+  m_OverrideGazeTimeToSelect: 0
+  m_GazeTimeToSelect: 0.5
+  m_OverrideTimeToAutoDeselectGaze: 0
+  m_TimeToAutoDeselectGaze: 3
+  m_AllowGazeAssistance: 0
+  m_FirstHoverEntered:
+    m_PersistentCalls:
+      m_Calls: []
+  m_LastHoverExited:
+    m_PersistentCalls:
+      m_Calls: []
+  m_HoverEntered:
+    m_PersistentCalls:
+      m_Calls: []
+  m_HoverExited:
+    m_PersistentCalls:
+      m_Calls: []
+  m_FirstSelectEntered:
+    m_PersistentCalls:
+      m_Calls: []
+  m_LastSelectExited:
+    m_PersistentCalls:
+      m_Calls: []
+  m_SelectEntered:
+    m_PersistentCalls:
+      m_Calls: []
+  m_SelectExited:
+    m_PersistentCalls:
+      m_Calls: []
+  m_FirstFocusEntered:
+    m_PersistentCalls:
+      m_Calls: []
+  m_LastFocusExited:
+    m_PersistentCalls:
+      m_Calls: []
+  m_FocusEntered:
+    m_PersistentCalls:
+      m_Calls: []
+  m_FocusExited:
+    m_PersistentCalls:
+      m_Calls: []
+  m_Activated:
+    m_PersistentCalls:
+      m_Calls: []
+  m_Deactivated:
+    m_PersistentCalls:
+      m_Calls: []
+  m_StartingHoverFilters: []
+  m_StartingSelectFilters: []
+  m_StartingInteractionStrengthFilters: []
+  m_AutoFindParentInteractableInHierarchy: 0
+  m_ParentInteractableObject: {fileID: 0}
 --- !u!1 &1059682498
 GameObject:
   m_ObjectHideFlags: 0
@@ -398888,6 +399303,7 @@ MonoBehaviour:
   narration: {fileID: 8300000, guid: 5ded39d5d61f11e46a77bb9e1738a9c4, type: 3}
   guidance: {fileID: 1337247866}
   npcAnchor: {fileID: 0}
+  npcMouthAnimator: {fileID: 0}
 --- !u!65 &1150902556
 BoxCollider:
   m_ObjectHideFlags: 0
@@ -449861,6 +450277,8 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 1290385885}
+  - component: {fileID: 1290385887}
+  - component: {fileID: 1290385886}
   m_Layer: 0
   m_Name: TOOLS
   m_TagString: Untagged
@@ -449887,6 +450305,97 @@ Transform:
   - {fileID: 496115606}
   m_Father: {fileID: 598171847}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1290385886
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1290385884}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 76740a8aad9e51a44a414b600d0ea5fd, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::HistoryExhibitFact
+  factTitle: Traditional Shoemaking Tools
+  factText: 'Shoemakers use specialized tools at every stage: tailor''s chalk marks
+    patterns, heavy-duty scissors cut upper pieces, the shoe last provides the foot-shaped
+    form, and hammers help shape and assemble the shoe.'
+  optionalFactNarration: {fileID: 0}
+--- !u!114 &1290385887
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1290385884}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8a35f6cfbfba9b548aaa00d52cfe8a50, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.XR.Interaction.Toolkit::UnityEngine.XR.Interaction.Toolkit.Interactables.XRSimpleInteractable
+  m_InteractionManager: {fileID: 0}
+  m_Colliders: []
+  m_InteractionLayers:
+    m_Bits: 1
+  m_DistanceCalculationMode: 1
+  m_SelectMode: 0
+  m_FocusMode: 1
+  m_CustomReticle: {fileID: 0}
+  m_AllowGazeInteraction: 0
+  m_AllowGazeSelect: 0
+  m_OverrideGazeTimeToSelect: 0
+  m_GazeTimeToSelect: 0.5
+  m_OverrideTimeToAutoDeselectGaze: 0
+  m_TimeToAutoDeselectGaze: 3
+  m_AllowGazeAssistance: 0
+  m_FirstHoverEntered:
+    m_PersistentCalls:
+      m_Calls: []
+  m_LastHoverExited:
+    m_PersistentCalls:
+      m_Calls: []
+  m_HoverEntered:
+    m_PersistentCalls:
+      m_Calls: []
+  m_HoverExited:
+    m_PersistentCalls:
+      m_Calls: []
+  m_FirstSelectEntered:
+    m_PersistentCalls:
+      m_Calls: []
+  m_LastSelectExited:
+    m_PersistentCalls:
+      m_Calls: []
+  m_SelectEntered:
+    m_PersistentCalls:
+      m_Calls: []
+  m_SelectExited:
+    m_PersistentCalls:
+      m_Calls: []
+  m_FirstFocusEntered:
+    m_PersistentCalls:
+      m_Calls: []
+  m_LastFocusExited:
+    m_PersistentCalls:
+      m_Calls: []
+  m_FocusEntered:
+    m_PersistentCalls:
+      m_Calls: []
+  m_FocusExited:
+    m_PersistentCalls:
+      m_Calls: []
+  m_Activated:
+    m_PersistentCalls:
+      m_Calls: []
+  m_Deactivated:
+    m_PersistentCalls:
+      m_Calls: []
+  m_StartingHoverFilters: []
+  m_StartingSelectFilters: []
+  m_StartingInteractionStrengthFilters: []
+  m_AutoFindParentInteractableInHierarchy: 0
+  m_ParentInteractableObject: {fileID: 0}
 --- !u!1 &1291836847
 GameObject:
   m_ObjectHideFlags: 0
@@ -470028,6 +470537,9 @@ MonoBehaviour:
   destinationVerticalOffset: 0
   faceTravelDirection: 1
   modelYawOffset: 0
+  followDistance: 1.35
+  followPositionTolerance: 0.2
+  followDirectionUpdateDistance: 0.12
   bobHeight: 0.1
   bobCyclesPerSecond: 0.65
   bobPhaseOffset: 0
@@ -470044,11 +470556,34 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::HistoryNpcInteraction
   interactionDistance: 2.2
+  interactionExitDistance: 2.65
   panelDistanceFromPlayer: 1.15
   panelVerticalOffset: -0.05
   panelScale: 0.00135
   panelPositionSmoothTime: 0.08
   rotationFollowSpeed: 10
+  openingInteractionAudio: {fileID: 8300000, guid: edcb293e9ef1ac346a3b2a77a953a686, type: 3}
+  interactionAudioVolume: 1
+--- !u!4 &1356867057 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: -8679921383154817045, guid: d641ddf3fa6244d499cdd2f68b9cc394, type: 3}
+  m_PrefabInstance: {fileID: 1030672567}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &1356867058
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1356867053}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 53faf1820587e8f44b6966041f209df7, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::NpcMouthAnimator
+  openMouthModel: {fileID: 1356867053}
+  closedMouthModel: {fileID: 572619479}
+  mouthSwitchInterval: 0.2
 --- !u!1 &1357575068
 GameObject:
   m_ObjectHideFlags: 0
@@ -526468,6 +527003,7 @@ MonoBehaviour:
   narration: {fileID: 8300000, guid: 70cf65f274275384ebed8f77ef4df26b, type: 3}
   guidance: {fileID: 742496337}
   npcAnchor: {fileID: 0}
+  npcMouthAnimator: {fileID: 0}
 --- !u!65 &1514213161
 BoxCollider:
   m_ObjectHideFlags: 0
@@ -591395,6 +591931,8 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 1695873607}
+  - component: {fileID: 1695873609}
+  - component: {fileID: 1695873608}
   m_Layer: 0
   m_Name: SHOE RACKS
   m_TagString: Untagged
@@ -591419,6 +591957,97 @@ Transform:
   - {fileID: 101131663}
   m_Father: {fileID: 598171847}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1695873608
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1695873606}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 76740a8aad9e51a44a414b600d0ea5fd, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::HistoryExhibitFact
+  factTitle: Marikina Shoe Racks
+  factText: Marikina footwear became known for durable construction, careful craftsmanship,
+    comfortable fit, and designs made for individual customers. These qualities helped
+    establish Marikina as the Shoe Capital of the Philippines.
+  optionalFactNarration: {fileID: 0}
+--- !u!114 &1695873609
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1695873606}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8a35f6cfbfba9b548aaa00d52cfe8a50, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.XR.Interaction.Toolkit::UnityEngine.XR.Interaction.Toolkit.Interactables.XRSimpleInteractable
+  m_InteractionManager: {fileID: 0}
+  m_Colliders: []
+  m_InteractionLayers:
+    m_Bits: 1
+  m_DistanceCalculationMode: 1
+  m_SelectMode: 0
+  m_FocusMode: 1
+  m_CustomReticle: {fileID: 0}
+  m_AllowGazeInteraction: 0
+  m_AllowGazeSelect: 0
+  m_OverrideGazeTimeToSelect: 0
+  m_GazeTimeToSelect: 0.5
+  m_OverrideTimeToAutoDeselectGaze: 0
+  m_TimeToAutoDeselectGaze: 3
+  m_AllowGazeAssistance: 0
+  m_FirstHoverEntered:
+    m_PersistentCalls:
+      m_Calls: []
+  m_LastHoverExited:
+    m_PersistentCalls:
+      m_Calls: []
+  m_HoverEntered:
+    m_PersistentCalls:
+      m_Calls: []
+  m_HoverExited:
+    m_PersistentCalls:
+      m_Calls: []
+  m_FirstSelectEntered:
+    m_PersistentCalls:
+      m_Calls: []
+  m_LastSelectExited:
+    m_PersistentCalls:
+      m_Calls: []
+  m_SelectEntered:
+    m_PersistentCalls:
+      m_Calls: []
+  m_SelectExited:
+    m_PersistentCalls:
+      m_Calls: []
+  m_FirstFocusEntered:
+    m_PersistentCalls:
+      m_Calls: []
+  m_LastFocusExited:
+    m_PersistentCalls:
+      m_Calls: []
+  m_FocusEntered:
+    m_PersistentCalls:
+      m_Calls: []
+  m_FocusExited:
+    m_PersistentCalls:
+      m_Calls: []
+  m_Activated:
+    m_PersistentCalls:
+      m_Calls: []
+  m_Deactivated:
+    m_PersistentCalls:
+      m_Calls: []
+  m_StartingHoverFilters: []
+  m_StartingSelectFilters: []
+  m_StartingInteractionStrengthFilters: []
+  m_AutoFindParentInteractableInHierarchy: 0
+  m_ParentInteractableObject: {fileID: 0}
 --- !u!1 &1695936333
 GameObject:
   m_ObjectHideFlags: 0
@@ -598908,6 +599537,7 @@ MonoBehaviour:
   narration: {fileID: 8300000, guid: f0ccbc518ad175d4c918be7f150f5ffd, type: 3}
   guidance: {fileID: 1156237877}
   npcAnchor: {fileID: 0}
+  npcMouthAnimator: {fileID: 0}
 --- !u!65 &1714689678
 BoxCollider:
   m_ObjectHideFlags: 0
@@ -601353,6 +601983,7 @@ MonoBehaviour:
   narration: {fileID: 8300000, guid: 1bd817da9714b3a4597bea688e7afc7e, type: 3}
   guidance: {fileID: 2109726826}
   npcAnchor: {fileID: 0}
+  npcMouthAnimator: {fileID: 0}
 --- !u!1 &1722427688
 GameObject:
   m_ObjectHideFlags: 0
@@ -666313,6 +666944,7 @@ MonoBehaviour:
   narration: {fileID: 8300000, guid: cddbd6b84fdb53145b40bb59a171282a, type: 3}
   guidance: {fileID: 2021985788}
   npcAnchor: {fileID: 0}
+  npcMouthAnimator: {fileID: 0}
 --- !u!1 &1892780114
 GameObject:
   m_ObjectHideFlags: 0
@@ -672535,6 +673167,7 @@ MonoBehaviour:
   narration: {fileID: 8300000, guid: cfa2adf7c36cc9a4a8f1e49ebd046545, type: 3}
   guidance: {fileID: 1349943845}
   npcAnchor: {fileID: 0}
+  npcMouthAnimator: {fileID: 0}
 --- !u!65 &1912080635
 BoxCollider:
   m_ObjectHideFlags: 0
@@ -673927,6 +674560,7 @@ MonoBehaviour:
   narration: {fileID: 8300000, guid: 9add883e6ce388d4091d58a1e4ed6915, type: 3}
   guidance: {fileID: 1467744665}
   npcAnchor: {fileID: 0}
+  npcMouthAnimator: {fileID: 0}
 --- !u!65 &1918020730
 BoxCollider:
   m_ObjectHideFlags: 0
@@ -737504,6 +738138,7 @@ MonoBehaviour:
   narration: {fileID: 8300000, guid: 8b7a9e990969ed248be74e770eaed127, type: 3}
   guidance: {fileID: 168377534}
   npcAnchor: {fileID: 0}
+  npcMouthAnimator: {fileID: 0}
 --- !u!65 &2107438469
 BoxCollider:
   m_ObjectHideFlags: 0

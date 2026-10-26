@@ -370411,12 +370411,6 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 624eb68da11a6a74f811394c572c9669, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::SewingFocusModeController
-  joystickMoveSpeed: 0.24
-  joystickDeadZone: 0.14
-  handSidePadding: 0.045
-  handHeightOffset: 0.025
-  leftHandEulerOffset: {x: 78, y: -88, z: -8}
-  rightHandEulerOffset: {x: 78, y: 88, z: 8}
 --- !u!4 &650582111
 Transform:
   m_ObjectHideFlags: 0

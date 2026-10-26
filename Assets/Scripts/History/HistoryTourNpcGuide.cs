@@ -16,6 +16,11 @@ public sealed class HistoryTourNpcGuide : MonoBehaviour
     [SerializeField] private bool faceTravelDirection = true;
     [SerializeField] private float modelYawOffset;
 
+    [Header("Free Exploration Follow")]
+    [SerializeField, Min(0.5f)] private float followDistance = 1.35f;
+    [SerializeField, Min(0.05f)] private float followPositionTolerance = 0.2f;
+    [SerializeField, Min(0.02f)] private float followDirectionUpdateDistance = 0.12f;
+
     [Header("Floating Animation")]
     [SerializeField, Min(0f)] private float bobHeight = 0.1f;
     [SerializeField, Min(0f)] private float bobCyclesPerSecond = 0.65f;
@@ -26,6 +31,10 @@ public sealed class HistoryTourNpcGuide : MonoBehaviour
     private Vector3 basePosition;
     private Vector3 targetPosition;
     private Transform conversationTarget;
+    private Transform followTarget;
+    private float followVerticalOffset;
+    private Vector3 followDirection;
+    private Vector3 followDirectionAnchorPosition;
     private readonly List<Vector3> route = new();
     private readonly List<Vector3> routeScratch = new();
     private int routeIndex;
@@ -34,6 +43,7 @@ public sealed class HistoryTourNpcGuide : MonoBehaviour
     private bool travelling;
 
     public bool IsTravelling => travelling;
+    public bool IsFollowing => followTarget != null;
 
     private void Awake() => InitializeIfNeeded();
 
@@ -46,6 +56,9 @@ public sealed class HistoryTourNpcGuide : MonoBehaviour
     private void Update()
     {
         InitializeIfNeeded();
+
+        if (followTarget != null)
+            UpdateFollowDestination();
 
         if (travelling)
         {
@@ -89,6 +102,7 @@ public sealed class HistoryTourNpcGuide : MonoBehaviour
     public void MoveTo(Vector3 destination)
     {
         InitializeIfNeeded();
+        followTarget = null;
         conversationTarget = null;
         route.Clear();
         routeIndex = 0;
@@ -102,6 +116,8 @@ public sealed class HistoryTourNpcGuide : MonoBehaviour
     {
         InitializeIfNeeded();
         travelling = false;
+        followTarget = null;
+        conversationTarget = null;
         route.Clear();
         basePosition = welcomePosition;
         transform.SetPositionAndRotation(welcomePosition, welcomeRotation);
@@ -127,12 +143,14 @@ public sealed class HistoryTourNpcGuide : MonoBehaviour
     {
         InitializeIfNeeded();
         travelling = false;
+        followTarget = null;
         route.Clear();
         basePosition = transform.position - Vector3.up * CurrentBobOffset;
     }
 
     public void MoveAlongPath(DynamicDirectionPath path, Transform destination)
     {
+        followTarget = null;
         Vector3 destinationPosition = destination != null
             ? destination.position
             : path != null && path.Destination != null
@@ -145,9 +163,40 @@ public sealed class HistoryTourNpcGuide : MonoBehaviour
             MoveTo(destinationPosition);
     }
 
+    public void StartFollowing(Transform target)
+    {
+        InitializeIfNeeded();
+        followTarget = target;
+        conversationTarget = target;
+        route.Clear();
+        routeIndex = 0;
+        travelling = false;
+        if (followTarget != null)
+        {
+            followVerticalOffset = basePosition.y - followTarget.position.y;
+            followDirectionAnchorPosition = followTarget.position;
+            followDirection = Vector3.ProjectOnPlane(
+                followTarget.position - basePosition,
+                Vector3.up).normalized;
+            if (followDirection.sqrMagnitude < 0.01f)
+                followDirection = Vector3.ProjectOnPlane(followTarget.forward, Vector3.up).normalized;
+            if (followDirection.sqrMagnitude < 0.01f)
+                followDirection = Vector3.forward;
+        }
+    }
+
+    public void StopFollowing()
+    {
+        followTarget = null;
+        conversationTarget = null;
+        travelling = false;
+        route.Clear();
+    }
+
     private void FollowRoute(List<Vector3> sourceRoute, Vector3 destination)
     {
         InitializeIfNeeded();
+        followTarget = null;
         conversationTarget = null;
         route.Clear();
         routeIndex = 0;
@@ -187,6 +236,27 @@ public sealed class HistoryTourNpcGuide : MonoBehaviour
 
         targetPosition = route[routeIndex];
         return true;
+    }
+
+    private void UpdateFollowDestination()
+    {
+        Vector3 movement = Vector3.ProjectOnPlane(
+            followTarget.position - followDirectionAnchorPosition,
+            Vector3.up);
+        if (movement.sqrMagnitude >= followDirectionUpdateDistance * followDirectionUpdateDistance)
+        {
+            followDirection = movement.normalized;
+            followDirectionAnchorPosition = followTarget.position;
+        }
+
+        Vector3 desiredPosition = followTarget.position - followDirection * followDistance;
+        desiredPosition.y = followTarget.position.y + followVerticalOffset;
+        targetPosition = desiredPosition;
+
+        float distance = Vector3.Distance(basePosition, targetPosition);
+        travelling = distance > followPositionTolerance;
+        if (!travelling)
+            conversationTarget = followTarget;
     }
 
     private void InitializeIfNeeded()

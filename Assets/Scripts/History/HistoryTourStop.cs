@@ -12,9 +12,12 @@ public sealed class HistoryTourStop : MonoBehaviour
     [SerializeField] private HistoryTourGuidance guidance;
     [Tooltip("Optional custom parking point for the floating NPC. If empty, the destination arrow is used.")]
     [SerializeField] private Transform npcAnchor;
+    [Tooltip("Optional mouth animator for this stall's NPC. If empty, the roaming tour guide is used.")]
+    [SerializeField] private NpcMouthAnimator npcMouthAnimator;
 
     public int DisplayNumber => displayNumber;
     public AudioClip Narration => narration;
+    public NpcMouthAnimator NpcMouthAnimator => npcMouthAnimator;
     public Transform NpcDestination =>
         npcAnchor != null
             ? npcAnchor

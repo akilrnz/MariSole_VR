@@ -1,22 +1,33 @@
 using UnityEngine;
 using UnityEngine.InputSystem;
+using TMPro;
+using UnityEngine.UI;
 using UnityEngine.XR;
 
 [DisallowMultipleComponent]
 public sealed class HistoryNpcInteraction : MonoBehaviour
 {
     [SerializeField, Min(0.5f)] private float interactionDistance = 2.2f;
+    [SerializeField, Min(0.5f)] private float interactionExitDistance = 2.65f;
     [SerializeField, Min(0.5f)] private float panelDistanceFromPlayer = 1.15f;
     [SerializeField] private float panelVerticalOffset = -0.05f;
     [SerializeField, Min(0.0005f)] private float panelScale = 0.00135f;
     [SerializeField, Min(0.01f)] private float panelPositionSmoothTime = 0.08f;
     [SerializeField, Min(0.1f)] private float rotationFollowSpeed = 10f;
 
+    [Header("Interaction Audio")]
+    [SerializeField] private AudioClip openingInteractionAudio;
+    [SerializeField, Range(0f, 1f)] private float interactionAudioVolume = 1f;
+
     private HistoryTourSystem tourSystem;
     private Camera playerCamera;
     private Canvas canvas;
     private GameObject promptPanel;
     private GameObject choicePanel;
+    private Button simulationButton;
+    private TMP_Text simulationButtonLabel;
+    private AudioSource interactionAudioSource;
+    private NpcMouthAnimator mouthAnimator;
     private InputAction interactAction;
     private bool choiceOpen;
     private bool fallbackWasPressed;
@@ -34,6 +45,8 @@ public sealed class HistoryNpcInteraction : MonoBehaviour
         interactAction = new InputAction("Interact With Marisole", InputActionType.Button);
         interactAction.AddBinding("<XRController>{RightHand}/primaryButton");
         interactAction.AddBinding("<XRController>{LeftHand}/primaryButton");
+        mouthAnimator = GetComponentInChildren<NpcMouthAnimator>(true);
+        EnsureInteractionAudioSource();
         BuildInterface();
     }
 
@@ -47,6 +60,7 @@ public sealed class HistoryNpcInteraction : MonoBehaviour
 
     private void OnDestroy()
     {
+        StopInteractionAudio();
         interactAction?.Dispose();
         if (canvas != null)
             Destroy(canvas.gameObject);
@@ -55,10 +69,13 @@ public sealed class HistoryNpcInteraction : MonoBehaviour
     private void Update()
     {
         ResolvePlayerCamera();
+        float allowedDistance = interfaceWasVisible
+            ? Mathf.Max(interactionDistance, interactionExitDistance)
+            : interactionDistance;
         bool available = tourSystem != null &&
                          tourSystem.CanInteractWithNpc &&
                          playerCamera != null &&
-                         Vector3.Distance(playerCamera.transform.position, transform.position) <= interactionDistance;
+                         Vector3.Distance(playerCamera.transform.position, transform.position) <= allowedDistance;
         if (!available)
         {
             choiceOpen = false;
@@ -67,6 +84,7 @@ public sealed class HistoryNpcInteraction : MonoBehaviour
         }
 
         BuildInterface();
+        UpdateSimulationChoice();
         canvas.gameObject.SetActive(true);
         promptPanel.SetActive(!choiceOpen);
         choicePanel.SetActive(choiceOpen);
@@ -79,6 +97,15 @@ public sealed class HistoryNpcInteraction : MonoBehaviour
         if (WasInteractionPressed())
         {
             choiceOpen = !choiceOpen;
+            if (choiceOpen)
+            {
+                PositionInterface(true);
+                PlayOpeningInteractionAudio();
+            }
+            else
+            {
+                StopInteractionAudio();
+            }
             promptPanel.SetActive(!choiceOpen);
             choicePanel.SetActive(choiceOpen);
         }
@@ -86,7 +113,7 @@ public sealed class HistoryNpcInteraction : MonoBehaviour
 
     private void LateUpdate()
     {
-        if (canvas == null || !canvas.gameObject.activeSelf || playerCamera == null)
+        if (canvas == null || !canvas.gameObject.activeSelf || playerCamera == null || choiceOpen)
             return;
 
         PositionInterface(false);
@@ -175,13 +202,14 @@ public sealed class HistoryNpcInteraction : MonoBehaviour
             34f,
             new Vector2(0f, 140f),
             new Vector2(700f, 60f)).fontStyle = TMPro.FontStyles.Bold;
-        HistoryVrUiFactory.CreateButton(
+        simulationButton = HistoryVrUiFactory.CreateButton(
             choicePanel.transform,
             "Follow To Simulation Button",
             "FOLLOW ME TO SIMULATION",
             new Vector2(0f, 45f),
             new Vector2(620f, 78f),
             ChooseSimulation);
+        simulationButtonLabel = simulationButton.GetComponentInChildren<TMP_Text>(true);
         HistoryVrUiFactory.CreateButton(
             choicePanel.transform,
             "Repeat Tour Button",
@@ -204,13 +232,28 @@ public sealed class HistoryNpcInteraction : MonoBehaviour
     private void ChooseSimulation()
     {
         choiceOpen = false;
+        StopInteractionAudio();
         HideInterface();
-        tourSystem?.StartSimulationJourney();
+        if (tourSystem != null && tourSystem.IsWaitingAtSimulationEntrance)
+            tourSystem.ProceedToWorkshop();
+        else
+            tourSystem?.StartSimulationJourney();
+    }
+
+    private void UpdateSimulationChoice()
+    {
+        if (simulationButtonLabel == null)
+            return;
+
+        simulationButtonLabel.text = tourSystem != null && tourSystem.IsWaitingAtSimulationEntrance
+            ? "ENTER SIMULATION"
+            : "FOLLOW ME TO SIMULATION";
     }
 
     private void ChooseRepeatTour()
     {
         choiceOpen = false;
+        StopInteractionAudio();
         HideInterface();
         tourSystem?.RestartFromFirstStand();
     }
@@ -218,6 +261,7 @@ public sealed class HistoryNpcInteraction : MonoBehaviour
     private void CloseChoices()
     {
         choiceOpen = false;
+        StopInteractionAudio();
         if (promptPanel != null)
             promptPanel.SetActive(true);
         if (choicePanel != null)
@@ -226,6 +270,7 @@ public sealed class HistoryNpcInteraction : MonoBehaviour
 
     private void HideInterface()
     {
+        StopInteractionAudio();
         interfaceWasVisible = false;
         panelVelocity = Vector3.zero;
         if (canvas != null)
@@ -236,5 +281,47 @@ public sealed class HistoryNpcInteraction : MonoBehaviour
     {
         if (playerCamera == null || !playerCamera.isActiveAndEnabled)
             playerCamera = Camera.main;
+    }
+
+    private void EnsureInteractionAudioSource()
+    {
+        if (interactionAudioSource != null)
+            return;
+
+        GameObject audioObject = new("Marisole Interaction Audio");
+        audioObject.transform.SetParent(transform, false);
+        interactionAudioSource = audioObject.AddComponent<AudioSource>();
+        interactionAudioSource.playOnAwake = false;
+        interactionAudioSource.loop = false;
+        interactionAudioSource.spatialBlend = 1f;
+        interactionAudioSource.rolloffMode = AudioRolloffMode.Linear;
+        interactionAudioSource.minDistance = 1f;
+        interactionAudioSource.maxDistance = 8f;
+    }
+
+    private void PlayOpeningInteractionAudio()
+    {
+        if (openingInteractionAudio == null)
+            return;
+
+        EnsureInteractionAudioSource();
+        interactionAudioSource.Stop();
+        interactionAudioSource.clip = openingInteractionAudio;
+        interactionAudioSource.volume = interactionAudioVolume;
+        interactionAudioSource.Play();
+
+        mouthAnimator ??= GetComponentInChildren<NpcMouthAnimator>(true);
+        if (mouthAnimator != null)
+        {
+            mouthAnimator.SetNarrationSource(interactionAudioSource);
+            mouthAnimator.SetNarrationActive(true);
+        }
+    }
+
+    private void StopInteractionAudio()
+    {
+        if (interactionAudioSource != null)
+            interactionAudioSource.Stop();
+        mouthAnimator?.SetNarrationActive(false);
     }
 }

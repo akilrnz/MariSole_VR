@@ -1,8 +1,10 @@
+using System;
 using System.Collections;
 using TMPro;
 using UnityEngine;
 using UnityEngine.Events;
 using UnityEngine.SceneManagement;
+using Unity.XR.CoreUtils;
 
 public enum HistoryTourState
 {
@@ -79,8 +81,11 @@ public sealed class HistoryTourSystem : MonoBehaviour
     private HistoryQuizController quizController;
     private HistoryTourStop quizPendingStop;
     private HistoryNpcInteraction npcInteraction;
+    private NpcMouthAnimator activeNpcMouthAnimator;
+    private HistoryExhibitFactPresenter exhibitFactPresenter;
     private HistoryTourCompletionChoices completionChoices;
     private bool exitJourneyStarted;
+    private bool freeExplorationActive;
 
     private sealed class PanelFollowState
     {
@@ -116,8 +121,16 @@ public sealed class HistoryTourSystem : MonoBehaviour
     public bool NarrationMuted => narrationMuted;
     public float BackgroundMusicVolume => backgroundMusicVolume;
     public float NarrationVolume => narrationSource != null ? narrationSource.volume : 1f;
+    public bool IsFreeExplorationActive => freeExplorationActive;
+    public bool IsWaitingAtSimulationEntrance =>
+        CurrentState == HistoryTourState.Complete &&
+        exitJourneyStarted &&
+        (npcTourGuide == null || !npcTourGuide.IsTravelling);
+    public bool CanSkipWholeTour => CurrentState != HistoryTourState.Complete;
+    public event Action<bool> FreeExplorationChanged;
     public bool CanInteractWithNpc =>
         CurrentState == HistoryTourState.Complete &&
+        (exhibitFactPresenter == null || !exhibitFactPresenter.IsShowing) &&
         (!exitJourneyStarted || npcTourGuide == null || !npcTourGuide.IsTravelling) &&
         (completionPanel == null || !completionPanel.activeInHierarchy);
 
@@ -127,6 +140,7 @@ public sealed class HistoryTourSystem : MonoBehaviour
         EnsureBackgroundMusicSource();
         EnsureNpcTourGuide();
         EnsureCompletionChoices();
+        EnsureExhibitFactPresenter();
         quizController = GetComponent<HistoryQuizController>() ??
                          gameObject.AddComponent<HistoryQuizController>();
         ResetTourVisuals();
@@ -156,6 +170,7 @@ public sealed class HistoryTourSystem : MonoBehaviour
         if (musicFadeRoutine != null)
             StopCoroutine(musicFadeRoutine);
         narrationSource?.Stop();
+        StopNpcMouthAnimation();
         backgroundMusicSource?.Stop();
         narrationPlaybackActive = false;
     }
@@ -166,6 +181,8 @@ public sealed class HistoryTourSystem : MonoBehaviour
             StopCoroutine(sequenceRoutine);
 
         narrationSource?.Stop();
+        StopNpcMouthAnimation();
+        SetFreeExplorationActive(false);
         narrationPlaybackActive = false;
         skipCurrentNarrationRequested = false;
         exitJourneyStarted = false;
@@ -185,6 +202,23 @@ public sealed class HistoryTourSystem : MonoBehaviour
 
         skipCurrentNarrationRequested = true;
         narrationSource.Stop();
+        StopNpcMouthAnimation();
+    }
+
+    public void SkipWholeTour()
+    {
+        if (!CanSkipWholeTour)
+            return;
+
+        StopCurrentSequence(true);
+        SetFreeExplorationActive(false);
+        quizPendingStop = null;
+        quizController?.ResetSession();
+        DisableAllGuidance();
+        foreach (HistoryTourStop stop in tourStops)
+            stop?.MarkCompleted();
+
+        CompleteTour(false);
     }
 
     public void SetBackgroundMusicMuted(bool muted)
@@ -269,6 +303,10 @@ public sealed class HistoryTourSystem : MonoBehaviour
         if (CurrentState != HistoryTourState.Complete)
             return;
 
+        narrationSource?.Stop();
+        narrationPlaybackActive = false;
+        StopNpcMouthAnimation();
+        FadeBackgroundMusicTo(EffectiveBackgroundMusicVolume);
         exitJourneyStarted = false;
         if (completionPanel != null)
             completionPanel.SetActive(false);
@@ -276,6 +314,14 @@ public sealed class HistoryTourSystem : MonoBehaviour
             simulationEntranceGuidance.SetActive(false);
         npcTourGuide?.StopAtCurrentPosition();
         FaceNpcTowardPlayer();
+        SetFreeExplorationActive(true);
+        Camera camera = ResolvePlayerCamera();
+        if (camera != null)
+        {
+            XROrigin xrOrigin = camera.GetComponentInParent<XROrigin>();
+            npcTourGuide?.StartFollowing(
+                xrOrigin != null ? xrOrigin.transform : camera.transform);
+        }
     }
 
     public void StartSimulationJourney()
@@ -284,6 +330,8 @@ public sealed class HistoryTourSystem : MonoBehaviour
             return;
 
         StopCurrentSequence(true);
+        SetFreeExplorationActive(false);
+        npcTourGuide?.StopFollowing();
         exitJourneyStarted = true;
         if (completionPanel != null)
             completionPanel.SetActive(false);
@@ -302,6 +350,8 @@ public sealed class HistoryTourSystem : MonoBehaviour
             return;
 
         StopCurrentSequence(true);
+        SetFreeExplorationActive(false);
+        npcTourGuide?.StopFollowing();
         exitJourneyStarted = false;
         narrationPlaybackActive = false;
         skipCurrentNarrationRequested = false;
@@ -390,7 +440,9 @@ public sealed class HistoryTourSystem : MonoBehaviour
             yield return null;
 
         FaceNpcTowardPlayer();
+        StartNpcMouthAnimation(ResolveMouthAnimator(stop));
         yield return PlayClip(stop.Narration);
+        StopNpcMouthAnimation();
 
         bool wasSkipped = skipCurrentNarrationRequested;
         skipCurrentNarrationRequested = false;
@@ -513,6 +565,7 @@ public sealed class HistoryTourSystem : MonoBehaviour
 
     private void ActivateStop(int stopIndex)
     {
+        StopNpcMouthAnimation();
         DisableAllGuidance();
 
         if (stopIndex >= tourStops.Length)
@@ -535,12 +588,14 @@ public sealed class HistoryTourSystem : MonoBehaviour
         npcTourGuide?.MoveToStop(stop);
     }
 
-    private void CompleteTour()
+    private void CompleteTour(bool playCompletionNarration = true)
     {
+        SetFreeExplorationActive(false);
         currentStopIndex = tourStops.Length;
         CurrentState = HistoryTourState.Complete;
         exitJourneyStarted = false;
         narrationSource?.Stop();
+        StopNpcMouthAnimation();
 
         if (completionText != null)
             completionText.text = completionMessage;
@@ -554,7 +609,13 @@ public sealed class HistoryTourSystem : MonoBehaviour
         npcTourGuide?.StopAtCurrentPosition();
         FaceNpcTowardPlayer();
 
-        sequenceRoutine = StartCoroutine(RunCompletionNarration());
+        if (playCompletionNarration && completionNarration != null)
+            sequenceRoutine = StartCoroutine(RunCompletionNarration());
+        else
+        {
+            sequenceRoutine = null;
+            onTourCompleted?.Invoke();
+        }
     }
 
     private IEnumerator RunCompletionNarration()
@@ -882,6 +943,7 @@ public sealed class HistoryTourSystem : MonoBehaviour
 
     private void ResetTourVisuals()
     {
+        SetFreeExplorationActive(false);
         currentStopIndex = -1;
         quizPendingStop = null;
         quizController?.ResetSession();
@@ -911,6 +973,7 @@ public sealed class HistoryTourSystem : MonoBehaviour
             return;
 
         narrationSource?.Stop();
+        StopNpcMouthAnimation();
         narrationPlaybackActive = false;
         FadeBackgroundMusicTo(EffectiveBackgroundMusicVolume);
     }
@@ -982,11 +1045,57 @@ public sealed class HistoryTourSystem : MonoBehaviour
         npcInteraction.Configure(this);
     }
 
+    private NpcMouthAnimator ResolveMouthAnimator(HistoryTourStop stop)
+    {
+        if (stop != null && stop.NpcMouthAnimator != null)
+            return stop.NpcMouthAnimator;
+
+        return npcTourGuide != null
+            ? npcTourGuide.GetComponentInChildren<NpcMouthAnimator>(true)
+            : null;
+    }
+
+    private void StartNpcMouthAnimation(NpcMouthAnimator mouthAnimator)
+    {
+        StopNpcMouthAnimation();
+        activeNpcMouthAnimator = mouthAnimator;
+        if (activeNpcMouthAnimator == null)
+            return;
+
+        activeNpcMouthAnimator.SetNarrationSource(narrationSource);
+        activeNpcMouthAnimator.SetNarrationActive(true);
+    }
+
+    private void StopNpcMouthAnimation()
+    {
+        if (activeNpcMouthAnimator != null)
+            activeNpcMouthAnimator.SetNarrationActive(false);
+        activeNpcMouthAnimator = null;
+    }
+
     private void EnsureCompletionChoices()
     {
         completionChoices = GetComponent<HistoryTourCompletionChoices>() ??
                             gameObject.AddComponent<HistoryTourCompletionChoices>();
         completionChoices.Configure(this, completionPanel);
+    }
+
+    private void EnsureExhibitFactPresenter()
+    {
+        exhibitFactPresenter = GetComponent<HistoryExhibitFactPresenter>() ??
+                               gameObject.AddComponent<HistoryExhibitFactPresenter>();
+        exhibitFactPresenter.Configure(this);
+    }
+
+    private void SetFreeExplorationActive(bool active)
+    {
+        if (freeExplorationActive == active)
+            return;
+
+        freeExplorationActive = active;
+        if (!active)
+            exhibitFactPresenter?.Hide();
+        FreeExplorationChanged?.Invoke(active);
     }
 
     private void FaceNpcTowardPlayer()
