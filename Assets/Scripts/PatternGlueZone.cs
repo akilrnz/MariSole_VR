@@ -269,3 +269,260 @@ public sealed class PatternGlueZone : MonoBehaviour
         candidate != null &&
         candidate.name.StartsWith("GluePoint", StringComparison.OrdinalIgnoreCase);
 }
+
+/// <summary>
+/// Builds the two lasting glue stages from the authored StretchedPoint# meshes.
+/// The generated points are runtime guides, so adding another finished stretch
+/// point automatically extends both glue zones without scene-specific setup.
+/// </summary>
+public static class LastingGluePointBootstrap
+{
+    private const string FinishedPointsName = "StretchPointsFinished";
+    private const string GlueContainerName = "GlueZone";
+    private const string LastingMarginZoneName = "LastingMarginGlue";
+    private const string SoleBondZoneName = "SoleBondGlue";
+    private const float GluePointWorldSize = 0.018f;
+    private const float SurfaceOffset = 0.004f;
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+    private static void RegisterSceneBootstrap()
+    {
+        SceneManager.sceneLoaded -= OnSceneLoaded;
+        SceneManager.sceneLoaded += OnSceneLoaded;
+    }
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+    private static void InitializeLoadedScene() => BuildSceneGluePoints();
+
+    private static void OnSceneLoaded(Scene scene, LoadSceneMode mode) =>
+        BuildSceneGluePoints();
+
+    private static void BuildSceneGluePoints()
+    {
+        foreach (Transform candidate in UnityEngine.Object.FindObjectsByType<Transform>(
+                     FindObjectsInactive.Include,
+                     FindObjectsSortMode.None))
+        {
+            if (candidate == null || !candidate.name.Equals(
+                    FinishedPointsName,
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            Transform lastingRoot = candidate.parent != null
+                ? candidate.parent
+                : candidate;
+            EnsureForRoot(lastingRoot);
+        }
+    }
+
+    public static void EnsureForRoot(Transform lastingRoot)
+    {
+        if (lastingRoot == null)
+            return;
+
+        Transform finishedContainer = null;
+        foreach (Transform candidate in lastingRoot.GetComponentsInChildren<Transform>(true))
+        {
+            if (candidate.name.Equals(FinishedPointsName, StringComparison.OrdinalIgnoreCase))
+            {
+                finishedContainer = candidate;
+                break;
+            }
+        }
+        if (finishedContainer == null)
+            return;
+
+        List<(int index, Transform point)> finishedPoints =
+            CollectFinishedPoints(finishedContainer);
+        if (finishedPoints.Count == 0)
+            return;
+
+        Transform glueContainer = FindOrCreateChild(lastingRoot, GlueContainerName);
+        CreateOrRefreshZone(
+            glueContainer,
+            LastingMarginZoneName,
+            finishedPoints,
+            lastingRoot.up);
+        CreateOrRefreshZone(
+            glueContainer,
+            SoleBondZoneName,
+            finishedPoints,
+            lastingRoot.up);
+
+        Debug.Log(
+            $"Created lasting glue guides from {finishedPoints.Count} " +
+            $"finished stretch point(s) under {lastingRoot.name}. " +
+            $"Prime stretch indices require {LastingPointRules.CountPrimeIndices(finishedPoints.Count)} nail(s).",
+            lastingRoot);
+    }
+
+    private static List<(int index, Transform point)> CollectFinishedPoints(
+        Transform container)
+    {
+        List<(int index, Transform point)> result = new();
+        foreach (Transform child in container)
+        {
+            if (TryReadTrailingNumber(child.name, out int index))
+                result.Add((index, child));
+        }
+        result.Sort((a, b) => a.index.CompareTo(b.index));
+        return result;
+    }
+
+    private static void CreateOrRefreshZone(
+        Transform glueContainer,
+        string zoneName,
+        List<(int index, Transform point)> finishedPoints,
+        Vector3 lastingUp)
+    {
+        Transform zone = FindOrCreateChild(glueContainer, zoneName);
+        foreach ((int index, Transform source) in finishedPoints)
+        {
+            string pointName = $"GluePoint{index:00}";
+            Transform gluePoint = zone.Find(pointName);
+            if (gluePoint == null)
+                gluePoint = CreateGluePoint(zone, pointName);
+
+            gluePoint.position = ResolveMarginPosition(source, lastingUp);
+            SetWorldScale(gluePoint, Vector3.one * GluePointWorldSize);
+        }
+
+        PatternGlueZone glueZone = zone.GetComponent<PatternGlueZone>();
+        if (glueZone == null)
+            glueZone = zone.gameObject.AddComponent<PatternGlueZone>();
+        glueZone.Deactivate();
+    }
+
+    private static Transform CreateGluePoint(Transform parent, string pointName)
+    {
+        GameObject marker = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+        marker.name = pointName;
+        marker.transform.SetParent(parent, true);
+
+        Collider markerCollider = marker.GetComponent<Collider>();
+        if (markerCollider != null)
+        {
+            markerCollider.enabled = false;
+            UnityEngine.Object.Destroy(markerCollider);
+        }
+
+        Renderer markerRenderer = marker.GetComponent<Renderer>();
+        if (markerRenderer != null)
+            GluingPatternSlot.SetGuideColor(
+                markerRenderer,
+                new Color(0.10f, 0.75f, 1f, 1f));
+
+        return marker.transform;
+    }
+
+    private static Vector3 ResolveMarginPosition(
+        Transform finishedPoint,
+        Vector3 lastingUp)
+    {
+        if (!TryGetRendererBounds(finishedPoint, out Bounds bounds))
+            return finishedPoint.position;
+
+        Vector3 up = lastingUp.sqrMagnitude > 0.0001f
+            ? lastingUp.normalized
+            : Vector3.up;
+        Vector3 extents = bounds.extents;
+        float projectedRadius =
+            Mathf.Abs(up.x) * extents.x +
+            Mathf.Abs(up.y) * extents.y +
+            Mathf.Abs(up.z) * extents.z;
+        return bounds.center - up * projectedRadius + up * SurfaceOffset;
+    }
+
+    private static bool TryGetRendererBounds(Transform root, out Bounds bounds)
+    {
+        bounds = default;
+        bool found = false;
+        foreach (Renderer renderer in root.GetComponentsInChildren<Renderer>(true))
+        {
+            if (renderer == null)
+                continue;
+            if (!found)
+            {
+                bounds = renderer.bounds;
+                found = true;
+            }
+            else
+            {
+                bounds.Encapsulate(renderer.bounds);
+            }
+        }
+        return found;
+    }
+
+    private static Transform FindOrCreateChild(Transform parent, string childName)
+    {
+        Transform existing = null;
+        foreach (Transform child in parent)
+        {
+            if (child.name.Equals(childName, StringComparison.OrdinalIgnoreCase))
+            {
+                existing = child;
+                break;
+            }
+        }
+        if (existing != null)
+            return existing;
+
+        Transform created = new GameObject(childName).transform;
+        created.SetParent(parent, false);
+        return created;
+    }
+
+    private static bool TryReadTrailingNumber(string objectName, out int number)
+    {
+        number = 0;
+        if (string.IsNullOrWhiteSpace(objectName))
+            return false;
+
+        int start = objectName.Length;
+        while (start > 0 && char.IsDigit(objectName[start - 1]))
+            start--;
+        return start < objectName.Length &&
+               int.TryParse(objectName[start..], out number) &&
+               number > 0;
+    }
+
+    private static void SetWorldScale(Transform target, Vector3 worldScale)
+    {
+        Vector3 parentScale = target.parent != null
+            ? target.parent.lossyScale
+            : Vector3.one;
+        target.localScale = new Vector3(
+            worldScale.x / Mathf.Max(0.0001f, Mathf.Abs(parentScale.x)),
+            worldScale.y / Mathf.Max(0.0001f, Mathf.Abs(parentScale.y)),
+            worldScale.z / Mathf.Max(0.0001f, Mathf.Abs(parentScale.z)));
+    }
+}
+
+/// <summary>
+/// Shared lasting rules. Prime-numbered stretch points are the authored nail
+/// milestones, allowing the nail count to scale with the number of points.
+/// </summary>
+public static class LastingPointRules
+{
+    public static bool RequiresNail(int stretchPointIndex)
+    {
+        if (stretchPointIndex < 2)
+            return false;
+        for (int divisor = 2; divisor * divisor <= stretchPointIndex; divisor++)
+            if (stretchPointIndex % divisor == 0)
+                return false;
+        return true;
+    }
+
+    public static int CountPrimeIndices(int stretchPointCount)
+    {
+        int count = 0;
+        for (int index = 1; index <= stretchPointCount; index++)
+            if (RequiresNail(index))
+                count++;
+        return count;
+    }
+}

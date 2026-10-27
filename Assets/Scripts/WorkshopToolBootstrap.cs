@@ -62,12 +62,156 @@ public static class WorkshopToolBootstrap
             }
 
             if (IsScissors(candidate.name) || IsGlueBrush(candidate.name) ||
-                IsRugby(candidate.name))
+                IsRugby(candidate.name) || IsLastingPlier(candidate.name))
                 toolRoots.Add(ResolveToolRoot(candidate));
         }
 
         foreach (GameObject toolRoot in toolRoots)
             ConfigureTool(toolRoot);
+
+        ConfigureLastingTableSurfaces(transforms);
+        ConfigureHammerAndNails(transforms);
+    }
+
+    private static void ConfigureLastingTableSurfaces(Transform[] transforms)
+    {
+        foreach (Transform candidate in transforms)
+        {
+            if (candidate == null || candidate.name.IndexOf(
+                    "LastingTable",
+                    StringComparison.OrdinalIgnoreCase) < 0)
+                continue;
+            EnsureLastingWorkSurface(candidate);
+        }
+    }
+
+    private static void EnsureLastingWorkSurface(Transform tableRoot)
+    {
+        const string surfaceName = "Lasting Work Surface Collider";
+        if (tableRoot.Find(surfaceName) != null)
+            return;
+
+        Renderer[] renderers = tableRoot.GetComponentsInChildren<Renderer>(true);
+        if (renderers.Length == 0)
+            return;
+        Bounds bounds = renderers[0].bounds;
+        for (int i = 1; i < renderers.Length; i++)
+            bounds.Encapsulate(renderers[i].bounds);
+
+        GameObject surface = new(surfaceName);
+        surface.transform.SetParent(tableRoot, true);
+        surface.transform.position = new Vector3(
+            bounds.center.x,
+            bounds.max.y - 0.02f,
+            bounds.center.z);
+        surface.transform.rotation = Quaternion.identity;
+        Vector3 parentScale = tableRoot.lossyScale;
+        surface.transform.localScale = new Vector3(
+            1f / Mathf.Max(0.0001f, Mathf.Abs(parentScale.x)),
+            1f / Mathf.Max(0.0001f, Mathf.Abs(parentScale.y)),
+            1f / Mathf.Max(0.0001f, Mathf.Abs(parentScale.z)));
+        BoxCollider collider = surface.AddComponent<BoxCollider>();
+        collider.isTrigger = false;
+        collider.center = Vector3.zero;
+        collider.size = new Vector3(
+            Mathf.Max(0.25f, bounds.size.x),
+            0.08f,
+            Mathf.Max(0.25f, bounds.size.z));
+        Debug.Log($"Added solid work surface to {tableRoot.name}.", tableRoot);
+    }
+
+    private static void ConfigureHammerAndNails(Transform[] transforms)
+    {
+        Transform hammer = null;
+        Transform nailBox = null;
+        foreach (Transform candidate in transforms)
+        {
+            if (candidate == null)
+                continue;
+            if (candidate.name.Equals("Hammer", StringComparison.OrdinalIgnoreCase))
+                hammer = candidate;
+            else if (candidate.name.Equals("NailBox", StringComparison.OrdinalIgnoreCase))
+                nailBox = candidate;
+        }
+
+        if (hammer != null)
+        {
+            XRGrabInteractable hammerGrab = ConfigureSimplePickup(hammer.gameObject, true);
+            WorkshopDetachOnGrab detach = hammer.GetComponent<WorkshopDetachOnGrab>() ??
+                                          hammer.gameObject.AddComponent<WorkshopDetachOnGrab>();
+            detach.Configure(hammerGrab);
+            WorkshopHammerController hammerController =
+                hammer.GetComponent<WorkshopHammerController>() ??
+                hammer.gameObject.AddComponent<WorkshopHammerController>();
+            hammerController.Configure(hammerGrab);
+            Debug.Log("Configured Hammer as a grabbable lasting tool.", hammer);
+        }
+        if (nailBox == null)
+            return;
+
+        foreach (Transform nail in nailBox)
+        {
+            if (!nail.name.StartsWith("Nail", StringComparison.OrdinalIgnoreCase))
+                continue;
+            XRGrabInteractable grab = ConfigureSimplePickup(nail.gameObject, false);
+            EnsureMinimumGrabSize(nail.gameObject, 0.03f);
+            WorkshopNailPickup pickup = nail.GetComponent<WorkshopNailPickup>() ??
+                                        nail.gameObject.AddComponent<WorkshopNailPickup>();
+            pickup.Configure(grab);
+        }
+        Debug.Log($"Configured {nailBox.childCount} NailBox child objects for pickup.", nailBox);
+    }
+
+    private static XRGrabInteractable ConfigureSimplePickup(
+        GameObject target,
+        bool useGravity)
+    {
+        Rigidbody body = target.GetComponent<Rigidbody>() ?? target.AddComponent<Rigidbody>();
+        body.useGravity = useGravity;
+        body.isKinematic = !useGravity;
+        body.interpolation = RigidbodyInterpolation.Interpolate;
+        body.collisionDetectionMode = useGravity
+            ? CollisionDetectionMode.ContinuousDynamic
+            : CollisionDetectionMode.ContinuousSpeculative;
+
+        BoxCollider collider = target.GetComponent<BoxCollider>() ?? AddBoundsCollider(target);
+        if (collider != null)
+        {
+            collider.enabled = true;
+            collider.isTrigger = false;
+        }
+
+        XRGrabInteractable grab = target.GetComponent<XRGrabInteractable>() ??
+                                  target.AddComponent<XRGrabInteractable>();
+        grab.colliders.Clear();
+        if (collider != null)
+            grab.colliders.Add(collider);
+        grab.movementType = XRBaseInteractable.MovementType.Kinematic;
+        grab.throwOnDetach = false;
+        grab.useDynamicAttach = true;
+        grab.matchAttachPosition = true;
+        grab.matchAttachRotation = false;
+        grab.snapToColliderVolume = true;
+        grab.reinitializeDynamicAttachEverySingleGrab = true;
+        grab.attachEaseInTime = 0f;
+        grab.enabled = true;
+
+        WorkshopToolRecovery recovery = target.GetComponent<WorkshopToolRecovery>() ??
+                                        target.AddComponent<WorkshopToolRecovery>();
+        recovery.Configure(null, 1.5f, 2f, true, false);
+        return grab;
+    }
+
+    private static void EnsureMinimumGrabSize(GameObject target, float minimumWorldSize)
+    {
+        BoxCollider collider = target.GetComponent<BoxCollider>();
+        if (collider == null)
+            return;
+        Vector3 scale = target.transform.lossyScale;
+        collider.size = new Vector3(
+            Mathf.Max(collider.size.x, minimumWorldSize / Mathf.Max(0.0001f, Mathf.Abs(scale.x))),
+            Mathf.Max(collider.size.y, minimumWorldSize / Mathf.Max(0.0001f, Mathf.Abs(scale.y))),
+            Mathf.Max(collider.size.z, minimumWorldSize / Mathf.Max(0.0001f, Mathf.Abs(scale.z))));
     }
 
     private static bool IsScissors(string objectName)
@@ -93,6 +237,16 @@ public static class WorkshopToolBootstrap
                objectName.IndexOf("patch", StringComparison.OrdinalIgnoreCase) < 0;
     }
 
+    private static bool IsLastingPlier(string objectName)
+    {
+        if (IsDecorativeToolObject(objectName))
+            return false;
+        string normalized = objectName.Replace(" ", string.Empty)
+            .Replace("_", string.Empty);
+        return normalized.IndexOf("lastingplier", StringComparison.OrdinalIgnoreCase) >= 0 ||
+               normalized.IndexOf("lastingpier", StringComparison.OrdinalIgnoreCase) >= 0;
+    }
+
     private static bool IsDecorativeToolObject(string objectName)
     {
         return objectName.IndexOf("label", StringComparison.OrdinalIgnoreCase) >= 0 ||
@@ -114,7 +268,8 @@ public static class WorkshopToolBootstrap
 
         Transform root = candidate;
         while (root.parent != null &&
-               (IsScissors(root.parent.name) || IsGlueBrush(root.parent.name)))
+               (IsScissors(root.parent.name) || IsGlueBrush(root.parent.name) ||
+                IsLastingPlier(root.parent.name)))
         {
             root = root.parent;
         }
@@ -130,13 +285,24 @@ public static class WorkshopToolBootstrap
         bool isScissors = IsScissors(toolRoot.name);
         bool isBrush = IsGlueBrush(toolRoot.name);
         bool isRugby = IsRugby(toolRoot.name);
+        bool isLastingPlier = IsLastingPlier(toolRoot.name);
+
+        if (isLastingPlier)
+        {
+            Transform jawPoint = FindDescendant(toolRoot.transform, "JawPoint");
+            if (jawPoint != null)
+            {
+                foreach (Collider jawCollider in jawPoint.GetComponents<Collider>())
+                    jawCollider.isTrigger = true;
+            }
+        }
 
         Rigidbody body = toolRoot.GetComponent<Rigidbody>();
         if (body == null)
             body = toolRoot.AddComponent<Rigidbody>();
 
         body.useGravity = true;
-        if (isScissors || isBrush || isRugby)
+        if (isScissors || isBrush || isRugby || isLastingPlier)
             body.isKinematic = false;
         body.interpolation = RigidbodyInterpolation.Interpolate;
         body.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
@@ -179,6 +345,13 @@ public static class WorkshopToolBootstrap
             accessory.Configure(grabInteractable);
         }
 
+
+        if (isLastingPlier)
+        {
+            ConfigureLastingPlier(toolRoot, grabInteractable, recovery);
+            return;
+        }
+
         if (!isScissors)
             return;
 
@@ -208,6 +381,70 @@ public static class WorkshopToolBootstrap
             scissors = toolRoot.AddComponent<ScissorsPrimaryButton>();
 
         scissors.Configure(grabInteractable);
+    }
+
+    private static void ConfigureLastingPlier(
+        GameObject toolRoot,
+        XRGrabInteractable grabInteractable,
+        WorkshopToolRecovery recovery)
+    {
+        Transform grabPoint = FindDescendant(toolRoot.transform, "GrabPoint");
+        Transform jawPoint = FindDescendant(toolRoot.transform, "JawPoint");
+        if (grabPoint != null)
+        {
+            Transform attachPose = grabPoint.Find("Lasting Plier Attach Pose");
+            if (attachPose == null)
+            {
+                attachPose = new GameObject("Lasting Plier Attach Pose").transform;
+                attachPose.SetParent(grabPoint, false);
+            }
+            attachPose.localPosition = Vector3.zero;
+            if (jawPoint != null)
+            {
+                Vector3 forward = jawPoint.position - grabPoint.position;
+                if (forward.sqrMagnitude > 0.000001f)
+                {
+                    Vector3 up = toolRoot.transform.up;
+                    if (Mathf.Abs(Vector3.Dot(forward.normalized, up.normalized)) > 0.95f)
+                        up = toolRoot.transform.right;
+                    attachPose.rotation = Quaternion.LookRotation(forward.normalized, up);
+                }
+            }
+            grabInteractable.attachTransform = attachPose;
+            grabInteractable.useDynamicAttach = false;
+            grabInteractable.matchAttachPosition = true;
+            grabInteractable.matchAttachRotation = true;
+            grabInteractable.snapToColliderVolume = false;
+            grabInteractable.throwOnDetach = false;
+        }
+        else
+        {
+            Debug.LogWarning(
+                "LastingPlier: no GrabPoint was found; using the model origin.",
+                toolRoot);
+        }
+
+        // JawPoint is only a contact reference. Register one stable collider
+        // around the complete tool so XR cannot select the plier from its jaw.
+        BoxCollider bodyCollider = toolRoot.GetComponent<BoxCollider>();
+        if (bodyCollider == null)
+            bodyCollider = AddBoundsCollider(toolRoot);
+        if (bodyCollider != null)
+        {
+            bodyCollider.enabled = true;
+            bodyCollider.isTrigger = false;
+            grabInteractable.colliders.Clear();
+            grabInteractable.colliders.Add(bodyCollider);
+        }
+
+        Transform lastingTable = GameObject.Find("LastingTable")?.transform ??
+                                 GameObject.Find("LastingTable2")?.transform;
+        recovery.Configure(lastingTable, 1.5f, 2f, true, true);
+
+        LastingPlierController controller =
+            toolRoot.GetComponent<LastingPlierController>() ??
+            toolRoot.AddComponent<LastingPlierController>();
+        controller.Configure(grabInteractable);
     }
 
     private static void ConfigureBrushGrab(
@@ -434,6 +671,493 @@ public static class WorkshopToolBootstrap
                toolCollider.enabled &&
                toolCollider.gameObject.activeInHierarchy &&
                !toolCollider.isTrigger;
+    }
+}
+
+/// <summary>
+/// Holds the lasting plier with Grip and operates its jaws with the index
+/// trigger. The authored TopPivot and BottomPivot poses are treated as open;
+/// both rotate around their local Y axes toward the closed pose.
+/// </summary>
+[DisallowMultipleComponent]
+public sealed class LastingPlierController : MonoBehaviour
+{
+    [SerializeField, Min(0.1f)] private float animationSpeed = 7f;
+    [SerializeField] private Vector3 topOpenPosition = Vector3.zero;
+    [SerializeField] private Vector3 topOpenEuler = Vector3.zero;
+    [SerializeField] private Vector3 bottomOpenPosition = Vector3.zero;
+    [SerializeField] private Vector3 bottomOpenEuler = Vector3.zero;
+    [SerializeField] private Vector3 boltOpenPosition =
+        new(0.00337607f, -0.001200687f, 0.0003333597f);
+    [SerializeField] private Vector3 topClosedPosition =
+        new(-0.00012f, 0f, 0.00024f);
+    [SerializeField] private Vector3 topClosedEuler = new(0f, -0.339f, 0f);
+    [SerializeField] private Vector3 bottomClosedPosition =
+        new(0f, 0f, -0.00001f);
+    [SerializeField] private Vector3 bottomClosedEuler = new(0f, -6.549f, 0f);
+    [SerializeField] private Vector3 boltClosedPosition =
+        new(0.0033f, -0.001200687f, 0.00075f);
+
+    public event Action<LastingPlierController> Closed;
+    public event Action<LastingPlierController> Opened;
+
+    private XRGrabInteractable grabInteractable;
+    private Transform topPivot;
+    private Transform bottomPivot;
+    private Transform bolt;
+    private Vector3 topOpenLocalPosition;
+    private Vector3 bottomOpenLocalPosition;
+    private Vector3 boltOpenLocalPosition;
+    private Vector3 topClosedLocalPosition;
+    private Vector3 bottomClosedLocalPosition;
+    private Vector3 boltClosedLocalPosition;
+    private Quaternion topOpenRotation;
+    private Quaternion bottomOpenRotation;
+    private Quaternion topClosedRotation;
+    private Quaternion bottomClosedRotation;
+    private InputDevice heldController;
+    private XRNode heldNode;
+    private bool isHeld;
+    private bool isTriggerPressed;
+    private bool closeEventSent;
+    private float closeAmount;
+
+    public bool IsHeld => isHeld;
+    public bool IsClosed => isHeld && isTriggerPressed && closeAmount >= 0.82f;
+    public Transform JawPoint { get; private set; }
+
+    public void Configure(XRGrabInteractable interactable)
+    {
+        if (grabInteractable != interactable)
+        {
+            Unsubscribe();
+            grabInteractable = interactable;
+            Subscribe();
+        }
+        ResolveAuthoredParts();
+        ApplyPose();
+    }
+
+    public void SendHapticImpulse(float amplitude, float duration)
+    {
+        if (!isHeld || !heldController.isValid)
+            return;
+        if (heldController.TryGetHapticCapabilities(out HapticCapabilities capabilities) &&
+            capabilities.supportsImpulse)
+        {
+            heldController.SendHapticImpulse(
+                0u,
+                Mathf.Clamp01(amplitude),
+                Mathf.Max(0f, duration));
+        }
+    }
+
+    private void OnEnable()
+    {
+        grabInteractable ??= GetComponent<XRGrabInteractable>();
+        ResolveAuthoredParts();
+        Subscribe();
+        ApplyPose();
+    }
+
+    private void OnDisable()
+    {
+        Unsubscribe();
+        isHeld = false;
+        isTriggerPressed = false;
+        closeEventSent = false;
+        heldController = default;
+    }
+
+    private void Update()
+    {
+        bool triggerNow = isHeld && ReadIndexTrigger();
+        if (!triggerNow && isTriggerPressed)
+        {
+            closeEventSent = false;
+            Opened?.Invoke(this);
+        }
+        isTriggerPressed = triggerNow;
+
+        float target = isTriggerPressed ? 1f : 0f;
+        closeAmount = Mathf.MoveTowards(
+            closeAmount,
+            target,
+            animationSpeed * Time.deltaTime);
+        ApplyPose();
+
+        if (isTriggerPressed && closeAmount >= 0.82f && !closeEventSent)
+        {
+            closeEventSent = true;
+            Closed?.Invoke(this);
+        }
+    }
+
+    private void ResolveAuthoredParts()
+    {
+        if (topPivot != null && bottomPivot != null && bolt != null && JawPoint != null)
+            return;
+
+        topPivot = FindChild("TopPivot");
+        bottomPivot = FindChild("BottomPivot");
+        bolt = FindChild("bolt");
+        JawPoint = FindChild("JawPoint");
+        if (topPivot == null || bottomPivot == null || bolt == null || JawPoint == null)
+        {
+            Debug.LogError(
+                "LastingPlier needs TopPivot, BottomPivot, bolt, and JawPoint children.",
+                this);
+            enabled = false;
+            return;
+        }
+
+        topOpenLocalPosition = topOpenPosition;
+        bottomOpenLocalPosition = bottomOpenPosition;
+        boltOpenLocalPosition = boltOpenPosition;
+        topClosedLocalPosition = topClosedPosition;
+        bottomClosedLocalPosition = bottomClosedPosition;
+        boltClosedLocalPosition = boltClosedPosition;
+        topOpenRotation = Quaternion.Euler(topOpenEuler);
+        topClosedRotation = Quaternion.Euler(topClosedEuler);
+        bottomOpenRotation = Quaternion.Euler(bottomOpenEuler);
+        bottomClosedRotation = Quaternion.Euler(bottomClosedEuler);
+    }
+
+    private Transform FindChild(string childName)
+    {
+        foreach (Transform candidate in GetComponentsInChildren<Transform>(true))
+        {
+            if (candidate != transform &&
+                candidate.name.Equals(childName, StringComparison.OrdinalIgnoreCase))
+                return candidate;
+        }
+        return null;
+    }
+
+    private void ApplyPose()
+    {
+        if (topPivot == null || bottomPivot == null)
+            return;
+        topPivot.localPosition = Vector3.Lerp(
+            topOpenLocalPosition,
+            topClosedLocalPosition,
+            closeAmount);
+        bottomPivot.localPosition = Vector3.Lerp(
+            bottomOpenLocalPosition,
+            bottomClosedLocalPosition,
+            closeAmount);
+        if (bolt != null)
+        {
+            bolt.localPosition = Vector3.Lerp(
+                boltOpenLocalPosition,
+                boltClosedLocalPosition,
+                closeAmount);
+        }
+        topPivot.localRotation = Quaternion.Slerp(
+            topOpenRotation,
+            topClosedRotation,
+            closeAmount);
+        bottomPivot.localRotation = Quaternion.Slerp(
+            bottomOpenRotation,
+            bottomClosedRotation,
+            closeAmount);
+    }
+
+    private void Subscribe()
+    {
+        if (grabInteractable == null)
+            return;
+        grabInteractable.selectEntered.RemoveListener(OnGrabbed);
+        grabInteractable.selectExited.RemoveListener(OnReleased);
+        grabInteractable.selectEntered.AddListener(OnGrabbed);
+        grabInteractable.selectExited.AddListener(OnReleased);
+    }
+
+    private void Unsubscribe()
+    {
+        if (grabInteractable == null)
+            return;
+        grabInteractable.selectEntered.RemoveListener(OnGrabbed);
+        grabInteractable.selectExited.RemoveListener(OnReleased);
+    }
+
+    private void OnGrabbed(SelectEnterEventArgs args)
+    {
+        isHeld = true;
+        heldNode = args.interactorObject.handedness == InteractorHandedness.Left
+            ? XRNode.LeftHand
+            : XRNode.RightHand;
+        heldController = InputDevices.GetDeviceAtXRNode(heldNode);
+        isTriggerPressed = false;
+        closeEventSent = false;
+        closeAmount = 0f;
+        ApplyPose();
+    }
+
+    private void OnReleased(SelectExitEventArgs args)
+    {
+        bool wasClosed = isTriggerPressed || closeAmount > 0.1f;
+        isHeld = false;
+        isTriggerPressed = false;
+        closeEventSent = false;
+        heldController = default;
+        if (wasClosed)
+            Opened?.Invoke(this);
+    }
+
+    private bool ReadIndexTrigger()
+    {
+        if (!heldController.isValid)
+            heldController = InputDevices.GetDeviceAtXRNode(heldNode);
+        return heldController.TryGetFeatureValue(
+            CommonUsages.triggerButton,
+            out bool pressed) && pressed;
+    }
+}
+
+/// <summary>
+/// Makes each displayed Nail in NailBox an independent pickup and leaves an
+/// identical replacement at its authored slot, so testing never exhausts the
+/// box.
+/// </summary>
+[DisallowMultipleComponent]
+public sealed class WorkshopNailPickup : MonoBehaviour
+{
+    public static event Action<WorkshopNailPickup> ReleasedAny;
+
+    private XRGrabInteractable grab;
+    private Transform spawnParent;
+    private Vector3 spawnLocalPosition;
+    private Quaternion spawnLocalRotation;
+    private Vector3 spawnLocalScale;
+    private bool hasSpawnPose;
+    private bool replacementCreated;
+
+    public bool IsHeld => grab != null && grab.isSelected;
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetStatics() => ReleasedAny = null;
+
+    private void OnEnable()
+    {
+        XRGrabInteractable interactable = GetComponent<XRGrabInteractable>();
+        if (interactable != null)
+            Configure(interactable);
+    }
+
+    public void Configure(XRGrabInteractable interactable)
+    {
+        grab = interactable;
+        if (!hasSpawnPose)
+        {
+            spawnParent = transform.parent;
+            spawnLocalPosition = transform.localPosition;
+            spawnLocalRotation = transform.localRotation;
+            spawnLocalScale = transform.localScale;
+            hasSpawnPose = true;
+        }
+        if (grab == null)
+            return;
+        grab.selectEntered.RemoveListener(OnSelected);
+        grab.selectExited.RemoveListener(OnReleased);
+        grab.selectEntered.AddListener(OnSelected);
+        grab.selectExited.AddListener(OnReleased);
+    }
+
+    private void OnDestroy()
+    {
+        if (grab == null)
+            return;
+        grab.selectEntered.RemoveListener(OnSelected);
+        grab.selectExited.RemoveListener(OnReleased);
+    }
+
+    private void OnSelected(SelectEnterEventArgs args)
+    {
+        if (!replacementCreated && spawnParent != null)
+        {
+            replacementCreated = true;
+            GameObject replacement = Instantiate(gameObject, spawnParent);
+            replacement.name = gameObject.name;
+            replacement.transform.localPosition = spawnLocalPosition;
+            replacement.transform.localRotation = spawnLocalRotation;
+            replacement.transform.localScale = spawnLocalScale;
+            WorkshopNailPickup replacementPickup =
+                replacement.GetComponent<WorkshopNailPickup>();
+            replacementPickup.replacementCreated = false;
+            replacementPickup.hasSpawnPose = false;
+            XRGrabInteractable replacementGrab =
+                replacement.GetComponent<XRGrabInteractable>();
+            replacementPickup.Configure(replacementGrab);
+        }
+
+        transform.SetParent(null, true);
+        Rigidbody body = GetComponent<Rigidbody>();
+        if (body != null)
+        {
+            body.useGravity = false;
+            body.isKinematic = true;
+        }
+    }
+
+    private void OnReleased(SelectExitEventArgs args)
+    {
+        Rigidbody body = GetComponent<Rigidbody>();
+        if (body == null)
+            return;
+        body.useGravity = true;
+        body.isKinematic = false;
+        body.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
+        ReleasedAny?.Invoke(this);
+    }
+
+    public void SnapTo(Transform newParent, Vector3 position, Quaternion rotation)
+    {
+        if (grab != null)
+            grab.enabled = false;
+        transform.SetParent(newParent, true);
+        transform.SetPositionAndRotation(position, rotation);
+        Rigidbody body = GetComponent<Rigidbody>();
+        if (body == null)
+            return;
+        body.linearVelocity = Vector3.zero;
+        body.angularVelocity = Vector3.zero;
+        body.useGravity = false;
+        body.isKinematic = true;
+    }
+}
+
+[DisallowMultipleComponent]
+public sealed class WorkshopHammerController : MonoBehaviour
+{
+    private XRGrabInteractable grab;
+    private InputDevice heldController;
+    private XRNode heldNode;
+    private Vector3 lastPosition;
+
+    public bool IsHeld => grab != null && grab.isSelected;
+    public float Speed { get; private set; }
+
+    public void Configure(XRGrabInteractable interactable)
+    {
+        if (grab != interactable)
+        {
+            Unsubscribe();
+            grab = interactable;
+        }
+        Subscribe();
+        lastPosition = transform.position;
+    }
+
+    private void OnEnable()
+    {
+        grab ??= GetComponent<XRGrabInteractable>();
+        Subscribe();
+        lastPosition = transform.position;
+    }
+
+    private void OnDisable()
+    {
+        Unsubscribe();
+        heldController = default;
+        Speed = 0f;
+    }
+
+    private void Update()
+    {
+        float delta = Mathf.Max(0.0001f, Time.deltaTime);
+        Speed = Vector3.Distance(transform.position, lastPosition) / delta;
+        lastPosition = transform.position;
+    }
+
+    public void SendHapticImpulse(float amplitude, float duration)
+    {
+        if (!IsHeld || !heldController.isValid)
+            return;
+        if (heldController.TryGetHapticCapabilities(out HapticCapabilities capabilities) &&
+            capabilities.supportsImpulse)
+            heldController.SendHapticImpulse(0u, Mathf.Clamp01(amplitude), Mathf.Max(0f, duration));
+    }
+
+    private void Subscribe()
+    {
+        if (grab == null)
+            return;
+        grab.selectEntered.RemoveListener(OnGrabbed);
+        grab.selectExited.RemoveListener(OnReleased);
+        grab.selectEntered.AddListener(OnGrabbed);
+        grab.selectExited.AddListener(OnReleased);
+    }
+
+    private void Unsubscribe()
+    {
+        if (grab == null)
+            return;
+        grab.selectEntered.RemoveListener(OnGrabbed);
+        grab.selectExited.RemoveListener(OnReleased);
+    }
+
+    private void OnGrabbed(SelectEnterEventArgs args)
+    {
+        heldNode = args.interactorObject.handedness == InteractorHandedness.Left
+            ? XRNode.LeftHand
+            : XRNode.RightHand;
+        heldController = InputDevices.GetDeviceAtXRNode(heldNode);
+        lastPosition = transform.position;
+    }
+
+    private void OnReleased(SelectExitEventArgs args)
+    {
+        heldController = default;
+        Speed = 0f;
+    }
+}
+
+[DisallowMultipleComponent]
+public sealed class WorkshopDetachOnGrab : MonoBehaviour
+{
+    private XRGrabInteractable grab;
+
+    public void Configure(XRGrabInteractable interactable)
+    {
+        grab = interactable;
+        if (grab == null)
+            return;
+        grab.selectEntered.RemoveListener(OnSelected);
+        grab.selectExited.RemoveListener(OnReleased);
+        grab.selectEntered.AddListener(OnSelected);
+        grab.selectExited.AddListener(OnReleased);
+    }
+
+    private void OnDestroy()
+    {
+        if (grab != null)
+        {
+            grab.selectEntered.RemoveListener(OnSelected);
+            grab.selectExited.RemoveListener(OnReleased);
+        }
+    }
+
+    private void OnSelected(SelectEnterEventArgs args)
+    {
+        transform.SetParent(null, true);
+        Rigidbody body = GetComponent<Rigidbody>();
+        if (body != null)
+        {
+            body.useGravity = false;
+            body.isKinematic = true;
+        }
+    }
+
+
+    private void OnReleased(SelectExitEventArgs args)
+    {
+        Rigidbody body = GetComponent<Rigidbody>();
+        if (body == null)
+            return;
+        body.useGravity = true;
+        body.isKinematic = false;
+        body.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
     }
 }
 
