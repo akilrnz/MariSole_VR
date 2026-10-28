@@ -330701,7 +330701,7 @@ MonoBehaviour:
   welcomePanel: {fileID: 328804609}
   welcomeIntroPanel: {fileID: 505857415}
   welcomeNarrationPanel: {fileID: 2128638489}
-  welcomeNarration: {fileID: 8300000, guid: 2a873ad9137ff6c4499357f86c68f3fb, type: 3}
+  welcomeNarration: {fileID: 0}
   welcomeSpawnDelay: 2.5
   welcomeIntroSeconds: 4
   welcomePostNarrationDelay: 0
@@ -330736,13 +330736,13 @@ MonoBehaviour:
   narrationSource: {fileID: 965605093}
   narrationEndPause: 0.35
   backgroundMusicSource: {fileID: 965605096}
-  backgroundMusic: {fileID: 8300000, guid: 20fd700fe8a7dec4f9bcb3bc99e491d8, type: 3}
+  backgroundMusic: {fileID: 0}
   backgroundMusicVolume: 0.2
   backgroundMusicFadeSeconds: 1.25
   completionPanel: {fileID: 455859367}
   completionText: {fileID: 1707563633}
   completionMessage: History Tour Complete
-  completionNarration: {fileID: 8300000, guid: fba101e6ccf963b45a01b592d93f3639, type: 3}
+  completionNarration: {fileID: 0}
   simulationEntranceGuidance: {fileID: 213889948}
   workshopSceneName: Workshop Module
   onTourCompleted:
