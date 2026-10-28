@@ -1013,6 +1013,9 @@ public sealed class WorkshopNailPickup : MonoBehaviour
 
     public void SnapTo(Transform newParent, Vector3 position, Quaternion rotation)
     {
+        WorkshopToolRecovery recovery = GetComponent<WorkshopToolRecovery>();
+        if (recovery != null)
+            recovery.CommitToWorkflowPose();
         if (grab != null)
             grab.enabled = false;
         transform.SetParent(newParent, true);
@@ -1024,6 +1027,28 @@ public sealed class WorkshopNailPickup : MonoBehaviour
         body.angularVelocity = Vector3.zero;
         body.useGravity = false;
         body.isKinematic = true;
+        Debug.Log(
+            $"{name} locked to lasting pose. World: {transform.position.ToString("F6")}; " +
+            $"Local: {transform.localPosition.ToString("F6")}",
+            this);
+    }
+
+    public void ConsumeForWorkflow()
+    {
+        WorkshopToolRecovery recovery = GetComponent<WorkshopToolRecovery>();
+        if (recovery != null)
+            recovery.CommitToWorkflowPose();
+        if (grab != null)
+            grab.enabled = false;
+        Rigidbody body = GetComponent<Rigidbody>();
+        if (body != null)
+        {
+            body.linearVelocity = Vector3.zero;
+            body.angularVelocity = Vector3.zero;
+            body.useGravity = false;
+            body.isKinematic = true;
+        }
+        gameObject.SetActive(false);
     }
 }
 
@@ -1034,9 +1059,15 @@ public sealed class WorkshopHammerController : MonoBehaviour
     private InputDevice heldController;
     private XRNode heldNode;
     private Vector3 lastPosition;
+    private Vector3 lastHeadPosition;
+    private Vector3 headLocalPoint;
+    private Transform authoredHammerHead;
+    private AudioSource impactAudio;
 
     public bool IsHeld => grab != null && grab.isSelected;
     public float Speed { get; private set; }
+    public Vector3 HeadPosition => transform.TransformPoint(headLocalPoint);
+    public Vector3 HeadVelocity { get; private set; }
 
     public void Configure(XRGrabInteractable interactable)
     {
@@ -1046,14 +1077,20 @@ public sealed class WorkshopHammerController : MonoBehaviour
             grab = interactable;
         }
         Subscribe();
+        impactAudio = GetComponent<AudioSource>();
+        RecalculateHeadPoint();
         lastPosition = transform.position;
+        lastHeadPosition = HeadPosition;
     }
 
     private void OnEnable()
     {
         grab ??= GetComponent<XRGrabInteractable>();
         Subscribe();
+        impactAudio = GetComponent<AudioSource>();
+        RecalculateHeadPoint();
         lastPosition = transform.position;
+        lastHeadPosition = HeadPosition;
     }
 
     private void OnDisable()
@@ -1061,13 +1098,25 @@ public sealed class WorkshopHammerController : MonoBehaviour
         Unsubscribe();
         heldController = default;
         Speed = 0f;
+        HeadVelocity = Vector3.zero;
     }
 
     private void Update()
     {
         float delta = Mathf.Max(0.0001f, Time.deltaTime);
         Speed = Vector3.Distance(transform.position, lastPosition) / delta;
+        Vector3 headPosition = HeadPosition;
+        HeadVelocity = (headPosition - lastHeadPosition) / delta;
         lastPosition = transform.position;
+        lastHeadPosition = headPosition;
+    }
+
+    public float GetApproachSpeed(Vector3 target)
+    {
+        Vector3 toTarget = target - HeadPosition;
+        if (toTarget.sqrMagnitude < 0.000001f)
+            return HeadVelocity.magnitude;
+        return Mathf.Max(0f, Vector3.Dot(HeadVelocity, toTarget.normalized));
     }
 
     public void SendHapticImpulse(float amplitude, float duration)
@@ -1077,6 +1126,16 @@ public sealed class WorkshopHammerController : MonoBehaviour
         if (heldController.TryGetHapticCapabilities(out HapticCapabilities capabilities) &&
             capabilities.supportsImpulse)
             heldController.SendHapticImpulse(0u, Mathf.Clamp01(amplitude), Mathf.Max(0f, duration));
+    }
+
+    public void PlayImpactFeedback(float amplitude, float duration, float pitch)
+    {
+        SendHapticImpulse(amplitude, duration);
+        impactAudio ??= GetComponent<AudioSource>();
+        if (impactAudio == null || impactAudio.clip == null)
+            return;
+        impactAudio.pitch = Mathf.Clamp(pitch, 0.7f, 1.2f);
+        impactAudio.PlayOneShot(impactAudio.clip);
     }
 
     private void Subscribe()
@@ -1104,12 +1163,71 @@ public sealed class WorkshopHammerController : MonoBehaviour
             : XRNode.RightHand;
         heldController = InputDevices.GetDeviceAtXRNode(heldNode);
         lastPosition = transform.position;
+        lastHeadPosition = HeadPosition;
+        HeadVelocity = Vector3.zero;
     }
 
     private void OnReleased(SelectExitEventArgs args)
     {
         heldController = default;
         Speed = 0f;
+        HeadVelocity = Vector3.zero;
+    }
+
+    private void RecalculateHeadPoint()
+    {
+        authoredHammerHead = null;
+        foreach (Transform candidate in GetComponentsInChildren<Transform>(true))
+        {
+            if (!candidate.name.Equals("HammerHead", StringComparison.OrdinalIgnoreCase))
+                continue;
+            authoredHammerHead = candidate;
+            headLocalPoint = transform.InverseTransformPoint(candidate.position);
+            return;
+        }
+
+        Renderer[] renderers = GetComponentsInChildren<Renderer>(true);
+        if (renderers.Length == 0)
+        {
+            headLocalPoint = Vector3.forward * 0.1f;
+            return;
+        }
+
+        Bounds localBounds = new(transform.InverseTransformPoint(renderers[0].bounds.center), Vector3.zero);
+        foreach (Renderer renderer in renderers)
+        {
+            Bounds world = renderer.bounds;
+            for (int x = -1; x <= 1; x += 2)
+            for (int y = -1; y <= 1; y += 2)
+            for (int z = -1; z <= 1; z += 2)
+                localBounds.Encapsulate(transform.InverseTransformPoint(
+                    world.center + Vector3.Scale(world.extents, new Vector3(x, y, z))));
+        }
+
+        Vector3 origin = grab != null && grab.attachTransform != null
+            ? transform.InverseTransformPoint(grab.attachTransform.position)
+            : Vector3.zero;
+        Vector3 center = localBounds.center;
+        Vector3 extents = localBounds.extents;
+        Vector3[] faceCenters =
+        {
+            center + Vector3.right * extents.x,
+            center - Vector3.right * extents.x,
+            center + Vector3.up * extents.y,
+            center - Vector3.up * extents.y,
+            center + Vector3.forward * extents.z,
+            center - Vector3.forward * extents.z
+        };
+        headLocalPoint = faceCenters[0];
+        float farthest = (headLocalPoint - origin).sqrMagnitude;
+        for (int i = 1; i < faceCenters.Length; i++)
+        {
+            float distance = (faceCenters[i] - origin).sqrMagnitude;
+            if (distance <= farthest)
+                continue;
+            farthest = distance;
+            headLocalPoint = faceCenters[i];
+        }
     }
 }
 

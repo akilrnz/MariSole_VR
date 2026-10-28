@@ -276,6 +276,10 @@ public sealed class LastingWorkflowManager : MonoBehaviour
     private const float StandSnapDistance = 0.55f;
     private const float MidsoleSnapDistance = 0.22f;
     private const float NailSnapDistance = 0.14f;
+    private const float HammerContactRadius = 0.028f;
+    private const float HammerWindupDistance = 0.07f;
+    private const float MinimumHammerApproachSpeed = 0.35f;
+    private const float MinimumStrikeAlignment = 0.72f;
     private const int HammerHitsPerNail = 3;
     private const float DryingDuration = 12f;
 
@@ -304,11 +308,16 @@ public sealed class LastingWorkflowManager : MonoBehaviour
     private Vector3 jawToPointOffset;
     private int activeStretchPair;
     private readonly List<StretchPair> nailTargets = new();
+    private readonly List<Transform> authoredNailPoses = new();
+    private readonly List<Transform> pokedNailPoses = new();
+    private Transform nailPlacementTemplate;
+    private Transform pokedNailPlacementTemplate;
     private int activeNailTarget;
-    private WorkshopNailPickup placedNail;
+    private Transform activeNailVisual;
     private WorkshopHammerController hammer;
     private int hammerHits;
-    private bool hammerStrikeArmed = true;
+    private float nailAccuracyTotal;
+    private bool hammerStrikeArmed;
     private float nextHammerHitTime;
     private GameObject nailGuide;
     private GameObject dryingGuide;
@@ -372,6 +381,12 @@ public sealed class LastingWorkflowManager : MonoBehaviour
                 lastingRight = candidate;
             else if (candidate.name.Equals("DryingZone", StringComparison.OrdinalIgnoreCase))
                 dryingZone = candidate;
+            else if (NormalizeObjectName(candidate.name).Equals(
+                         "nailplacementpokedvisuals",
+                         StringComparison.Ordinal))
+                pokedNailPlacementTemplate = candidate;
+            else if (NormalizeObjectName(candidate.name).Equals("nailplacement", StringComparison.Ordinal))
+                nailPlacementTemplate = candidate;
         }
 
         if (lastingLeft != null)
@@ -394,6 +409,7 @@ public sealed class LastingWorkflowManager : MonoBehaviour
                 installedMidsole.gameObject.SetActive(false);
             lastingLeft.gameObject.SetActive(false);
         }
+        CaptureAuthoredNailPoses();
         if (lastingRight != null)
             lastingRight.gameObject.SetActive(false);
 
@@ -865,7 +881,7 @@ public sealed class LastingWorkflowManager : MonoBehaviour
             if (LastingPointRules.RequiresNail(pair.Index))
                 nailTargets.Add(pair);
         activeNailTarget = 0;
-        placedNail = null;
+        activeNailVisual = null;
         WorkshopNailPickup.ReleasedAny -= OnAnyNailReleased;
         WorkshopNailPickup.ReleasedAny += OnAnyNailReleased;
 
@@ -882,7 +898,7 @@ public sealed class LastingWorkflowManager : MonoBehaviour
             }
         }
 
-        if (nailTargets.Count == 0)
+        if (NailTargetCount == 0)
         {
             FinishNailing();
             return;
@@ -891,78 +907,109 @@ public sealed class LastingWorkflowManager : MonoBehaviour
         ShowNailGuide();
         panel?.ShowHandoff(
             "PLACE NAIL 1",
-            $"Prime stretch points require <b>{nailTargets.Count}</b> holding Nails.",
-            $"Take a Nail from NailBox and release it on the green guide at StretchPoint{nailTargets[0].Index}.");
-        session?.RecordEvent("LastingNailingStarted", $"{nailTargets.Count} prime nail targets created.");
+            $"The lasting assembly requires <b>{NailTargetCount}</b> holding Nails.",
+            $"Take a Nail from NailBox and release it on the green guide at {GetNailTargetLabel()}.");
+        session?.RecordEvent("LastingNailingStarted", $"{NailTargetCount} nail targets created.");
     }
 
     private void OnAnyNailReleased(WorkshopNailPickup nail)
     {
         if (stage != Stage.PlacingNail || nail == null || nail.IsHeld ||
-            activeNailTarget >= nailTargets.Count)
+            activeNailTarget >= NailTargetCount)
             return;
 
-        Vector3 target = GetActiveNailPosition();
+        Vector3 target = GetActiveNailGuidePosition();
         Bounds nailBounds = GetRendererBoundsOrDefault(nail.transform);
-        if (Vector3.Distance(nailBounds.center, target) > NailSnapDistance)
+        float allowedDistance = GetActiveNailGuideSnapDistance();
+        if (Vector3.Distance(nailBounds.center, target) > allowedDistance)
         {
             panel?.ShowHandoff(
                 $"PLACE NAIL {activeNailTarget + 1}",
                 "The Nail was released outside the active green guide.",
-                $"Place it at StretchPoint{nailTargets[activeNailTarget].Index} and release Grip.");
+                $"Place it at {GetNailTargetLabel()} and release Grip.");
             return;
         }
 
-        Quaternion alignedRotation = AlignNailToLasting(nail.transform);
-        nail.SnapTo(lastingLeft, target + lastingLeft.up.normalized * 0.025f, alignedRotation);
-        placedNail = nail;
+        nail.ConsumeForWorkflow();
+        activeNailVisual = HasAuthoredNailPose
+            ? authoredNailPoses[activeNailTarget]
+            : null;
+        SetNailVisualVisible(activeNailVisual, true);
+        if (activeNailVisual != null)
+        {
+            Debug.Log(
+                $"UNPOKED NAIL SHOWN: {activeNailVisual.name} at " +
+                activeNailVisual.position.ToString("F6") +
+                $"; activeInHierarchy={activeNailVisual.gameObject.activeInHierarchy}",
+                activeNailVisual);
+        }
         hammerHits = 0;
-        hammerStrikeArmed = true;
+        nailAccuracyTotal = 0f;
+        hammerStrikeArmed = false;
         stage = Stage.HammeringNail;
-        SetGuideColor(nailGuide, new Color(1f, 0.72f, 0.1f, 0.48f));
+        HideCurrentNailGuide();
         panel?.ShowHandoff(
             $"HAMMER NAIL {activeNailTarget + 1}",
-            $"Nail placed at StretchPoint{nailTargets[activeNailTarget].Index}. Strikes: <b>0/{HammerHitsPerNail}</b>",
-            "Grab the Hammer and strike the Nail with a clear swing.");
+            $"Nail locked at {GetNailTargetLabel()}. Strikes: <b>0/{HammerHitsPerNail}</b>",
+            "Lift the Hammer away, then strike the Nail head directly—not from the side.");
     }
 
     private void UpdateHammering()
     {
-        if (hammer == null || !hammer.IsHeld || placedNail == null)
+        if (activeNailVisual == null)
             return;
-        Bounds hammerBounds = GetRendererBoundsOrDefault(hammer.transform);
-        Bounds nailBounds = GetRendererBoundsOrDefault(placedNail.transform);
-        float distance = Mathf.Sqrt(hammerBounds.SqrDistance(nailBounds.center));
-        if (distance > 0.085f)
+        if (hammer == null || !hammer.IsHeld)
+            return;
+
+        Bounds nailBounds = GetRendererBoundsOrDefault(activeNailVisual);
+        Vector3 nailContactPoint = nailBounds.center;
+        float distance = Vector3.Distance(hammer.HeadPosition, nailContactPoint);
+        if (distance >= HammerWindupDistance)
         {
             hammerStrikeArmed = true;
             return;
         }
-        if (!hammerStrikeArmed || hammer.Speed < 0.35f || Time.time < nextHammerHitTime)
+        if (distance > HammerContactRadius || !hammerStrikeArmed || Time.time < nextHammerHitTime)
+            return;
+
+        float approachSpeed = hammer.GetApproachSpeed(nailContactPoint);
+        float headSpeed = hammer.HeadVelocity.magnitude;
+        float alignment = headSpeed > 0.001f ? approachSpeed / headSpeed : 0f;
+        if (approachSpeed < MinimumHammerApproachSpeed || alignment < MinimumStrikeAlignment)
             return;
 
         hammerStrikeArmed = false;
-        nextHammerHitTime = Time.time + 0.24f;
+        nextHammerHitTime = Time.time + 0.2f;
         hammerHits++;
-        placedNail.transform.position -= lastingLeft.up.normalized * 0.0045f;
-        hammer.SendHapticImpulse(0.62f, 0.09f);
+        float centerAccuracy = 1f - Mathf.Clamp01(distance / HammerContactRadius);
+        float directionAccuracy = Mathf.InverseLerp(MinimumStrikeAlignment, 1f, alignment);
+        float strikeAccuracy = centerAccuracy * 0.6f + directionAccuracy * 0.4f;
+        nailAccuracyTotal += strikeAccuracy;
+        hammer.PlayImpactFeedback(0.68f, 0.09f, Mathf.Lerp(0.78f, 1f, strikeAccuracy));
         session?.RecordEvent(
             "LastingNailStrike",
-            $"StretchPoint{nailTargets[activeNailTarget].Index}: hit {hammerHits}/{HammerHitsPerNail}.");
+            $"{GetNailTargetLabel()}: strike {hammerHits}/{HammerHitsPerNail}, accuracy {strikeAccuracy * 100f:0}%, alignment {alignment:0.00}.");
 
         if (hammerHits < HammerHitsPerNail)
         {
             panel?.ShowHandoff(
                 $"HAMMER NAIL {activeNailTarget + 1}",
-                $"Valid strikes: <b>{hammerHits}/{HammerHitsPerNail}</b>",
-                "Lift the Hammer away, then strike the Nail again.");
+                $"Valid strikes: <b>{hammerHits}/{HammerHitsPerNail}</b> | Last accuracy: {strikeAccuracy * 100f:0}%",
+                "Lift the Hammer outside the guide, then strike the same Nail head again.");
             return;
         }
 
         hammer.SendHapticImpulse(0.85f, 0.14f);
+        float averageAccuracy = nailAccuracyTotal / HammerHitsPerNail;
+        session?.RecordEvent(
+            "LastingNailSecured",
+            $"{GetNailTargetLabel()} secured with average accuracy {averageAccuracy * 100f:0}%.");
+        SetNailVisualVisible(activeNailVisual, false);
+        if (HasPokedNailPose)
+            SetNailVisualVisible(pokedNailPoses[activeNailTarget], true);
         activeNailTarget++;
-        placedNail = null;
-        if (activeNailTarget >= nailTargets.Count)
+        activeNailVisual = null;
+        if (activeNailTarget >= NailTargetCount)
         {
             FinishNailing();
             return;
@@ -972,24 +1019,24 @@ public sealed class LastingWorkflowManager : MonoBehaviour
         ShowNailGuide();
         panel?.ShowHandoff(
             $"PLACE NAIL {activeNailTarget + 1}",
-            $"Previous Nail secured. Remaining: <b>{nailTargets.Count - activeNailTarget}</b>",
-            $"Take another Nail and place it at StretchPoint{nailTargets[activeNailTarget].Index}.");
+            $"Previous Nail secured at {averageAccuracy * 100f:0}% accuracy. Remaining: <b>{NailTargetCount - activeNailTarget}</b>",
+            $"Take another Nail and place it at {GetNailTargetLabel()}.");
     }
 
     private void FinishNailing()
     {
         WorkshopNailPickup.ReleasedAny -= OnAnyNailReleased;
-        if (nailGuide != null)
-            nailGuide.SetActive(false);
+        HideCurrentNailGuide();
+        LockCompletedNailsToAssembly();
         stage = Stage.ReadyForDrying;
         if (lastingGrab != null)
             lastingGrab.enabled = true;
         ShowDryingGuide();
         panel?.ShowHandoff(
             "MOVE TO DRYING RACK",
-            $"All {nailTargets.Count} holding Nails are secured.",
+            $"All {NailTargetCount} holding Nails are secured.",
             "Grab the lasting assembly, remove it from the stand, and release it inside the green DryingZone.");
-        session?.RecordEvent("LastingNailingComplete", $"{nailTargets.Count} nails secured.");
+        session?.RecordEvent("LastingNailingComplete", $"{NailTargetCount} nails secured.");
     }
 
     private void TryPlaceOnDryingRack()
@@ -1025,6 +1072,7 @@ public sealed class LastingWorkflowManager : MonoBehaviour
             lastingGrab.enabled = false;
         if (dryingGuide != null)
             dryingGuide.SetActive(false);
+        SetDryingZoneVisuals(false);
         BeginDrying();
     }
 
@@ -1059,20 +1107,65 @@ public sealed class LastingWorkflowManager : MonoBehaviour
 
         stage = Stage.DryingComplete;
         SetGuideColor(dryingBarFill, new Color(0.1f, 1f, 0.28f, 0.9f));
+        if (lastingGrab != null)
+            lastingGrab.enabled = true;
         panel?.ShowHandoff(
             "DRYING COMPLETE",
             "The stretched upper has finished drying on the Shoe Last.",
-            "Next: return the assembly to the stand and remove the Nails using the Hammer claw.");
+            "The assembly is grabbable again. Pick it up, return it to the stand, then remove the Nails using the Hammer claw.");
         session?.RecordEvent("LastingDryingComplete", "Drying timer completed.");
+    }
+
+    private void LockCompletedNailsToAssembly()
+    {
+        foreach (Transform unpoked in authoredNailPoses)
+            SetNailVisualVisible(unpoked, false);
+        foreach (Transform poked in pokedNailPoses)
+        {
+            SetNailVisualVisible(poked, true);
+            foreach (Rigidbody body in poked.GetComponentsInChildren<Rigidbody>(true))
+            {
+                body.linearVelocity = Vector3.zero;
+                body.angularVelocity = Vector3.zero;
+                body.useGravity = false;
+                body.isKinematic = true;
+            }
+            foreach (XRGrabInteractable nestedGrab in
+                     poked.GetComponentsInChildren<XRGrabInteractable>(true))
+                nestedGrab.enabled = false;
+        }
+    }
+
+    private void SetDryingZoneVisuals(bool visible)
+    {
+        if (dryingZone == null)
+            return;
+        foreach (Renderer renderer in dryingZone.GetComponentsInChildren<Renderer>(true))
+            renderer.enabled = visible;
     }
 
     private void ShowNailGuide()
     {
-        if (nailGuide != null)
-            Destroy(nailGuide);
-        nailGuide = CreateGuide(
-            $"Nail Guide - StretchPoint{nailTargets[activeNailTarget].Index}",
-            new Bounds(GetActiveNailPosition(), Vector3.one * 0.055f),
+        HideCurrentNailGuide();
+        Transform authoredGuide = FindActiveAuthoredNailGuide();
+        if (authoredGuide != null)
+        {
+            nailGuide = authoredGuide.gameObject;
+            nailGuide.SetActive(true);
+            foreach (Renderer guideRenderer in nailGuide.GetComponentsInChildren<Renderer>(true))
+            {
+                guideRenderer.enabled = true;
+                GluingPatternSlot.SetGuideColor(
+                    guideRenderer,
+                    new Color(0.1f, 1f, 0.28f, 0.48f));
+            }
+            return;
+        }
+
+        nailGuide = CreateFlatSphereGuide(
+            $"Nail Guide - Position {activeNailTarget + 1}",
+            GetActiveNailReadyPosition(),
+            GetActiveNailRotation(null),
             new Color(0.1f, 1f, 0.28f, 0.48f));
     }
 
@@ -1090,8 +1183,158 @@ public sealed class LastingWorkflowManager : MonoBehaviour
 
     private Vector3 GetActiveNailPosition()
     {
+        if (HasAuthoredNailPose)
+            return authoredNailPoses[activeNailTarget].position;
         Bounds bounds = GetRendererBoundsOrDefault(nailTargets[activeNailTarget].Finished);
         return bounds.center;
+    }
+
+    private Vector3 GetActiveNailReadyPosition()
+    {
+        return GetActiveNailPosition();
+    }
+
+    private Vector3 GetActiveNailGuidePosition()
+    {
+        Transform guide = FindActiveAuthoredNailGuide();
+        return guide != null ? guide.position : GetActiveNailReadyPosition();
+    }
+
+    private float GetActiveNailGuideSnapDistance()
+    {
+        Transform guide = FindActiveAuthoredNailGuide();
+        if (guide == null)
+            return NailSnapDistance;
+        Bounds guideBounds = GetRendererBoundsOrDefault(guide);
+        return Mathf.Max(0.04f, guideBounds.extents.magnitude + 0.035f);
+    }
+
+    private Quaternion GetActiveNailRotation(Transform nail)
+    {
+        return HasAuthoredNailPose
+            ? authoredNailPoses[activeNailTarget].rotation
+            : nail != null ? AlignNailToLasting(nail) : Quaternion.identity;
+    }
+
+    private int NailTargetCount => authoredNailPoses.Count > 0
+        ? authoredNailPoses.Count
+        : nailTargets.Count;
+
+    private bool HasAuthoredNailPose =>
+        authoredNailPoses.Count > 0 && activeNailTarget < authoredNailPoses.Count;
+
+    private bool HasPokedNailPose =>
+        pokedNailPoses.Count > 0 && activeNailTarget < pokedNailPoses.Count;
+
+    private string GetNailTargetLabel()
+    {
+        return HasAuthoredNailPose
+            ? $"authored Nail position {activeNailTarget + 1}"
+            : $"StretchPoint{nailTargets[activeNailTarget].Index}";
+    }
+
+    private void CaptureAuthoredNailPoses()
+    {
+        authoredNailPoses.Clear();
+        pokedNailPoses.Clear();
+        if (nailPlacementTemplate == null)
+            return;
+
+        if (lastingLeft != null && nailPlacementTemplate.parent != lastingLeft)
+            nailPlacementTemplate.SetParent(lastingLeft, true);
+
+        foreach (Transform child in nailPlacementTemplate)
+        {
+            if (NormalizeObjectName(child.name).Equals(
+                    "nailplacementpokedvisuals",
+                    StringComparison.Ordinal))
+                continue;
+            if (child.name.StartsWith("NailGuide", StringComparison.OrdinalIgnoreCase))
+            {
+                foreach (Renderer guideRenderer in child.GetComponentsInChildren<Renderer>(true))
+                    guideRenderer.enabled = false;
+                continue;
+            }
+            if (child.GetComponentInChildren<Renderer>(true) == null)
+                continue;
+            authoredNailPoses.Add(child);
+            SetNailVisualVisible(child, false);
+        }
+        authoredNailPoses.Sort((left, right) =>
+        {
+            bool hasLeft = TryReadTrailingNumber(left.name, out int leftNumber);
+            bool hasRight = TryReadTrailingNumber(right.name, out int rightNumber);
+            if (hasLeft && hasRight)
+                return leftNumber.CompareTo(rightNumber);
+            return left.GetSiblingIndex().CompareTo(right.GetSiblingIndex());
+        });
+
+        if (pokedNailPlacementTemplate == null)
+            return;
+        pokedNailPlacementTemplate.gameObject.SetActive(true);
+        foreach (Transform child in pokedNailPlacementTemplate)
+        {
+            if (!TryReadTrailingNumber(child.name, out _) ||
+                child.GetComponentInChildren<Renderer>(true) == null)
+                continue;
+            pokedNailPoses.Add(child);
+            SetNailVisualVisible(child, false);
+        }
+        pokedNailPoses.Sort((left, right) =>
+        {
+            TryReadTrailingNumber(left.name, out int leftNumber);
+            TryReadTrailingNumber(right.name, out int rightNumber);
+            return leftNumber.CompareTo(rightNumber);
+        });
+    }
+
+    private static void SetNailVisualVisible(Transform nailVisual, bool visible)
+    {
+        if (nailVisual == null)
+            return;
+        if (visible)
+            nailVisual.gameObject.SetActive(true);
+        foreach (Renderer renderer in nailVisual.GetComponentsInChildren<Renderer>(true))
+            renderer.enabled = visible;
+        if (!visible)
+            nailVisual.gameObject.SetActive(false);
+    }
+
+    private Transform FindActiveAuthoredNailGuide()
+    {
+        if (!HasAuthoredNailPose || nailPlacementTemplate == null)
+            return null;
+        Transform pose = authoredNailPoses[activeNailTarget];
+        if (!TryReadTrailingNumber(pose.name, out int poseNumber))
+            return null;
+        string expected = $"NailGuide{poseNumber}";
+        foreach (Transform child in nailPlacementTemplate)
+        {
+            if (NormalizeObjectName(child.name).Equals(
+                    NormalizeObjectName(expected),
+                    StringComparison.Ordinal))
+                return child;
+        }
+        return null;
+    }
+
+    private void HideCurrentNailGuide()
+    {
+        if (nailGuide == null)
+            return;
+        bool authored = nailPlacementTemplate != null &&
+                        nailGuide.transform.parent == nailPlacementTemplate;
+        if (authored)
+        {
+            foreach (Renderer guideRenderer in nailGuide.GetComponentsInChildren<Renderer>(true))
+                guideRenderer.enabled = false;
+            nailGuide.SetActive(false);
+        }
+        else
+        {
+            Destroy(nailGuide);
+        }
+        nailGuide = null;
     }
 
     private Quaternion AlignNailToLasting(Transform nail)
@@ -1257,6 +1500,25 @@ public sealed class LastingWorkflowManager : MonoBehaviour
             Mathf.Max(0.04f, bounds.size.x),
             Mathf.Max(0.025f, bounds.size.y),
             Mathf.Max(0.04f, bounds.size.z));
+        Collider guideCollider = guide.GetComponent<Collider>();
+        if (guideCollider != null)
+            Destroy(guideCollider);
+        Renderer renderer = guide.GetComponent<Renderer>();
+        if (renderer != null)
+            GluingPatternSlot.SetGuideColor(renderer, color);
+        return guide;
+    }
+
+    private static GameObject CreateFlatSphereGuide(
+        string guideName,
+        Vector3 position,
+        Quaternion rotation,
+        Color color)
+    {
+        GameObject guide = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+        guide.name = guideName;
+        guide.transform.SetPositionAndRotation(position, rotation);
+        guide.transform.localScale = new Vector3(0.048f, 0.007f, 0.048f);
         Collider guideCollider = guide.GetComponent<Collider>();
         if (guideCollider != null)
             Destroy(guideCollider);

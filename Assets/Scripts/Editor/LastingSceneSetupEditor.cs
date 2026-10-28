@@ -21,6 +21,7 @@ public static class LastingSceneSetupEditor
         int tables = 0;
         int hammers = 0;
         int nails = 0;
+        int nailGuides = 0;
         foreach (Transform candidate in UnityEngine.Object.FindObjectsByType<Transform>(
                      FindObjectsInactive.Include,
                      FindObjectsSortMode.None))
@@ -37,6 +38,7 @@ public static class LastingSceneSetupEditor
                 ConfigurePickup(candidate.gameObject, false, 0.04f);
                 EnsureComponent<WorkshopDetachOnGrab>(candidate.gameObject);
                 EnsureComponent<WorkshopHammerController>(candidate.gameObject);
+                ConfigureHammerAudio(candidate.gameObject);
                 hammers++;
             }
             else if (candidate.name.Equals("NailBox", StringComparison.OrdinalIgnoreCase))
@@ -52,13 +54,15 @@ public static class LastingSceneSetupEditor
             }
         }
 
+        nailGuides = EnsureAuthoredNailGuides();
+
         Scene scene = SceneManager.GetActiveScene();
         EditorSceneManager.MarkSceneDirty(scene);
         EditorSceneManager.SaveScene(scene);
         AssetDatabase.SaveAssets();
         Debug.Log(
             $"LASTING EDIT-MODE SETUP SAVED: {tables} table surface(s), " +
-            $"{hammers} Hammer, and {nails} Nails configured in {scene.name}.");
+            $"{hammers} Hammer, {nails} Nails, and {nailGuides} authored Nail Guides configured in {scene.name}.");
     }
 
     private static bool EnsureTableSurface(Transform table)
@@ -165,6 +169,98 @@ public static class LastingSceneSetupEditor
             Mathf.Max(bounds.size.x, minimumWorldSize) / Mathf.Max(0.0001f, Mathf.Abs(scale.x)),
             Mathf.Max(bounds.size.y, minimumWorldSize) / Mathf.Max(0.0001f, Mathf.Abs(scale.y)),
             Mathf.Max(bounds.size.z, minimumWorldSize) / Mathf.Max(0.0001f, Mathf.Abs(scale.z)));
+    }
+
+    private static void ConfigureHammerAudio(GameObject hammer)
+    {
+        const string clipPath =
+            "Assets/ASSETS IN MAIN MENU/Audio/History Audio/HAMMERNAIL.mp3";
+        AudioSource source = EnsureComponent<AudioSource>(hammer);
+        source.clip = AssetDatabase.LoadAssetAtPath<AudioClip>(clipPath);
+        source.playOnAwake = false;
+        source.loop = false;
+        source.volume = 0.9f;
+        source.spatialBlend = 1f;
+        source.minDistance = 0.2f;
+        source.maxDistance = 8f;
+        EditorUtility.SetDirty(source);
+    }
+
+    private static int EnsureAuthoredNailGuides()
+    {
+        Transform placement = null;
+        foreach (Transform candidate in UnityEngine.Object.FindObjectsByType<Transform>(
+                     FindObjectsInactive.Include,
+                     FindObjectsSortMode.None))
+        {
+            if (!NormalizeName(candidate.name).Equals("nailplacement", StringComparison.Ordinal))
+                continue;
+            placement = candidate;
+            break;
+        }
+        if (placement == null)
+            return 0;
+
+        var poses = new System.Collections.Generic.List<Transform>();
+        foreach (Transform child in placement)
+        {
+            if (child.name.StartsWith("NailGuide", StringComparison.OrdinalIgnoreCase) ||
+                child.GetComponentInChildren<Renderer>(true) == null)
+                continue;
+            poses.Add(child);
+        }
+
+        int configured = 0;
+        foreach (Transform pose in poses)
+        {
+            if (!TryReadTrailingNumber(pose.name, out int number))
+                continue;
+            string guideName = $"NailGuide{number}";
+            Transform guide = placement.Find(guideName);
+            if (guide == null)
+            {
+                GameObject guideObject = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                guideObject.name = guideName;
+                Undo.RegisterCreatedObjectUndo(guideObject, $"Create {guideName}");
+                Collider collider = guideObject.GetComponent<Collider>();
+                if (collider != null)
+                    UnityEngine.Object.DestroyImmediate(collider);
+                guideObject.transform.SetPositionAndRotation(
+                    pose.position + pose.up * 0.018f,
+                    pose.rotation);
+                guideObject.transform.localScale = new Vector3(0.048f, 0.007f, 0.048f);
+                guideObject.transform.SetParent(placement, true);
+                guide = guideObject.transform;
+            }
+
+            Renderer renderer = guide.GetComponent<Renderer>();
+            if (renderer != null)
+                GluingPatternSlot.SetGuideColor(renderer, new Color(0.1f, 1f, 0.28f, 0.48f));
+            guide.gameObject.SetActive(true);
+            EditorUtility.SetDirty(guide.gameObject);
+            configured++;
+        }
+        return configured;
+    }
+
+    private static string NormalizeName(string value)
+    {
+        var builder = new System.Text.StringBuilder();
+        foreach (char character in value)
+            if (char.IsLetterOrDigit(character))
+                builder.Append(char.ToLowerInvariant(character));
+        return builder.ToString();
+    }
+
+    private static bool TryReadTrailingNumber(string value, out int number)
+    {
+        number = 0;
+        int start = value.Length;
+        while (start > 0 && char.IsDigit(value[start - 1]))
+            start--;
+        return start < value.Length &&
+               int.TryParse(value.Substring(start), out number) &&
+               number > 0;
     }
 
     private static T EnsureComponent<T>(GameObject target) where T : Component

@@ -96,6 +96,17 @@ public sealed class WorkshopToolRecovery : MonoBehaviour
         }
     }
 
+    /// <summary>
+    /// Permanently hands this instance over to a workflow that has locked it
+    /// into an authored pose. Any pending delayed respawn is cancelled, while
+    /// replacement tools left at the original spawn remain recoverable.
+    /// </summary>
+    public void CommitToWorkflowPose()
+    {
+        CancelPendingRecovery();
+        enabled = false;
+    }
+
     private void CaptureSpawnState()
     {
         spawnParent = transform.parent;
