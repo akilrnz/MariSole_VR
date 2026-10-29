@@ -269,7 +269,13 @@ public sealed class LastingWorkflowManager : MonoBehaviour
         HammeringNail,
         ReadyForDrying,
         Drying,
-        DryingComplete
+        DryingComplete,
+        RemovingNails,
+        PullingLastFirstPass,
+        PullingLastSecondPass,
+        ApplyingOutsoleGlue,
+        WaitingForOutsole,
+        LastingComplete
     }
 
     private const float UpperFitDistance = 0.24f;
@@ -282,6 +288,10 @@ public sealed class LastingWorkflowManager : MonoBehaviour
     private const float MinimumStrikeAlignment = 0.72f;
     private const int HammerHitsPerNail = 3;
     private const float DryingDuration = 12f;
+    private const float ClawLatchDistance = 0.04f;
+    private const float ClawPullDistance = 0.075f;
+    private const float LastPullDistance = 0.11f;
+    private const float OutsoleSnapDistance = 0.28f;
 
     private WorkshopSessionManager session;
     private CuttingAssessmentPanel panel;
@@ -295,9 +305,15 @@ public sealed class LastingWorkflowManager : MonoBehaviour
     private Transform midsoleSource;
     private Transform lastingTable;
     private Transform dryingZone;
+    private Transform pullRoot;
+    private Transform lastingPullOne;
+    private Transform lastingPullTwo;
+    private Transform outsoleSource;
     private XRGrabInteractable lastingGrab;
     private XRGrabInteractable midsoleGrab;
     private XRGrabInteractable testingUpperGrab;
+    private XRGrabInteractable pullGrab;
+    private XRGrabInteractable outsoleGrab;
     private Transform testingUpper;
     private PatternGlueZone lastingGlueZone;
     private LastingPlierController lastingPlier;
@@ -326,8 +342,16 @@ public sealed class LastingWorkflowManager : MonoBehaviour
     private Vector3 dryingBarCenter;
     private float dryingStartedAt;
     private float nextDryingPanelUpdate;
+    private int activeRemovalNail;
+    private bool clawLatched;
+    private Vector3 clawLatchPosition;
+    private Vector3 pullAuthoredPosition;
+    private Quaternion pullAuthoredRotation;
+    private Vector3 pullAuthoredScale;
+    private Vector3 pullGrabStartedAt;
     private GameObject standGuide;
     private GameObject midsoleGuide;
+    private GameObject outsoleGuide;
     private Vector3 authoredStandPosition;
     private Quaternion authoredStandRotation;
     private Vector3 authoredStandScale;
@@ -362,6 +386,13 @@ public sealed class LastingWorkflowManager : MonoBehaviour
             midsoleGrab.selectExited.RemoveListener(OnMidsoleReleased);
         if (testingUpperGrab != null)
             testingUpperGrab.selectEntered.RemoveListener(OnTestingUpperGrabbed);
+        if (pullGrab != null)
+        {
+            pullGrab.selectEntered.RemoveListener(OnPullGrabbed);
+            pullGrab.selectExited.RemoveListener(OnPullReleased);
+        }
+        if (outsoleGrab != null)
+            outsoleGrab.selectExited.RemoveListener(OnOutsoleReleased);
         WorkshopNailPickup.ReleasedAny -= OnAnyNailReleased;
         UnsubscribeFromLastingPlier();
         UnsubscribeFromGlueZone();
@@ -387,6 +418,12 @@ public sealed class LastingWorkflowManager : MonoBehaviour
                 pokedNailPlacementTemplate = candidate;
             else if (NormalizeObjectName(candidate.name).Equals("nailplacement", StringComparison.Ordinal))
                 nailPlacementTemplate = candidate;
+            else if (candidate.parent == null &&
+                     candidate.name.Equals("Pull", StringComparison.OrdinalIgnoreCase))
+                pullRoot = candidate;
+            else if (candidate.parent == null &&
+                     candidate.name.Equals("Outsole", StringComparison.OrdinalIgnoreCase))
+                outsoleSource = candidate;
         }
 
         if (lastingLeft != null)
@@ -410,6 +447,9 @@ public sealed class LastingWorkflowManager : MonoBehaviour
             lastingLeft.gameObject.SetActive(false);
         }
         CaptureAuthoredNailPoses();
+        CapturePullSetup();
+        if (outsoleSource != null)
+            SetBodyStationary(outsoleSource.gameObject);
         if (lastingRight != null)
             lastingRight.gameObject.SetActive(false);
 
@@ -459,6 +499,8 @@ public sealed class LastingWorkflowManager : MonoBehaviour
             UpdateHammering();
         else if (stage == Stage.Drying)
             UpdateDrying();
+        else if (stage == Stage.RemovingNails)
+            UpdateNailRemoval();
 
         if (testingUpperGrab == null && Time.unscaledTime >= nextTestingUpperSearch)
         {
@@ -570,6 +612,11 @@ public sealed class LastingWorkflowManager : MonoBehaviour
             TryPlaceOnDryingRack();
             return;
         }
+        if (stage == Stage.DryingComplete)
+        {
+            TryReturnToStandAfterDrying();
+            return;
+        }
         if (stage != Stage.CarryToStand || lastingLeft == null)
             return;
 
@@ -595,6 +642,30 @@ public sealed class LastingWorkflowManager : MonoBehaviour
             "The left lasting assembly is locked on the stand.",
             "Pick up the Midsole from the Lasting Table and release it inside the green guide under the upper.");
         session?.RecordEvent("LastingStandSnapped", "Left lasting assembly snapped to its authored stand pose.");
+    }
+
+    private void TryReturnToStandAfterDrying()
+    {
+        if (lastingLeft == null)
+            return;
+
+        if (Vector3.Distance(lastingLeft.position, authoredStandPosition) > StandSnapDistance)
+        {
+            panel?.ShowHandoff(
+                "RETURN TO SHOE LAST STAND",
+                "The dried assembly is outside the stand snap area.",
+                "Move it inside the green stand guide and release Grip again.");
+            return;
+        }
+
+        lastingLeft.SetPositionAndRotation(authoredStandPosition, authoredStandRotation);
+        lastingLeft.localScale = authoredStandScale;
+        SetBodyStationary(lastingLeft.gameObject);
+        if (lastingGrab != null)
+            lastingGrab.enabled = false;
+        if (standGuide != null)
+            standGuide.SetActive(false);
+        BeginNailRemoval();
     }
 
     private void CreateMidsoleSource()
@@ -1109,11 +1180,344 @@ public sealed class LastingWorkflowManager : MonoBehaviour
         SetGuideColor(dryingBarFill, new Color(0.1f, 1f, 0.28f, 0.9f));
         if (lastingGrab != null)
             lastingGrab.enabled = true;
+        ShowStandGuide();
         panel?.ShowHandoff(
             "DRYING COMPLETE",
             "The stretched upper has finished drying on the Shoe Last.",
             "The assembly is grabbable again. Pick it up, return it to the stand, then remove the Nails using the Hammer claw.");
         session?.RecordEvent("LastingDryingComplete", "Drying timer completed.");
+    }
+
+    private void BeginNailRemoval()
+    {
+        activeRemovalNail = 0;
+        clawLatched = false;
+        stage = Stage.RemovingNails;
+        panel?.ShowHandoff(
+            "REMOVE THE HOLDING NAILS",
+            $"Assembly locked on the stand. Nails remaining: <b>{pokedNailPoses.Count}</b>",
+            "Place the Hammer claw around the first Nail, then pull the claw away from the shoe.");
+        session?.RecordEvent("LastingNailRemovalStarted", "Dried assembly returned and locked to the stand.");
+    }
+
+    private void UpdateNailRemoval()
+    {
+        while (activeRemovalNail < pokedNailPoses.Count &&
+               (pokedNailPoses[activeRemovalNail] == null ||
+                !pokedNailPoses[activeRemovalNail].gameObject.activeInHierarchy))
+        {
+            activeRemovalNail++;
+        }
+
+        if (activeRemovalNail >= pokedNailPoses.Count)
+        {
+            BeginLastPullSequence();
+            return;
+        }
+
+        hammer ??= FindFirstObjectByType<WorkshopHammerController>(FindObjectsInactive.Include);
+        if (hammer == null || !hammer.IsHeld)
+        {
+            clawLatched = false;
+            return;
+        }
+
+        Transform targetNail = pokedNailPoses[activeRemovalNail];
+        Bounds nailBounds = GetRendererBoundsOrDefault(targetNail);
+        Vector3 closest = nailBounds.ClosestPoint(hammer.ClawPosition);
+        if (!clawLatched)
+        {
+            if (Vector3.Distance(hammer.ClawPosition, closest) > ClawLatchDistance)
+                return;
+            clawLatched = true;
+            clawLatchPosition = hammer.ClawPosition;
+            hammer.PlayImpactFeedback(0.24f, 0.035f, 0.84f);
+            panel?.ShowHandoff(
+                $"PULL NAIL {activeRemovalNail + 1}",
+                "The Hammer claw is hooked under the Nail head.",
+                "Keep holding the Hammer and pull the claw away from the shoe.");
+            return;
+        }
+
+        if (Vector3.Distance(hammer.ClawPosition, clawLatchPosition) < ClawPullDistance)
+            return;
+
+        SetNailVisualVisible(targetNail, false);
+        hammer.PlayImpactFeedback(0.5f, 0.07f, 0.72f);
+        activeRemovalNail++;
+        clawLatched = false;
+        int remaining = Mathf.Max(0, pokedNailPoses.Count - activeRemovalNail);
+        session?.RecordEvent("LastingNailRemoved", $"Removed holding Nail {activeRemovalNail}; {remaining} remaining.");
+        if (remaining == 0)
+        {
+            BeginLastPullSequence();
+            return;
+        }
+        panel?.ShowHandoff(
+            "REMOVE THE HOLDING NAILS",
+            $"Nail removed. Remaining: <b>{remaining}</b>",
+            "Hook the Hammer claw under the next Nail and pull away from the shoe.");
+    }
+
+    private void CapturePullSetup()
+    {
+        if (pullRoot == null)
+            return;
+
+        pullAuthoredPosition = pullRoot.position;
+        pullAuthoredRotation = pullRoot.rotation;
+        pullAuthoredScale = pullRoot.localScale;
+        foreach (Transform child in pullRoot.GetComponentsInChildren<Transform>(true))
+        {
+            string normalized = NormalizeObjectName(child.name);
+            if (normalized.EndsWith("pull1", StringComparison.Ordinal))
+                lastingPullOne = child;
+            else if (normalized.EndsWith("pull2", StringComparison.Ordinal))
+                lastingPullTwo = child;
+        }
+        pullRoot.gameObject.SetActive(false);
+    }
+
+    private void BeginLastPullSequence()
+    {
+        if (pullRoot == null || lastingPullOne == null || lastingPullTwo == null)
+        {
+            panel?.ShowHandoff(
+                "LAST REMOVAL SETUP INCOMPLETE",
+                "Pull, LastingPull1, or LastingPull2 could not be found.",
+                "Keep the Pull root and both numbered pull meshes in the Workshop Module hierarchy.");
+            return;
+        }
+
+        lastingLeft.gameObject.SetActive(false);
+        pullRoot.SetPositionAndRotation(pullAuthoredPosition, pullAuthoredRotation);
+        pullRoot.localScale = pullAuthoredScale;
+        pullRoot.gameObject.SetActive(true);
+        lastingPullOne.gameObject.SetActive(true);
+        lastingPullTwo.gameObject.SetActive(false);
+        ConfigurePullGrab();
+        stage = Stage.PullingLastFirstPass;
+        panel?.ShowHandoff(
+            "REMOVE THE SHOE LAST - PULL 1 OF 2",
+            "All holding Nails have been removed.",
+            "Grip the shoe at the Pull asset, pull it away from the stand, then release Grip.");
+        session?.RecordEvent("LastingLastRemovalStarted", "Two-stage Shoe Last removal started.");
+    }
+
+    private void ConfigurePullGrab()
+    {
+        pullGrab = ConfigureGrab(pullRoot.gameObject);
+        pullGrab.selectEntered.RemoveListener(OnPullGrabbed);
+        pullGrab.selectExited.RemoveListener(OnPullReleased);
+        pullGrab.selectEntered.AddListener(OnPullGrabbed);
+        pullGrab.selectExited.AddListener(OnPullReleased);
+    }
+
+    private void OnPullGrabbed(SelectEnterEventArgs args)
+    {
+        pullGrabStartedAt = pullRoot != null ? pullRoot.position : Vector3.zero;
+    }
+
+    private void OnPullReleased(SelectExitEventArgs args)
+    {
+        if (pullRoot == null ||
+            (stage != Stage.PullingLastFirstPass && stage != Stage.PullingLastSecondPass))
+        {
+            return;
+        }
+
+        float distance = Vector3.Distance(pullRoot.position, pullGrabStartedAt);
+        if (distance < LastPullDistance)
+        {
+            pullRoot.SetPositionAndRotation(pullAuthoredPosition, pullAuthoredRotation);
+            pullRoot.localScale = pullAuthoredScale;
+            panel?.ShowHandoff(
+                stage == Stage.PullingLastFirstPass
+                    ? "REMOVE THE SHOE LAST - PULL 1 OF 2"
+                    : "REMOVE THE SHOE LAST - PULL 2 OF 2",
+                "The pull was too short.",
+                "Grip again and pull farther away from the stand before releasing.");
+            return;
+        }
+
+        if (stage == Stage.PullingLastFirstPass)
+        {
+            lastingPullOne.gameObject.SetActive(false);
+            lastingPullTwo.gameObject.SetActive(true);
+            pullRoot.SetPositionAndRotation(pullAuthoredPosition, pullAuthoredRotation);
+            pullRoot.localScale = pullAuthoredScale;
+            ConfigurePullGrab();
+            stage = Stage.PullingLastSecondPass;
+            panel?.ShowHandoff(
+                "REMOVE THE SHOE LAST - PULL 2 OF 2",
+                "The Shoe Last is partially removed.",
+                "Grip the second Pull asset, pull it away from the stand, then release Grip.");
+            session?.RecordEvent("LastingLastRemovalHalfway", "First Shoe Last pull completed.");
+            return;
+        }
+
+        FinishLastRemoval();
+    }
+
+    private void FinishLastRemoval()
+    {
+        if (pullGrab != null)
+        {
+            pullGrab.selectEntered.RemoveListener(OnPullGrabbed);
+            pullGrab.selectExited.RemoveListener(OnPullReleased);
+        }
+        pullRoot.gameObject.SetActive(false);
+        ShowFinishedStretchedUpper();
+        BeginOutsoleGlue();
+    }
+
+    private void ShowFinishedStretchedUpper()
+    {
+        lastingLeft.SetPositionAndRotation(authoredStandPosition, authoredStandRotation);
+        lastingLeft.localScale = authoredStandScale;
+        lastingLeft.gameObject.SetActive(true);
+        SetBodyStationary(lastingLeft.gameObject);
+        if (lastingGrab != null)
+            lastingGrab.enabled = false;
+
+        Transform shoeLastMesh = FindDescendant(lastingLeft, "ShoeLastMesh");
+        if (shoeLastMesh != null)
+            shoeLastMesh.gameObject.SetActive(false);
+        if (nailPlacementTemplate != null)
+            nailPlacementTemplate.gameObject.SetActive(false);
+        Transform pokedReference = FindDescendant(lastingLeft, "NailPlacementPokedReference");
+        if (pokedReference != null)
+            pokedReference.gameObject.SetActive(false);
+        Transform unstretchPoints = FindDescendant(lastingLeft, "UnstretchPoints");
+        if (unstretchPoints != null)
+            unstretchPoints.gameObject.SetActive(false);
+        if (finishedStretchContainer != null)
+        {
+            finishedStretchContainer.gameObject.SetActive(true);
+            foreach (Transform finished in finishedStretchContainer)
+                finished.gameObject.SetActive(true);
+        }
+    }
+
+    private void BeginOutsoleGlue()
+    {
+        LastingGluePointBootstrap.EnsureForRoot(lastingLeft);
+        Transform zoneTransform = FindDescendant(lastingLeft, "SoleBondGlue");
+        lastingGlueZone = zoneTransform != null
+            ? zoneTransform.GetComponent<PatternGlueZone>()
+            : null;
+        if (lastingGlueZone == null)
+        {
+            panel?.ShowHandoff(
+                "OUTSOLE GLUE SETUP INCOMPLETE",
+                "No SoleBondGlue guide could be generated.",
+                "Confirm that StretchPointsFinished still contains numbered StretchedPoint objects.");
+            return;
+        }
+
+        stage = Stage.ApplyingOutsoleGlue;
+        lastingGlueZone.CoverageChanged -= OnOutsoleGlueCoverageChanged;
+        lastingGlueZone.CoverageChanged += OnOutsoleGlueCoverageChanged;
+        lastingGlueZone.Completed -= OnOutsoleGlueCompleted;
+        lastingGlueZone.Completed += OnOutsoleGlueCompleted;
+        lastingGlueZone.Activate();
+        panel?.ShowHandoff(
+            "APPLY RUGBY FOR THE OUTSOLE",
+            "The finished stretched upper is ready. Blue points mark the sole bonding margin.",
+            "Dip the Glue Brush in Rugby and cover the blue points before attaching the Outsole.");
+        session?.RecordEvent("LastingOutsoleGlueStarted", "Sole bonding glue guide activated after last removal.");
+    }
+
+    private void OnOutsoleGlueCoverageChanged(PatternGlueZone zone, int covered, int total)
+    {
+        if (stage != Stage.ApplyingOutsoleGlue || total <= 0)
+            return;
+        panel?.ShowHandoff(
+            "APPLY RUGBY FOR THE OUTSOLE",
+            $"Glue coverage: <b>{covered}/{total}</b> points",
+            "Continue brushing until the sole bonding guide turns green.");
+    }
+
+    private void OnOutsoleGlueCompleted(PatternGlueZone zone)
+    {
+        zone.CoverageChanged -= OnOutsoleGlueCoverageChanged;
+        zone.Completed -= OnOutsoleGlueCompleted;
+        zone.Deactivate();
+        lastingGlueZone = null;
+        BeginOutsolePlacement();
+    }
+
+    private void BeginOutsolePlacement()
+    {
+        if (outsoleSource == null)
+        {
+            panel?.ShowHandoff(
+                "OUTSOLE MISSING",
+                "No root object named Outsole was found.",
+                "Add the Oxford Outsole to the Lasting station and restart Play Mode.");
+            return;
+        }
+
+        outsoleSource.gameObject.SetActive(true);
+        outsoleGrab = ConfigureGrab(outsoleSource.gameObject);
+        outsoleGrab.selectExited.RemoveListener(OnOutsoleReleased);
+        outsoleGrab.selectExited.AddListener(OnOutsoleReleased);
+        if (installedMidsole != null)
+        {
+            outsoleGuide = CreateGuide(
+                "Outsole Placement Guide",
+                GetRendererBoundsOrDefault(installedMidsole),
+                new Color(0.1f, 1f, 0.28f, 0.34f));
+        }
+        stage = Stage.WaitingForOutsole;
+        panel?.ShowHandoff(
+            "ATTACH THE OUTSOLE",
+            "Rugby coverage is complete.",
+            "Grab the Outsole, align it with the green sole guide, then release Grip.");
+    }
+
+    private void OnOutsoleReleased(SelectExitEventArgs args)
+    {
+        if (stage != Stage.WaitingForOutsole || outsoleSource == null || installedMidsole == null)
+            return;
+
+        Bounds outsoleBounds = GetRendererBoundsOrDefault(outsoleSource);
+        Bounds targetBounds = GetRendererBoundsOrDefault(installedMidsole);
+        Bounds forgivingTarget = targetBounds;
+        forgivingTarget.Expand(OutsoleSnapDistance * 2f);
+        if (!forgivingTarget.Intersects(outsoleBounds) &&
+            Vector3.Distance(outsoleBounds.center, targetBounds.center) > OutsoleSnapDistance)
+        {
+            panel?.ShowHandoff(
+                "ALIGN THE OUTSOLE",
+                "The Outsole is outside the green sole guide.",
+                "Move it over the bottom of the upper and release Grip again.");
+            return;
+        }
+
+        outsoleGrab.selectExited.RemoveListener(OnOutsoleReleased);
+        outsoleSource.rotation = installedMidsole.rotation;
+        Bounds alignedBounds = GetRendererBoundsOrDefault(outsoleSource);
+        outsoleSource.position += targetBounds.center - alignedBounds.center;
+        outsoleSource.SetParent(lastingLeft, true);
+        SetBodyStationary(outsoleSource.gameObject);
+        outsoleGrab.enabled = false;
+        if (outsoleGuide != null)
+            outsoleGuide.SetActive(false);
+        FinishLastingWithShoe();
+    }
+
+    private void FinishLastingWithShoe()
+    {
+        stage = Stage.LastingComplete;
+        lastingLeft.name = "Oxford Finished Shoe - Left";
+        session?.RecordEvent("LastingCompleted", "Outsole glued; finished left Oxford shoe is ready for finishing and boxing.");
+        if (session != null && session.CurrentProcess == WorkshopProcess.Lasting)
+            session.TryCompleteCurrentProcess(true, "Outsole glued and the finished left shoe is ready for finishing and boxing.");
+        panel?.ShowHandoff(
+            "LASTING COMPLETE",
+            "The Outsole is glued. The left Oxford shoe is finished.",
+            "The shoe is ready for the Finishing and Boxing module.");
     }
 
     private void LockCompletedNailsToAssembly()
@@ -1428,6 +1832,8 @@ public sealed class LastingWorkflowManager : MonoBehaviour
             return;
         lastingGlueZone.CoverageChanged -= OnGlueCoverageChanged;
         lastingGlueZone.Completed -= OnLastingGlueCompleted;
+        lastingGlueZone.CoverageChanged -= OnOutsoleGlueCoverageChanged;
+        lastingGlueZone.Completed -= OnOutsoleGlueCompleted;
     }
 
     private void HideFinishedStretchPoints()

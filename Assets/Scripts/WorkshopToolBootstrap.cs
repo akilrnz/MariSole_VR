@@ -136,6 +136,9 @@ public static class WorkshopToolBootstrap
 
         if (hammer != null)
         {
+            ConfigureHammerIndicator(hammer, "HammerHead");
+            ConfigureHammerIndicator(hammer, "HammerClaw");
+            ConfigureHammerIndicator(hammer, "Sphere");
             XRGrabInteractable hammerGrab = ConfigureSimplePickup(hammer.gameObject, true);
             WorkshopDetachOnGrab detach = hammer.GetComponent<WorkshopDetachOnGrab>() ??
                                           hammer.gameObject.AddComponent<WorkshopDetachOnGrab>();
@@ -160,6 +163,28 @@ public static class WorkshopToolBootstrap
             pickup.Configure(grab);
         }
         Debug.Log($"Configured {nailBox.childCount} NailBox child objects for pickup.", nailBox);
+    }
+
+    private static void ConfigureHammerIndicator(Transform hammer, string indicatorName)
+    {
+        Transform indicator = null;
+        foreach (Transform candidate in hammer.GetComponentsInChildren<Transform>(true))
+        {
+            if (!candidate.name.Equals(indicatorName, StringComparison.OrdinalIgnoreCase))
+                continue;
+            indicator = candidate;
+            break;
+        }
+        if (indicator == null)
+            return;
+
+        foreach (Renderer renderer in indicator.GetComponentsInChildren<Renderer>(true))
+            renderer.enabled = false;
+        foreach (Collider indicatorCollider in indicator.GetComponentsInChildren<Collider>(true))
+        {
+            indicatorCollider.enabled = true;
+            indicatorCollider.isTrigger = true;
+        }
     }
 
     private static XRGrabInteractable ConfigureSimplePickup(
@@ -1060,14 +1085,19 @@ public sealed class WorkshopHammerController : MonoBehaviour
     private XRNode heldNode;
     private Vector3 lastPosition;
     private Vector3 lastHeadPosition;
+    private Vector3 lastClawPosition;
     private Vector3 headLocalPoint;
+    private Vector3 clawLocalPoint;
     private Transform authoredHammerHead;
+    private Transform authoredHammerClaw;
     private AudioSource impactAudio;
 
     public bool IsHeld => grab != null && grab.isSelected;
     public float Speed { get; private set; }
     public Vector3 HeadPosition => transform.TransformPoint(headLocalPoint);
     public Vector3 HeadVelocity { get; private set; }
+    public Vector3 ClawPosition => transform.TransformPoint(clawLocalPoint);
+    public Vector3 ClawVelocity { get; private set; }
 
     public void Configure(XRGrabInteractable interactable)
     {
@@ -1081,6 +1111,7 @@ public sealed class WorkshopHammerController : MonoBehaviour
         RecalculateHeadPoint();
         lastPosition = transform.position;
         lastHeadPosition = HeadPosition;
+        lastClawPosition = ClawPosition;
     }
 
     private void OnEnable()
@@ -1091,6 +1122,7 @@ public sealed class WorkshopHammerController : MonoBehaviour
         RecalculateHeadPoint();
         lastPosition = transform.position;
         lastHeadPosition = HeadPosition;
+        lastClawPosition = ClawPosition;
     }
 
     private void OnDisable()
@@ -1099,6 +1131,7 @@ public sealed class WorkshopHammerController : MonoBehaviour
         heldController = default;
         Speed = 0f;
         HeadVelocity = Vector3.zero;
+        ClawVelocity = Vector3.zero;
     }
 
     private void Update()
@@ -1106,9 +1139,12 @@ public sealed class WorkshopHammerController : MonoBehaviour
         float delta = Mathf.Max(0.0001f, Time.deltaTime);
         Speed = Vector3.Distance(transform.position, lastPosition) / delta;
         Vector3 headPosition = HeadPosition;
+        Vector3 clawPosition = ClawPosition;
         HeadVelocity = (headPosition - lastHeadPosition) / delta;
+        ClawVelocity = (clawPosition - lastClawPosition) / delta;
         lastPosition = transform.position;
         lastHeadPosition = headPosition;
+        lastClawPosition = clawPosition;
     }
 
     public float GetApproachSpeed(Vector3 target)
@@ -1164,7 +1200,9 @@ public sealed class WorkshopHammerController : MonoBehaviour
         heldController = InputDevices.GetDeviceAtXRNode(heldNode);
         lastPosition = transform.position;
         lastHeadPosition = HeadPosition;
+        lastClawPosition = ClawPosition;
         HeadVelocity = Vector3.zero;
+        ClawVelocity = Vector3.zero;
     }
 
     private void OnReleased(SelectExitEventArgs args)
@@ -1172,19 +1210,30 @@ public sealed class WorkshopHammerController : MonoBehaviour
         heldController = default;
         Speed = 0f;
         HeadVelocity = Vector3.zero;
+        ClawVelocity = Vector3.zero;
     }
 
     private void RecalculateHeadPoint()
     {
         authoredHammerHead = null;
+        authoredHammerClaw = null;
         foreach (Transform candidate in GetComponentsInChildren<Transform>(true))
         {
-            if (!candidate.name.Equals("HammerHead", StringComparison.OrdinalIgnoreCase))
-                continue;
-            authoredHammerHead = candidate;
-            headLocalPoint = transform.InverseTransformPoint(candidate.position);
-            return;
+            if (candidate.name.Equals("HammerHead", StringComparison.OrdinalIgnoreCase))
+                authoredHammerHead = candidate;
+            else if (candidate.name.Equals("HammerClaw", StringComparison.OrdinalIgnoreCase) ||
+                     candidate.name.Equals("Sphere", StringComparison.OrdinalIgnoreCase))
+                authoredHammerClaw = candidate;
         }
+
+        if (authoredHammerHead != null)
+            headLocalPoint = transform.InverseTransformPoint(authoredHammerHead.position);
+        if (authoredHammerClaw != null)
+            clawLocalPoint = transform.InverseTransformPoint(authoredHammerClaw.position);
+        else
+            clawLocalPoint = -headLocalPoint;
+        if (authoredHammerHead != null)
+            return;
 
         Renderer[] renderers = GetComponentsInChildren<Renderer>(true);
         if (renderers.Length == 0)
