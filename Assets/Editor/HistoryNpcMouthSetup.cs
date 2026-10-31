@@ -11,9 +11,9 @@ using UnityEngine.SceneManagement;
 public static class HistoryNpcMouthSetup
 {
     private const string HistoryScenePath = "Assets/Scenes/History Module.unity";
-    private const string ClosedModelPath = "Assets/NPC/NPCMARISOLEcloseMouth.fbx";
+    private const string ClosedModelPath = "Assets/Prefabs/Models/NPC/NPCMARISOLEcloseMouth.fbx";
     private const string ClosedModelName = "NPC Closed Mouth Model";
-    private const string ClosedMouthMaterialPath = "Assets/NPC/NPC Closed Mouth Black.mat";
+    private const string ClosedMouthMaterialPath = "Assets/Prefabs/Models/NPC/NPC Closed Mouth Black.mat";
 
     [MenuItem("MariSole/History/Setup NPC Mouth Animation")]
     public static void Setup()
