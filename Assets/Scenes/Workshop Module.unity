@@ -12621,8 +12621,8 @@ Transform:
   m_GameObject: {fileID: 22998167}
   serializedVersion: 2
   m_LocalRotation: {x: -0.701518, y: -0, z: -0, w: 0.7126517}
-  m_LocalPosition: {x: -4.897, y: 1.6893, z: -11.7516}
-  m_LocalScale: {x: 0.18048689, y: 0.3628096, z: 0.2019511}
+  m_LocalPosition: {x: -3.6680815, y: -1.0990735, z: 17.02289}
+  m_LocalScale: {x: 0.5013524, y: 1.0076796, z: 0.37401444}
   m_ConstrainProportionsScale: 0
   m_Children:
   - {fileID: 87631071}
@@ -12700,7 +12700,7 @@ Transform:
   - {fileID: 2112255724}
   - {fileID: 1667338608}
   - {fileID: 1444565988}
-  m_Father: {fileID: 0}
+  m_Father: {fileID: 872416394}
   m_LocalEulerAnglesHint: {x: -89.098, y: 0, z: 0}
 --- !u!1 &23382753
 GameObject:
@@ -501928,6 +501928,40 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 872373832}
   m_Mesh: {fileID: 10210, guid: 0000000000000000e000000000000000, type: 0}
+--- !u!1 &872416393
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 872416394}
+  m_Layer: 0
+  m_Name: LeatherShelf
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &872416394
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 872416393}
+  serializedVersion: 2
+  m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
+  m_LocalPosition: {x: -3.5764904, y: 2.2827997, z: -17.87984}
+  m_LocalScale: {x: 0.36, y: 0.54, z: 0.36}
+  m_ConstrainProportionsScale: 0
+  m_Children:
+  - {fileID: 22998171}
+  - {fileID: 2137784132}
+  - {fileID: 1302900411}
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &872551142
 GameObject:
   m_ObjectHideFlags: 0
@@ -740225,7 +740259,7 @@ PrefabInstance:
   serializedVersion: 2
   m_Modification:
     serializedVersion: 3
-    m_TransformParent: {fileID: 1922173153}
+    m_TransformParent: {fileID: 872416394}
     m_Modifications:
     - target: {fileID: 1118076825099521051, guid: 7ee291f0ab474b048a5e6eddcceabe45, type: 3}
       propertyPath: m_LocalScale.x
@@ -1089139,8 +1089173,6 @@ Transform:
   - {fileID: 1385160854}
   - {fileID: 370446326}
   - {fileID: 633641280}
-  - {fileID: 2137784132}
-  - {fileID: 1302900411}
   - {fileID: 1198013345}
   - {fileID: 2046467152}
   - {fileID: 1862939845}
@@ -1215748,7 +1215780,7 @@ PrefabInstance:
   serializedVersion: 2
   m_Modification:
     serializedVersion: 3
-    m_TransformParent: {fileID: 1922173153}
+    m_TransformParent: {fileID: 872416394}
     m_Modifications:
     - target: {fileID: 2223623392380075046, guid: 053b68b38073b4144aa08f87a89d6277, type: 3}
       propertyPath: m_Name
@@ -1215768,7 +1215800,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 3648279111131915186, guid: 053b68b38073b4144aa08f87a89d6277, type: 3}
       propertyPath: m_LocalPosition.x
-      value: -0.93
+      value: -0.9300002
       objectReference: {fileID: 0}
     - target: {fileID: 3648279111131915186, guid: 053b68b38073b4144aa08f87a89d6277, type: 3}
       propertyPath: m_LocalPosition.y
@@ -1230246,7 +1230278,6 @@ SceneRoots:
   - {fileID: 2015480934}
   - {fileID: 1298685853}
   - {fileID: 1975355534}
-  - {fileID: 22998171}
   - {fileID: 1541020477}
   - {fileID: 1204876412}
   - {fileID: 1415438939}
@@ -1230355,6 +1230386,7 @@ SceneRoots:
   - {fileID: 1327644554}
   - {fileID: 158566105}
   - {fileID: 803204159}
+  - {fileID: 872416394}
   - {fileID: 1281751545}
   - {fileID: 543450652417765327}
   - {fileID: 7827230586308759791}
