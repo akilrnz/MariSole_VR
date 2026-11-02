@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -257,6 +258,15 @@ public sealed class LastingWorkflowManager : MonoBehaviour
         public Transform Finished;
     }
 
+    private sealed class LockedNailPose
+    {
+        public Transform Nail;
+        public Transform Parent;
+        public Vector3 LocalPosition;
+        public Quaternion LocalRotation;
+        public Vector3 LocalScale;
+    }
+
     private enum Stage
     {
         Dormant,
@@ -271,6 +281,11 @@ public sealed class LastingWorkflowManager : MonoBehaviour
         Drying,
         DryingComplete,
         RemovingNails,
+        AwaitingPullRedesign,
+        PullingHeelPart,
+        PullingWholeShoeFromLast,
+        PullAwayAnimation,
+        PositioningUpperForOutsole,
         PullingLastFirstPass,
         PullingLastSecondPass,
         ApplyingOutsoleGlue,
@@ -290,8 +305,21 @@ public sealed class LastingWorkflowManager : MonoBehaviour
     private const float DryingDuration = 12f;
     private const float ClawLatchDistance = 0.04f;
     private const float ClawPullDistance = 0.075f;
+    private const float PullPartCompletionThreshold = 0.92f;
+    private const float HeelLeverDragDistance = 0.12f;
+    private const float HeelPullAnimationDuration = 0.6f;
+    private const float PullAwayDistance = 0.28f;
+    private const float PullAwayDuration = 0.85f;
     private const float LastPullDistance = 0.11f;
     private const float OutsoleSnapDistance = 0.28f;
+    private static readonly Vector3 PullPartDefaultLocalPosition =
+        new(-0.113f, -0.353f, 0.227f);
+    private static readonly Quaternion PullPartDefaultLocalRotation =
+        Quaternion.Euler(-1.488f, 1.726f, 1.729f);
+    private static readonly Vector3 PullPartPulledLocalPosition =
+        new(-0.1f, -0.03f, 0.227f);
+    private static readonly Quaternion PullPartPulledLocalRotation =
+        Quaternion.Euler(-2.215f, 0.538f, 37.32f);
 
     private WorkshopSessionManager session;
     private CuttingAssessmentPanel panel;
@@ -306,6 +334,13 @@ public sealed class LastingWorkflowManager : MonoBehaviour
     private Transform lastingTable;
     private Transform dryingZone;
     private Transform pullRoot;
+    private Transform pullPart;
+    private Transform removedUpperRoot;
+    private Transform outsoleGluingZone;
+    private Transform finalShoeAsset;
+    private Vector3 finalShoeAuthoredPosition;
+    private Quaternion finalShoeAuthoredRotation;
+    private Vector3 finalShoeAuthoredScale;
     private Transform lastingPullOne;
     private Transform lastingPullTwo;
     private Transform outsoleSource;
@@ -313,6 +348,7 @@ public sealed class LastingWorkflowManager : MonoBehaviour
     private XRGrabInteractable midsoleGrab;
     private XRGrabInteractable testingUpperGrab;
     private XRGrabInteractable pullGrab;
+    private XRGrabInteractable pullPartGrab;
     private XRGrabInteractable outsoleGrab;
     private Transform testingUpper;
     private PatternGlueZone lastingGlueZone;
@@ -326,6 +362,7 @@ public sealed class LastingWorkflowManager : MonoBehaviour
     private readonly List<StretchPair> nailTargets = new();
     private readonly List<Transform> authoredNailPoses = new();
     private readonly List<Transform> pokedNailPoses = new();
+    private readonly List<LockedNailPose> lockedNailPoses = new();
     private Transform nailPlacementTemplate;
     private Transform pokedNailPlacementTemplate;
     private int activeNailTarget;
@@ -348,16 +385,35 @@ public sealed class LastingWorkflowManager : MonoBehaviour
     private Vector3 pullAuthoredPosition;
     private Quaternion pullAuthoredRotation;
     private Vector3 pullAuthoredScale;
+    private Transform pullAuthoredParent;
+    private Vector3 pullAuthoredLocalPosition;
+    private Quaternion pullAuthoredLocalRotation;
     private Vector3 pullGrabStartedAt;
+    private Vector3 wholeShoePullRestPosition;
+    private Quaternion wholeShoePullRestRotation;
+    private Vector3 successfulWholeShoePullDirection;
+    private Transform pullPartInteractor;
+    private Transform pullPartLeverHandle;
+    private Vector3 pullPartGrabStartWorldPosition;
+    private Vector3 pullLeverHandleRestPosition;
+    private Quaternion pullLeverHandleRestRotation;
+    private float pullPartGrabStartProgress;
+    private float pullPartProgress;
+    private Coroutine pullAwayRoutine;
+    private Coroutine heelPullRoutine;
+    private bool heelPullAnimating;
+    private bool heelGripWasPressed;
     private GameObject standGuide;
     private GameObject midsoleGuide;
     private GameObject outsoleGuide;
+    private GameObject pullPartGuide;
     private Vector3 authoredStandPosition;
     private Quaternion authoredStandRotation;
     private Vector3 authoredStandScale;
     private float nextUpperSearch;
     private float nextTestingUpperSearch;
     private bool configured;
+    private bool removalTestAutoStarted;
 
     public void Configure(WorkshopSessionManager owner)
     {
@@ -367,6 +423,11 @@ public sealed class LastingWorkflowManager : MonoBehaviour
         configured = true;
         session = owner;
         CaptureSceneSetup();
+#if UNITY_EDITOR
+        Transform removalTestMarker = FindTransformByNormalizedName("FinishedStitchforTesting");
+        if (removalTestMarker != null && removalTestMarker.gameObject.activeInHierarchy)
+            StartCoroutine(AutoStartAtNailRemovalForTesting());
+#endif
         if (session != null)
         {
             session.ProcessChanged -= OnProcessChanged;
@@ -375,6 +436,20 @@ public sealed class LastingWorkflowManager : MonoBehaviour
                 BeginLasting();
         }
     }
+
+#if UNITY_EDITOR
+    private IEnumerator AutoStartAtNailRemovalForTesting()
+    {
+        if (removalTestAutoStarted)
+            yield break;
+        removalTestAutoStarted = true;
+
+        // Let all runtime tool bootstraps finish their first-frame setup before
+        // replacing the normal sequence with the removal test state.
+        yield return null;
+        StartAtNailRemovalForTesting();
+    }
+#endif
 
     private void OnDestroy()
     {
@@ -390,6 +465,14 @@ public sealed class LastingWorkflowManager : MonoBehaviour
         {
             pullGrab.selectEntered.RemoveListener(OnPullGrabbed);
             pullGrab.selectExited.RemoveListener(OnPullReleased);
+            pullGrab.selectEntered.RemoveListener(OnWholeShoePullGrabbed);
+            pullGrab.selectExited.RemoveListener(OnWholeShoePullReleased);
+            pullGrab.selectExited.RemoveListener(OnFinishedUpperReleased);
+        }
+        if (pullPartGrab != null)
+        {
+            pullPartGrab.selectEntered.RemoveListener(OnPullPartGrabbed);
+            pullPartGrab.selectExited.RemoveListener(OnPullPartReleased);
         }
         if (outsoleGrab != null)
             outsoleGrab.selectExited.RemoveListener(OnOutsoleReleased);
@@ -418,9 +501,19 @@ public sealed class LastingWorkflowManager : MonoBehaviour
                 pokedNailPlacementTemplate = candidate;
             else if (NormalizeObjectName(candidate.name).Equals("nailplacement", StringComparison.Ordinal))
                 nailPlacementTemplate = candidate;
-            else if (candidate.parent == null &&
-                     candidate.name.Equals("Pull", StringComparison.OrdinalIgnoreCase))
+            else if (NormalizeObjectName(candidate.name).Equals(
+                         "pullfromlasting",
+                         StringComparison.Ordinal))
                 pullRoot = candidate;
+            else if (NormalizeObjectName(candidate.name).Equals(
+                         "outsolegluingzone",
+                         StringComparison.Ordinal))
+                outsoleGluingZone = candidate;
+            else if (candidate.parent == null &&
+                     NormalizeObjectName(candidate.name).Equals(
+                         "oxfordfinal",
+                         StringComparison.Ordinal))
+                finalShoeAsset = candidate;
             else if (candidate.parent == null &&
                      candidate.name.Equals("Outsole", StringComparison.OrdinalIgnoreCase))
                 outsoleSource = candidate;
@@ -448,15 +541,23 @@ public sealed class LastingWorkflowManager : MonoBehaviour
         }
         CaptureAuthoredNailPoses();
         CapturePullSetup();
+        if (finalShoeAsset != null)
+        {
+            finalShoeAuthoredPosition = finalShoeAsset.position;
+            finalShoeAuthoredRotation = finalShoeAsset.rotation;
+            finalShoeAuthoredScale = finalShoeAsset.localScale;
+            finalShoeAsset.gameObject.SetActive(false);
+        }
         if (outsoleSource != null)
             SetBodyStationary(outsoleSource.gameObject);
         if (lastingRight != null)
             lastingRight.gameObject.SetActive(false);
 
         plainLast = FindRootStartingWith("SHOELAST_DIRECT");
-        lastingTable = FindNearestNamedTransform(
+        Transform lastingTableRoot = FindNearestNamedTransform(
             plainLast != null ? plainLast.position : Vector3.zero,
             "LastingTable");
+        lastingTable = FindDescendant(lastingTableRoot, "Object_4") ?? lastingTableRoot;
         TryBindTestingUpper();
     }
 
@@ -487,12 +588,25 @@ public sealed class LastingWorkflowManager : MonoBehaviour
         panel?.ShowHandoff(
             "START LASTING - LEFT SHOE",
             "The left Shoe Last is ready on the Lasting Table.",
-            "Bring <b>Oxford_StitchedUpper</b> over the Shoe Last and release Grip to fit it.");
+            "Bring <b>Oxford_StitchUpper</b> over the Shoe Last and release Grip to fit it.");
         session?.RecordEvent("LastingStarted", "Left-shoe testing workflow started.");
     }
 
     private void Update()
     {
+#if UNITY_EDITOR
+        if (UnityEngine.InputSystem.Keyboard.current?.f8Key.wasPressedThisFrame == true)
+            StartAtNailRemovalForTesting();
+        if (UnityEngine.InputSystem.Keyboard.current?.f9Key.wasPressedThisFrame == true)
+            StartAtHeelPullForTesting();
+#endif
+
+        if (stage == Stage.ReadyForDrying || stage == Stage.Drying ||
+            stage == Stage.DryingComplete)
+        {
+            RestoreLockedNailLocalPoses();
+        }
+
         if (stage == Stage.ReadyToStretch)
             UpdateStretching();
         else if (stage == Stage.HammeringNail)
@@ -501,7 +615,8 @@ public sealed class LastingWorkflowManager : MonoBehaviour
             UpdateDrying();
         else if (stage == Stage.RemovingNails)
             UpdateNailRemoval();
-
+        else if (stage == Stage.PullingHeelPart)
+            UpdateHeelGripFallback();
         if (testingUpperGrab == null && Time.unscaledTime >= nextTestingUpperSearch)
         {
             nextTestingUpperSearch = Time.unscaledTime + 0.5f;
@@ -527,6 +642,14 @@ public sealed class LastingWorkflowManager : MonoBehaviour
         {
             FitUpper(upper, lastBounds);
         }
+    }
+
+    private void LateUpdate()
+    {
+        // Apply the constrained heel drag after XRI has updated the grabbed
+        // transform, so the whole shoe cannot visually follow the controller.
+        if (stage == Stage.PullingHeelPart && !heelPullAnimating)
+            UpdatePullPartInteraction();
     }
 
     private void TryBindTestingUpper()
@@ -583,7 +706,7 @@ public sealed class LastingWorkflowManager : MonoBehaviour
         LockNestedLastingPhysics(lastingLeft);
         HideFinishedStretchPoints();
         lastingLeft.localScale = authoredStandScale;
-        lastingLeft.rotation = plainLast.rotation;
+        lastingLeft.rotation = ResolveFittedAssemblyRotation();
         lastingLeft.position = plainLastBounds.center;
         if (TryGetRendererBounds(lastingLeft, out Bounds combinedBounds))
             lastingLeft.position += plainLastBounds.center - combinedBounds.center;
@@ -603,6 +726,25 @@ public sealed class LastingWorkflowManager : MonoBehaviour
             "The stitched upper and left Shoe Last are now one lasting assembly.",
             "Grab the assembly, bring it to the green Shoe Last Stand guide, then release Grip.");
         session?.RecordEvent("LastingUpperFitted", "Stitched upper fitted to the left Shoe Last.");
+    }
+
+    private Quaternion ResolveFittedAssemblyRotation()
+    {
+        if (lastingLeft == null || plainLast == null)
+            return authoredStandRotation;
+
+        Transform assemblyLastVisual = FindDescendant(lastingLeft, "ShoeLastMesh");
+        Renderer plainLastRenderer = plainLast.GetComponentInChildren<Renderer>(true);
+        if (assemblyLastVisual == null || plainLastRenderer == null)
+            return authoredStandRotation;
+
+        // Match the visible Shoe Last mesh rather than copying root rotations.
+        // The standalone last and OxfordLastingLeft use different import/root
+        // axes, which was making the fitted upper face the opposite direction.
+        Quaternion assemblyVisualLocalRotation =
+            Quaternion.Inverse(lastingLeft.rotation) * assemblyLastVisual.rotation;
+        return plainLastRenderer.transform.rotation *
+               Quaternion.Inverse(assemblyVisualLocalRotation);
     }
 
     private void OnLastingReleased(SelectExitEventArgs args)
@@ -631,6 +773,7 @@ public sealed class LastingWorkflowManager : MonoBehaviour
 
         lastingLeft.SetPositionAndRotation(authoredStandPosition, authoredStandRotation);
         lastingLeft.localScale = authoredStandScale;
+        RestoreLockedNailLocalPoses();
         SetBodyStationary(lastingLeft.gameObject);
         lastingGrab.enabled = false;
         if (standGuide != null)
@@ -660,6 +803,7 @@ public sealed class LastingWorkflowManager : MonoBehaviour
 
         lastingLeft.SetPositionAndRotation(authoredStandPosition, authoredStandRotation);
         lastingLeft.localScale = authoredStandScale;
+        RestoreLockedNailLocalPoses();
         SetBodyStationary(lastingLeft.gameObject);
         if (lastingGrab != null)
             lastingGrab.enabled = false;
@@ -818,6 +962,10 @@ public sealed class LastingWorkflowManager : MonoBehaviour
                 "Both containers need matching numbered point objects.");
             return;
         }
+
+        // The container may be intentionally hidden in Edit Mode. It must be
+        // active before enabling the individual numbered stretch points.
+        unstretchedContainer.gameObject.SetActive(true);
 
         foreach (Transform unstretched in unstretchedContainer)
         {
@@ -1077,7 +1225,10 @@ public sealed class LastingWorkflowManager : MonoBehaviour
             $"{GetNailTargetLabel()} secured with average accuracy {averageAccuracy * 100f:0}%.");
         SetNailVisualVisible(activeNailVisual, false);
         if (HasPokedNailPose)
+        {
             SetNailVisualVisible(pokedNailPoses[activeNailTarget], true);
+            LockNailVisualToAssembly(pokedNailPoses[activeNailTarget]);
+        }
         activeNailTarget++;
         activeNailVisual = null;
         if (activeNailTarget >= NailTargetCount)
@@ -1135,9 +1286,11 @@ public sealed class LastingWorkflowManager : MonoBehaviour
             return;
         }
 
+        RestoreLockedNailLocalPoses();
         lastingLeft.rotation = dryingZone.rotation;
         Bounds rotatedBounds = GetRendererBoundsOrDefault(lastingLeft);
         lastingLeft.position += zoneBounds.center - rotatedBounds.center;
+        RestoreLockedNailLocalPoses();
         SetBodyStationary(lastingLeft.gameObject);
         if (lastingGrab != null)
             lastingGrab.enabled = false;
@@ -1193,11 +1346,103 @@ public sealed class LastingWorkflowManager : MonoBehaviour
         activeRemovalNail = 0;
         clawLatched = false;
         stage = Stage.RemovingNails;
+        ShowRemovalNailGuide();
         panel?.ShowHandoff(
             "REMOVE THE HOLDING NAILS",
             $"Assembly locked on the stand. Nails remaining: <b>{pokedNailPoses.Count}</b>",
             "Place the Hammer claw around the first Nail, then pull the claw away from the shoe.");
         session?.RecordEvent("LastingNailRemovalStarted", "Dried assembly returned and locked to the stand.");
+    }
+
+    /// <summary>
+    /// Editor testing shortcut used to iterate on nail removal and heel pulling
+    /// without replaying procurement, stretching, nailing, and drying.
+    /// In Editor Play Mode it starts automatically while the active
+    /// FinishedStitchforTesting marker exists; F8 can restart it manually.
+    /// Player builds keep the normal sequential workflow.
+    /// </summary>
+    public void StartAtNailRemovalForTesting()
+    {
+#if UNITY_EDITOR
+        if (lastingLeft == null || pokedNailPoses.Count == 0)
+        {
+            Debug.LogError(
+                "LASTING TEST SHORTCUT: OxfordLastingLeft or its poked Nail references are missing.",
+                this);
+            return;
+        }
+
+        panel ??= CuttingAssessmentPanel.Create();
+        Transform testingMarker = FindTransformByNormalizedName("FinishedStitchforTesting");
+        if (testingMarker != null)
+            testingMarker.gameObject.SetActive(false);
+        WorkshopNailPickup.ReleasedAny -= OnAnyNailReleased;
+        UnsubscribeFromLastingPlier();
+        UnsubscribeFromGlueZone();
+        if (pullAwayRoutine != null)
+        {
+            StopCoroutine(pullAwayRoutine);
+            pullAwayRoutine = null;
+        }
+        if (pullPartGuide != null)
+            pullPartGuide.SetActive(false);
+
+        RestorePullRootAuthoredPose();
+        if (pullRoot != null)
+            pullRoot.gameObject.SetActive(false);
+        lastingLeft.SetPositionAndRotation(authoredStandPosition, authoredStandRotation);
+        lastingLeft.localScale = authoredStandScale;
+        lastingLeft.gameObject.SetActive(true);
+
+        Transform shoeLastMesh = FindDescendant(lastingLeft, "ShoeLastMesh");
+        if (shoeLastMesh != null)
+            shoeLastMesh.gameObject.SetActive(true);
+        Transform upperMesh = FindDescendant(lastingLeft, "UnstretchedUpperMesh");
+        if (upperMesh != null)
+            upperMesh.gameObject.SetActive(true);
+        Transform unstretchedPoints = FindDescendant(lastingLeft, "UnstretchPoints");
+        if (unstretchedPoints != null)
+            unstretchedPoints.gameObject.SetActive(false);
+        if (finishedStretchContainer != null)
+        {
+            finishedStretchContainer.gameObject.SetActive(true);
+            foreach (Transform finishedPoint in finishedStretchContainer)
+                finishedPoint.gameObject.SetActive(true);
+        }
+        if (installedMidsole != null)
+            installedMidsole.gameObject.SetActive(true);
+        if (plainLast != null)
+            plainLast.gameObject.SetActive(false);
+
+        LockCompletedNailsToAssembly();
+        RestoreLockedNailLocalPoses();
+        LockNestedLastingPhysics(lastingLeft);
+        lastingGrab = ConfigureGrab(lastingLeft.gameObject);
+        lastingGrab.selectExited.RemoveListener(OnLastingReleased);
+        lastingGrab.selectExited.AddListener(OnLastingReleased);
+        lastingGrab.enabled = false;
+        SetBodyStationary(lastingLeft.gameObject);
+        BeginNailRemoval();
+        session?.RecordEvent(
+            "LastingRemovalTestShortcut",
+            "F8 prepared the lasting assembly directly at the Nail-removal stage.");
+        Debug.Log(
+            "LASTING TEST MODE: started directly at Nail removal. Normal sequential progress was bypassed for this Play Mode run.",
+            lastingLeft);
+#endif
+    }
+
+    public void StartAtHeelPullForTesting()
+    {
+#if UNITY_EDITOR
+        StartAtNailRemovalForTesting();
+        foreach (Transform pokedNail in pokedNailPoses)
+            SetNailVisualVisible(pokedNail, false);
+        CompleteNailRemovalForRedesign();
+        Debug.Log(
+            "LASTING TEST MODE: F9 started directly at the heel lever interaction.",
+            pullPart);
+#endif
     }
 
     private void UpdateNailRemoval()
@@ -1211,7 +1456,7 @@ public sealed class LastingWorkflowManager : MonoBehaviour
 
         if (activeRemovalNail >= pokedNailPoses.Count)
         {
-            BeginLastPullSequence();
+            CompleteNailRemovalForRedesign();
             return;
         }
 
@@ -1231,7 +1476,7 @@ public sealed class LastingWorkflowManager : MonoBehaviour
                 return;
             clawLatched = true;
             clawLatchPosition = hammer.ClawPosition;
-            hammer.PlayImpactFeedback(0.24f, 0.035f, 0.84f);
+            hammer.SendHapticImpulse(0.24f, 0.035f);
             panel?.ShowHandoff(
                 $"PULL NAIL {activeRemovalNail + 1}",
                 "The Hammer claw is hooked under the Nail head.",
@@ -1243,20 +1488,442 @@ public sealed class LastingWorkflowManager : MonoBehaviour
             return;
 
         SetNailVisualVisible(targetNail, false);
-        hammer.PlayImpactFeedback(0.5f, 0.07f, 0.72f);
+        hammer.SendHapticImpulse(0.5f, 0.07f);
         activeRemovalNail++;
         clawLatched = false;
         int remaining = Mathf.Max(0, pokedNailPoses.Count - activeRemovalNail);
         session?.RecordEvent("LastingNailRemoved", $"Removed holding Nail {activeRemovalNail}; {remaining} remaining.");
         if (remaining == 0)
         {
-            BeginLastPullSequence();
+            CompleteNailRemovalForRedesign();
             return;
         }
+        ShowRemovalNailGuide();
         panel?.ShowHandoff(
             "REMOVE THE HOLDING NAILS",
             $"Nail removed. Remaining: <b>{remaining}</b>",
             "Hook the Hammer claw under the next Nail and pull away from the shoe.");
+    }
+
+    private void CompleteNailRemovalForRedesign()
+    {
+        HideCurrentNailGuide();
+        clawLatched = false;
+        session?.RecordEvent(
+            "LastingNailRemovalComplete",
+            "All holding nails removed; PullPart interaction unlocked.");
+        BeginPullPartInteraction();
+    }
+
+    private void BeginPullPartInteraction()
+    {
+        if (pullRoot == null || pullPart == null)
+        {
+            stage = Stage.AwaitingPullRedesign;
+            panel?.ShowHandoff(
+                "PULLING SETUP INCOMPLETE",
+                "PullFromLasting or its child PullPart could not be found.",
+                "Save the new pulling asset in the scene using those exact names, then restart Play Mode.");
+            return;
+        }
+
+        // PullFromLasting is authored inside OxfordLastingLeft. Keep that parent
+        // active so both the pulling asset and ShoeLastMesh remain visible.
+        lastingLeft.gameObject.SetActive(true);
+        RestorePullRootAuthoredPose();
+        ShowOnlyPullingVisualsOnLastingAsset();
+        pullRoot.gameObject.SetActive(true);
+        pullPart.localPosition = PullPartDefaultLocalPosition;
+        pullPart.localRotation = PullPartDefaultLocalRotation;
+
+        foreach (XRGrabInteractable nestedGrab in
+                 pullRoot.GetComponentsInChildren<XRGrabInteractable>(true))
+            nestedGrab.enabled = false;
+        foreach (Rigidbody nestedBody in pullRoot.GetComponentsInChildren<Rigidbody>(true))
+        {
+            nestedBody.linearVelocity = Vector3.zero;
+            nestedBody.angularVelocity = Vector3.zero;
+            nestedBody.useGravity = false;
+            nestedBody.isKinematic = true;
+            nestedBody.detectCollisions = false;
+        }
+
+        pullPartGrab = ConfigureLeverHandle(pullPart);
+        pullPartGrab.selectEntered.RemoveListener(OnPullPartGrabbed);
+        pullPartGrab.selectExited.RemoveListener(OnPullPartReleased);
+        pullPartGrab.selectEntered.AddListener(OnPullPartGrabbed);
+        if (pullPartGuide != null)
+            Destroy(pullPartGuide);
+        pullPartGuide = CreateGuide(
+            "PullPart Heel Guide",
+            GetColliderOrRendererBounds(pullPart),
+            new Color(1f, 0.72f, 0.08f, 0.42f));
+        pullPartProgress = 0f;
+        heelGripWasPressed = IsEitherControllerGripPressed();
+        stage = Stage.PullingHeelPart;
+        panel?.ShowHandoff(
+            "LOOSEN THE HEEL",
+            "All holding Nails are removed. The highlighted heel is ready.",
+            "Grip the highlighted heel once. It will bend smoothly into its pulled position.");
+        session?.RecordEvent("LastingPullPartStarted", "PullPart heel-loosening interaction started.");
+    }
+
+    private void OnPullPartGrabbed(SelectEnterEventArgs args)
+    {
+        StartHeelPullAnimation();
+    }
+
+    private void UpdateHeelGripFallback()
+    {
+        bool gripPressed = IsEitherControllerGripPressed();
+        if (gripPressed && !heelGripWasPressed)
+            StartHeelPullAnimation();
+        heelGripWasPressed = gripPressed;
+    }
+
+    private static bool IsEitherControllerGripPressed()
+    {
+        UnityEngine.XR.InputDevice left =
+            UnityEngine.XR.InputDevices.GetDeviceAtXRNode(UnityEngine.XR.XRNode.LeftHand);
+        UnityEngine.XR.InputDevice right =
+            UnityEngine.XR.InputDevices.GetDeviceAtXRNode(UnityEngine.XR.XRNode.RightHand);
+        bool leftPressed = left.isValid &&
+                           ((left.TryGetFeatureValue(UnityEngine.XR.CommonUsages.gripButton, out bool leftGrip) &&
+                             leftGrip) ||
+                            (left.TryGetFeatureValue(UnityEngine.XR.CommonUsages.grip, out float leftGripValue) &&
+                             leftGripValue >= 0.55f));
+        bool rightPressed = right.isValid &&
+                            ((right.TryGetFeatureValue(UnityEngine.XR.CommonUsages.gripButton, out bool rightGrip) &&
+                              rightGrip) ||
+                             (right.TryGetFeatureValue(UnityEngine.XR.CommonUsages.grip, out float rightGripValue) &&
+                              rightGripValue >= 0.55f));
+        return leftPressed || rightPressed;
+    }
+
+    private void StartHeelPullAnimation()
+    {
+        if (stage != Stage.PullingHeelPart || heelPullAnimating)
+            return;
+
+        if (pullPartGuide != null)
+            pullPartGuide.SetActive(false);
+        heelPullAnimating = true;
+        if (pullPartGrab != null)
+            pullPartGrab.enabled = false;
+        if (heelPullRoutine != null)
+            StopCoroutine(heelPullRoutine);
+        heelPullRoutine = StartCoroutine(AnimateHeelToPulledPose());
+    }
+
+    private IEnumerator AnimateHeelToPulledPose()
+    {
+        Vector3 startPosition = pullPart.localPosition;
+        Quaternion startRotation = pullPart.localRotation;
+        float elapsed = 0f;
+        while (elapsed < HeelPullAnimationDuration)
+        {
+            elapsed += Time.deltaTime;
+            float normalized = Mathf.Clamp01(elapsed / HeelPullAnimationDuration);
+            float eased = normalized * normalized * (3f - 2f * normalized);
+            pullPart.localPosition = Vector3.Lerp(
+                startPosition,
+                PullPartPulledLocalPosition,
+                eased);
+            pullPart.localRotation = Quaternion.Slerp(
+                startRotation,
+                PullPartPulledLocalRotation,
+                eased);
+            pullPartProgress = eased;
+            yield return null;
+        }
+
+        pullPart.localPosition = PullPartPulledLocalPosition;
+        pullPart.localRotation = PullPartPulledLocalRotation;
+        pullPartProgress = 1f;
+        heelPullAnimating = false;
+        heelPullRoutine = null;
+        if (pullPartLeverHandle != null)
+            pullPartLeverHandle.gameObject.SetActive(false);
+        session?.RecordEvent(
+            "LastingPullPartComplete",
+            "Heel grip completed the smooth authored pull animation.");
+        BeginWholeShoePull();
+    }
+
+    private void UpdatePullPartInteraction()
+    {
+        if (pullPart == null || pullPartGrab == null || !pullPartGrab.isSelected ||
+            pullPartLeverHandle == null || pullPart.parent == null)
+            return;
+
+        Vector3 handDelta = pullPartLeverHandle.position - pullPartGrabStartWorldPosition;
+        float downwardTravel = Vector3.Dot(handDelta, Vector3.down);
+        float progressDelta = downwardTravel / HeelLeverDragDistance;
+        pullPartProgress = Mathf.Clamp01(pullPartGrabStartProgress + progressDelta);
+        // The hand cannot freely carry this object. It only drives the authored
+        // default-to-pulled lever arc (position + rotation) while dragging down.
+        pullPart.localPosition = Vector3.Lerp(
+            PullPartDefaultLocalPosition,
+            PullPartPulledLocalPosition,
+            pullPartProgress);
+        pullPart.localRotation = Quaternion.Slerp(
+            PullPartDefaultLocalRotation,
+            PullPartPulledLocalRotation,
+            pullPartProgress);
+    }
+
+    private void OnPullPartReleased(SelectExitEventArgs args)
+    {
+        if (stage != Stage.PullingHeelPart || pullPart == null)
+            return;
+
+        pullPartInteractor = null;
+
+        if (pullPartProgress < PullPartCompletionThreshold)
+        {
+            pullPart.localPosition = PullPartDefaultLocalPosition;
+            pullPart.localRotation = PullPartDefaultLocalRotation;
+            pullPartProgress = 0f;
+            pullPartLeverHandle.SetPositionAndRotation(
+                pullLeverHandleRestPosition,
+                pullLeverHandleRestRotation);
+            if (pullPartGuide != null)
+                pullPartGuide.SetActive(true);
+            panel?.ShowHandoff(
+                "LOOSEN THE HEEL",
+                "PullPart did not reach the required pulled position.",
+                "Grip the heel end again and drag it farther downward before releasing.");
+            return;
+        }
+
+        pullPart.localPosition = PullPartPulledLocalPosition;
+        pullPart.localRotation = PullPartPulledLocalRotation;
+        pullPartGrab.enabled = false;
+        if (pullPartLeverHandle != null)
+            pullPartLeverHandle.gameObject.SetActive(false);
+        if (pullPartGuide != null)
+            pullPartGuide.SetActive(false);
+        session?.RecordEvent("LastingPullPartComplete", "PullPart reached its authored pulled pose.");
+        BeginWholeShoePull();
+    }
+
+    private void BeginWholeShoePull()
+    {
+        pullGrab = ConfigureGrab(pullRoot.gameObject);
+        pullGrab.selectEntered.RemoveListener(OnWholeShoePullGrabbed);
+        pullGrab.selectExited.RemoveListener(OnWholeShoePullReleased);
+        pullGrab.selectEntered.AddListener(OnWholeShoePullGrabbed);
+        pullGrab.selectExited.AddListener(OnWholeShoePullReleased);
+        wholeShoePullRestPosition = pullRoot.position;
+        wholeShoePullRestRotation = pullRoot.rotation;
+        stage = Stage.PullingWholeShoeFromLast;
+        panel?.ShowHandoff(
+            "PULL THE SHOE FROM THE LAST",
+            "The heel end is now loosened and locked in its pulled position.",
+            "Grip the whole shoe and pull it away from the Shoe Last, then release Grip to finish the removal.");
+        session?.RecordEvent("LastingWholeShoePullStarted", "Whole-shoe pull unlocked after PullPart completion.");
+    }
+
+    private void OnWholeShoePullGrabbed(SelectEnterEventArgs args)
+    {
+        if (stage == Stage.PullingWholeShoeFromLast)
+            pullGrabStartedAt = pullRoot.position;
+    }
+
+    private void OnWholeShoePullReleased(SelectExitEventArgs args)
+    {
+        if (stage != Stage.PullingWholeShoeFromLast || pullRoot == null)
+            return;
+
+        Vector3 pullDelta = pullRoot.position - pullGrabStartedAt;
+        if (pullDelta.magnitude < LastPullDistance)
+        {
+            pullRoot.SetPositionAndRotation(wholeShoePullRestPosition, wholeShoePullRestRotation);
+            panel?.ShowHandoff(
+                "PULL THE SHOE FROM THE LAST",
+                "The whole-shoe pull was too short.",
+                "Grip the shoe again and pull it farther away from the Shoe Last before releasing.");
+            return;
+        }
+
+        successfulWholeShoePullDirection = pullDelta.normalized;
+        pullGrab.enabled = false;
+        pullGrab.selectEntered.RemoveListener(OnWholeShoePullGrabbed);
+        pullGrab.selectExited.RemoveListener(OnWholeShoePullReleased);
+        session?.RecordEvent("LastingWholeShoePullComplete", "Manual whole-shoe pull reached the removal threshold.");
+        if (pullAwayRoutine != null)
+            StopCoroutine(pullAwayRoutine);
+        pullAwayRoutine = StartCoroutine(AnimatePullFromLasting());
+    }
+
+    private IEnumerator AnimatePullFromLasting()
+    {
+        stage = Stage.PullAwayAnimation;
+        panel?.ShowHandoff(
+            "REMOVING THE SHOE LAST",
+            "The heel is loosened.",
+            "The upper is now being pulled smoothly away from the Shoe Last.");
+
+        Vector3 startPosition = pullRoot.position;
+        Vector3 worldPullDirection = successfulWholeShoePullDirection;
+        if (worldPullDirection.sqrMagnitude < 0.0001f)
+            worldPullDirection = Vector3.up;
+        Vector3 endPosition = startPosition + worldPullDirection * PullAwayDistance;
+        Transform lastVisual = FindDescendant(lastingLeft, "ShoeLastMesh") ??
+                               FindDescendant(pullRoot, "ShoeLastMesh") ??
+                               FindDescendant(lastingLeft, "SHOELAST_DIRECT");
+
+        float elapsed = 0f;
+        while (elapsed < PullAwayDuration)
+        {
+            elapsed += Time.deltaTime;
+            float normalized = Mathf.Clamp01(elapsed / PullAwayDuration);
+            float eased = normalized * normalized * (3f - 2f * normalized);
+            pullRoot.position = Vector3.Lerp(startPosition, endPosition, eased);
+            SetRendererFade(lastVisual, 1f - eased);
+            yield return null;
+        }
+
+        pullRoot.position = endPosition;
+        Vector3 removedShoeCenter = GetRendererBoundsOrDefault(pullRoot).center;
+        pullRoot.SetParent(null, true);
+        if (lastVisual != null)
+            lastVisual.gameObject.SetActive(false);
+        PrepareRemovedUpperForOutsoleZone(removedShoeCenter);
+        pullAwayRoutine = null;
+    }
+
+    private static void SetRendererFade(Transform root, float alpha)
+    {
+        if (root == null)
+            return;
+        foreach (Renderer renderer in root.GetComponentsInChildren<Renderer>(true))
+        {
+            Material material = renderer.material;
+            if (material.HasProperty("_BaseColor"))
+            {
+                Color color = material.GetColor("_BaseColor");
+                color.a = alpha;
+                material.SetColor("_BaseColor", color);
+            }
+            if (material.HasProperty("_Color"))
+            {
+                Color color = material.color;
+                color.a = alpha;
+                material.color = color;
+            }
+        }
+    }
+
+    private void PrepareRemovedUpperForOutsoleZone(Vector3 removedShoeCenter)
+    {
+        if (pullPartGrab != null)
+            pullPartGrab.enabled = false;
+        foreach (Collider partCollider in pullPart.GetComponentsInChildren<Collider>(true))
+            partCollider.enabled = false;
+        Rigidbody partBody = pullPart.GetComponent<Rigidbody>();
+        if (partBody != null)
+        {
+            partBody.linearVelocity = Vector3.zero;
+            partBody.angularVelocity = Vector3.zero;
+            partBody.useGravity = false;
+            partBody.isKinematic = true;
+            partBody.detectCollisions = false;
+        }
+
+        pullRoot.gameObject.SetActive(false);
+        ShowFinishedStretchedUpper();
+        Transform upperMesh = FindDescendant(lastingLeft, "UnstretchedUpperMesh");
+        if (upperMesh != null)
+            upperMesh.gameObject.SetActive(true);
+        if (installedMidsole != null)
+            installedMidsole.gameObject.SetActive(true);
+        removedUpperRoot = lastingLeft;
+        Bounds removedBounds = GetRendererBoundsOrDefault(removedUpperRoot);
+        removedUpperRoot.position += removedShoeCenter - removedBounds.center;
+        SetOutsoleGluingZoneVisible(true);
+
+        pullGrab = ConfigureGrab(removedUpperRoot.gameObject);
+        pullGrab.selectExited.RemoveListener(OnFinishedUpperReleased);
+        pullGrab.selectExited.AddListener(OnFinishedUpperReleased);
+        stage = Stage.PositioningUpperForOutsole;
+        panel?.ShowHandoff(
+            "MOVE TO THE OUTSOLE GLUING ZONE",
+            "The shoe returned to its unbent form: Upper Mesh, Midsole, and finished stretch sections are visible.",
+            "Grab the removed shoe and release it inside OutsoleGluingZone with the sole side facing upward.");
+        session?.RecordEvent(
+            "LastingUpperRemovedFromLast",
+            "Unbent removed upper unlocked for placement in OutsoleGluingZone.");
+    }
+
+    private void OnFinishedUpperReleased(SelectExitEventArgs args)
+    {
+        if (stage != Stage.PositioningUpperForOutsole || removedUpperRoot == null)
+            return;
+
+        if (outsoleGluingZone == null)
+        {
+            panel?.ShowHandoff(
+                "OUTSOLE GLUING ZONE MISSING",
+                "No object named OutsoleGluingZone was found in the saved scene.",
+                "Save that zone in the Workshop Module scene, then restart Play Mode.");
+            return;
+        }
+
+        Bounds upperBounds = GetRendererBoundsOrDefault(removedUpperRoot);
+        Bounds zoneBounds = GetColliderOrRendererBounds(outsoleGluingZone);
+        Bounds forgivingZone = zoneBounds;
+        forgivingZone.Expand(0.35f);
+        if (!forgivingZone.Intersects(upperBounds) &&
+            Vector3.Distance(upperBounds.center, zoneBounds.center) > 0.5f)
+        {
+            panel?.ShowHandoff(
+                "PLACE THE REMOVED SHOE IN THE ZONE",
+                "The shoe is outside OutsoleGluingZone.",
+                "Move it into the highlighted zone and release Grip again.");
+            return;
+        }
+
+        Vector3 zoneEuler = outsoleGluingZone.eulerAngles;
+        removedUpperRoot.rotation = Quaternion.Euler(180f, zoneEuler.y, zoneEuler.z);
+        Bounds alignedBounds = GetRendererBoundsOrDefault(removedUpperRoot);
+        removedUpperRoot.position += zoneBounds.center - alignedBounds.center;
+        SetBodyStationary(removedUpperRoot.gameObject);
+        pullGrab.enabled = false;
+        SetOutsoleGluingZoneVisible(false);
+        BeginOutsoleGlueForFinishedUpper();
+    }
+
+    private void SetOutsoleGluingZoneVisible(bool visible)
+    {
+        if (outsoleGluingZone == null)
+            return;
+        foreach (Renderer zoneRenderer in
+                 outsoleGluingZone.GetComponentsInChildren<Renderer>(true))
+            zoneRenderer.enabled = visible;
+    }
+
+    private static bool IsOnLastingWorkSurface(Bounds workpieceBounds)
+    {
+        foreach (Transform candidate in FindObjectsByType<Transform>(
+                     FindObjectsInactive.Exclude,
+                     FindObjectsSortMode.None))
+        {
+            if (!candidate.name.Equals("Object_4", StringComparison.OrdinalIgnoreCase) ||
+                candidate.GetComponent<Collider>() == null || candidate.parent == null ||
+                candidate.parent.name.IndexOf("LastingTable", StringComparison.OrdinalIgnoreCase) < 0)
+            {
+                continue;
+            }
+
+            Bounds surfaceBounds = candidate.GetComponent<Collider>().bounds;
+            Bounds forgiving = surfaceBounds;
+            forgiving.Expand(new Vector3(0.18f, 0.25f, 0.18f));
+            if (forgiving.Intersects(workpieceBounds) ||
+                forgiving.SqrDistance(workpieceBounds.center) <= 0.04f)
+                return true;
+        }
+        return false;
     }
 
     private void CapturePullSetup()
@@ -1267,15 +1934,56 @@ public sealed class LastingWorkflowManager : MonoBehaviour
         pullAuthoredPosition = pullRoot.position;
         pullAuthoredRotation = pullRoot.rotation;
         pullAuthoredScale = pullRoot.localScale;
-        foreach (Transform child in pullRoot.GetComponentsInChildren<Transform>(true))
+        pullAuthoredParent = pullRoot.parent;
+        pullAuthoredLocalPosition = pullRoot.localPosition;
+        pullAuthoredLocalRotation = pullRoot.localRotation;
+        pullPart = FindDescendant(pullRoot, "PullPart");
+        if (pullPart != null)
         {
-            string normalized = NormalizeObjectName(child.name);
-            if (normalized.EndsWith("pull1", StringComparison.Ordinal))
-                lastingPullOne = child;
-            else if (normalized.EndsWith("pull2", StringComparison.Ordinal))
-                lastingPullTwo = child;
+            pullPart.localPosition = PullPartDefaultLocalPosition;
+            pullPart.localRotation = PullPartDefaultLocalRotation;
         }
         pullRoot.gameObject.SetActive(false);
+    }
+
+    private void RestorePullRootAuthoredPose()
+    {
+        if (pullRoot == null)
+            return;
+
+        if (pullAuthoredParent != null)
+        {
+            pullRoot.SetParent(pullAuthoredParent, false);
+            pullRoot.localPosition = pullAuthoredLocalPosition;
+            pullRoot.localRotation = pullAuthoredLocalRotation;
+            pullRoot.localScale = pullAuthoredScale;
+            return;
+        }
+
+        pullRoot.SetPositionAndRotation(pullAuthoredPosition, pullAuthoredRotation);
+        pullRoot.localScale = pullAuthoredScale;
+    }
+
+    private void ShowOnlyPullingVisualsOnLastingAsset()
+    {
+        if (lastingLeft == null || pullRoot == null)
+            return;
+
+        // At this stage the authored PullFromLasting mesh replaces all earlier
+        // stretching/nail visuals. Preserve its ancestor branch and ShoeLastMesh.
+        foreach (Transform directChild in lastingLeft)
+        {
+            bool containsPullRoot = directChild == pullRoot || pullRoot.IsChildOf(directChild);
+            bool isShoeLast = directChild.name.Equals(
+                "ShoeLastMesh",
+                StringComparison.OrdinalIgnoreCase);
+            directChild.gameObject.SetActive(containsPullRoot || isShoeLast);
+        }
+
+        Transform shoeLast = FindDescendant(lastingLeft, "ShoeLastMesh");
+        if (shoeLast != null)
+            shoeLast.gameObject.SetActive(true);
+        pullRoot.gameObject.SetActive(true);
     }
 
     private void BeginLastPullSequence()
@@ -1428,6 +2136,71 @@ public sealed class LastingWorkflowManager : MonoBehaviour
         session?.RecordEvent("LastingOutsoleGlueStarted", "Sole bonding glue guide activated after last removal.");
     }
 
+    private void BeginOutsoleGlueForFinishedUpper()
+    {
+        LastingGluePointBootstrap.EnsureForRoot(removedUpperRoot);
+        Transform zoneTransform = FindDescendant(removedUpperRoot, "SoleBondGlue") ??
+                                  FindDescendant(removedUpperRoot, "OutsoleGlue");
+        lastingGlueZone = zoneTransform != null
+            ? zoneTransform.GetComponent<PatternGlueZone>()
+            : null;
+        if (lastingGlueZone == null && zoneTransform != null)
+            lastingGlueZone = zoneTransform.gameObject.AddComponent<PatternGlueZone>();
+        lastingGlueZone ??= CreateFallbackOutsoleGlueZone(removedUpperRoot);
+        if (lastingGlueZone == null)
+        {
+            panel?.ShowHandoff(
+                "OUTSOLE GLUE SETUP INCOMPLETE",
+                "No outsole GlueZone could be created on the removed upper.",
+                "Add a SoleBondGlue object with numbered GluePoint children.");
+            return;
+        }
+
+        stage = Stage.ApplyingOutsoleGlue;
+        lastingGlueZone.CoverageChanged -= OnOutsoleGlueCoverageChanged;
+        lastingGlueZone.CoverageChanged += OnOutsoleGlueCoverageChanged;
+        lastingGlueZone.Completed -= OnOutsoleGlueCompleted;
+        lastingGlueZone.Completed += OnOutsoleGlueCompleted;
+        lastingGlueZone.Activate();
+        panel?.ShowHandoff(
+            "APPLY RUGBY FOR THE OUTSOLE",
+            "The upper is locked outsole-side-up. Blue points mark the bonding margin.",
+            "Dip the Glue Brush in Rugby and cover the blue points before attaching the Outsole.");
+        session?.RecordEvent("LastingOutsoleGlueStarted", "Outsole glue points activated on the removed upper.");
+    }
+
+    private static PatternGlueZone CreateFallbackOutsoleGlueZone(Transform upperRoot)
+    {
+        if (upperRoot == null || !TryGetRendererBounds(upperRoot, out Bounds bounds))
+            return null;
+
+        GameObject zoneObject = new("SoleBondGlue");
+        zoneObject.transform.SetParent(upperRoot, true);
+        zoneObject.transform.SetPositionAndRotation(upperRoot.position, upperRoot.rotation);
+        const int pointCount = 10;
+        for (int index = 0; index < pointCount; index++)
+        {
+            float angle = index * Mathf.PI * 2f / pointCount;
+            GameObject marker = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            marker.name = $"GluePoint{index + 1:00}";
+            marker.transform.SetParent(zoneObject.transform, true);
+            marker.transform.position = new Vector3(
+                bounds.center.x + Mathf.Cos(angle) * bounds.extents.x * 0.72f,
+                bounds.max.y + 0.004f,
+                bounds.center.z + Mathf.Sin(angle) * bounds.extents.z * 0.72f);
+            SetWorldScale(marker.transform, Vector3.one * 0.018f);
+            Collider markerCollider = marker.GetComponent<Collider>();
+            if (markerCollider != null)
+                Destroy(markerCollider);
+            Renderer markerRenderer = marker.GetComponent<Renderer>();
+            if (markerRenderer != null)
+                GluingPatternSlot.SetGuideColor(
+                    markerRenderer,
+                    new Color(0.10f, 0.75f, 1f, 1f));
+        }
+        return zoneObject.AddComponent<PatternGlueZone>();
+    }
+
     private void OnOutsoleGlueCoverageChanged(PatternGlueZone zone, int covered, int total)
     {
         if (stage != Stage.ApplyingOutsoleGlue || total <= 0)
@@ -1462,13 +2235,11 @@ public sealed class LastingWorkflowManager : MonoBehaviour
         outsoleGrab = ConfigureGrab(outsoleSource.gameObject);
         outsoleGrab.selectExited.RemoveListener(OnOutsoleReleased);
         outsoleGrab.selectExited.AddListener(OnOutsoleReleased);
-        if (installedMidsole != null)
-        {
-            outsoleGuide = CreateGuide(
-                "Outsole Placement Guide",
-                GetRendererBoundsOrDefault(installedMidsole),
-                new Color(0.1f, 1f, 0.28f, 0.34f));
-        }
+        Bounds targetBounds = GetFinishedUpperOutsoleTargetBounds();
+        outsoleGuide = CreateGuide(
+            "Outsole Placement Guide",
+            targetBounds,
+            new Color(0.1f, 1f, 0.28f, 0.34f));
         stage = Stage.WaitingForOutsole;
         panel?.ShowHandoff(
             "ATTACH THE OUTSOLE",
@@ -1478,11 +2249,11 @@ public sealed class LastingWorkflowManager : MonoBehaviour
 
     private void OnOutsoleReleased(SelectExitEventArgs args)
     {
-        if (stage != Stage.WaitingForOutsole || outsoleSource == null || installedMidsole == null)
+        if (stage != Stage.WaitingForOutsole || outsoleSource == null || removedUpperRoot == null)
             return;
 
         Bounds outsoleBounds = GetRendererBoundsOrDefault(outsoleSource);
-        Bounds targetBounds = GetRendererBoundsOrDefault(installedMidsole);
+        Bounds targetBounds = GetFinishedUpperOutsoleTargetBounds();
         Bounds forgivingTarget = targetBounds;
         forgivingTarget.Expand(OutsoleSnapDistance * 2f);
         if (!forgivingTarget.Intersects(outsoleBounds) &&
@@ -1496,10 +2267,9 @@ public sealed class LastingWorkflowManager : MonoBehaviour
         }
 
         outsoleGrab.selectExited.RemoveListener(OnOutsoleReleased);
-        outsoleSource.rotation = installedMidsole.rotation;
         Bounds alignedBounds = GetRendererBoundsOrDefault(outsoleSource);
         outsoleSource.position += targetBounds.center - alignedBounds.center;
-        outsoleSource.SetParent(lastingLeft, true);
+        outsoleSource.SetParent(removedUpperRoot, true);
         SetBodyStationary(outsoleSource.gameObject);
         outsoleGrab.enabled = false;
         if (outsoleGuide != null)
@@ -1510,7 +2280,22 @@ public sealed class LastingWorkflowManager : MonoBehaviour
     private void FinishLastingWithShoe()
     {
         stage = Stage.LastingComplete;
-        lastingLeft.name = "Oxford Finished Shoe - Left";
+        if (finalShoeAsset != null)
+        {
+            removedUpperRoot.gameObject.SetActive(false);
+            finalShoeAsset.gameObject.SetActive(true);
+            finalShoeAsset.SetPositionAndRotation(
+                finalShoeAuthoredPosition,
+                finalShoeAuthoredRotation);
+            finalShoeAsset.localScale = finalShoeAuthoredScale;
+            pullGrab = ConfigureGrab(finalShoeAsset.gameObject);
+        }
+        else
+        {
+            removedUpperRoot.name = "Oxford Finished Shoe - Left";
+            if (pullGrab != null)
+                pullGrab.enabled = true;
+        }
         session?.RecordEvent("LastingCompleted", "Outsole glued; finished left Oxford shoe is ready for finishing and boxing.");
         if (session != null && session.CurrentProcess == WorkshopProcess.Lasting)
             session.TryCompleteCurrentProcess(true, "Outsole glued and the finished left shoe is ready for finishing and boxing.");
@@ -1520,6 +2305,40 @@ public sealed class LastingWorkflowManager : MonoBehaviour
             "The shoe is ready for the Finishing and Boxing module.");
     }
 
+    private Bounds GetFinishedUpperOutsoleTargetBounds()
+    {
+        Transform marker = FindDescendant(removedUpperRoot, "OutsoleTarget") ??
+                           FindDescendant(removedUpperRoot, "OutsolePlacement") ??
+                           FindDescendant(removedUpperRoot, "SoleTarget");
+        if (marker != null)
+            return GetColliderOrRendererBounds(marker);
+
+        Transform glueZone = FindDescendant(removedUpperRoot, "SoleBondGlue") ??
+                             FindDescendant(removedUpperRoot, "OutsoleGlue");
+        bool found = false;
+        Bounds pointsBounds = default;
+        if (glueZone != null)
+        {
+            foreach (Transform point in glueZone)
+            {
+                if (!point.name.StartsWith("GluePoint", StringComparison.OrdinalIgnoreCase))
+                    continue;
+                if (!found)
+                {
+                    pointsBounds = new Bounds(point.position, Vector3.one * 0.04f);
+                    found = true;
+                }
+                else
+                {
+                    pointsBounds.Encapsulate(point.position);
+                }
+            }
+        }
+        return found
+            ? pointsBounds
+            : GetRendererBoundsOrDefault(removedUpperRoot);
+    }
+
     private void LockCompletedNailsToAssembly()
     {
         foreach (Transform unpoked in authoredNailPoses)
@@ -1527,17 +2346,66 @@ public sealed class LastingWorkflowManager : MonoBehaviour
         foreach (Transform poked in pokedNailPoses)
         {
             SetNailVisualVisible(poked, true);
-            foreach (Rigidbody body in poked.GetComponentsInChildren<Rigidbody>(true))
-            {
-                body.linearVelocity = Vector3.zero;
-                body.angularVelocity = Vector3.zero;
-                body.useGravity = false;
-                body.isKinematic = true;
-            }
-            foreach (XRGrabInteractable nestedGrab in
-                     poked.GetComponentsInChildren<XRGrabInteractable>(true))
-                nestedGrab.enabled = false;
+            LockNailVisualToAssembly(poked);
         }
+    }
+
+    private void LockNailVisualToAssembly(Transform nailVisual)
+    {
+        if (nailVisual == null)
+            return;
+
+        RestoreLockedNailLocalPose(nailVisual);
+
+        WorkshopToolRecovery recovery = nailVisual.GetComponent<WorkshopToolRecovery>();
+        if (recovery != null)
+        {
+            recovery.CommitToWorkflowPose();
+            recovery.enabled = false;
+        }
+        foreach (Rigidbody body in nailVisual.GetComponentsInChildren<Rigidbody>(true))
+        {
+            body.linearVelocity = Vector3.zero;
+            body.angularVelocity = Vector3.zero;
+            body.useGravity = false;
+            body.isKinematic = true;
+            body.detectCollisions = false;
+            body.interpolation = RigidbodyInterpolation.None;
+            body.constraints = RigidbodyConstraints.FreezeAll;
+        }
+        foreach (Collider nailCollider in nailVisual.GetComponentsInChildren<Collider>(true))
+            nailCollider.enabled = false;
+        foreach (XRGrabInteractable nestedGrab in
+                 nailVisual.GetComponentsInChildren<XRGrabInteractable>(true))
+            nestedGrab.enabled = false;
+    }
+
+    private void RestoreLockedNailLocalPoses()
+    {
+        foreach (LockedNailPose pose in lockedNailPoses)
+            RestoreLockedNailLocalPose(pose);
+    }
+
+    private void RestoreLockedNailLocalPose(Transform nailVisual)
+    {
+        foreach (LockedNailPose pose in lockedNailPoses)
+        {
+            if (pose.Nail != nailVisual)
+                continue;
+            RestoreLockedNailLocalPose(pose);
+            return;
+        }
+    }
+
+    private static void RestoreLockedNailLocalPose(LockedNailPose pose)
+    {
+        if (pose == null || pose.Nail == null)
+            return;
+        if (pose.Parent != null && pose.Nail.parent != pose.Parent)
+            pose.Nail.SetParent(pose.Parent, false);
+        pose.Nail.localPosition = pose.LocalPosition;
+        pose.Nail.localRotation = pose.LocalRotation;
+        pose.Nail.localScale = pose.LocalScale;
     }
 
     private void SetDryingZoneVisuals(bool visible)
@@ -1571,6 +2439,36 @@ public sealed class LastingWorkflowManager : MonoBehaviour
             GetActiveNailReadyPosition(),
             GetActiveNailRotation(null),
             new Color(0.1f, 1f, 0.28f, 0.48f));
+    }
+
+    private void ShowRemovalNailGuide()
+    {
+        HideCurrentNailGuide();
+        if (activeRemovalNail < 0 || activeRemovalNail >= pokedNailPoses.Count)
+            return;
+
+        Transform targetNail = pokedNailPoses[activeRemovalNail];
+        Transform authoredGuide = FindAuthoredNailGuideFor(targetNail);
+        if (authoredGuide != null)
+        {
+            nailGuide = authoredGuide.gameObject;
+            nailGuide.SetActive(true);
+            foreach (Renderer guideRenderer in nailGuide.GetComponentsInChildren<Renderer>(true))
+            {
+                guideRenderer.enabled = true;
+                GluingPatternSlot.SetGuideColor(
+                    guideRenderer,
+                    new Color(1f, 0.42f, 0.08f, 0.62f));
+            }
+            return;
+        }
+
+        Bounds nailBounds = GetRendererBoundsOrDefault(targetNail);
+        nailGuide = CreateFlatSphereGuide(
+            $"Nail Removal Guide - Position {activeRemovalNail + 1}",
+            nailBounds.center,
+            targetNail.rotation,
+            new Color(1f, 0.42f, 0.08f, 0.62f));
     }
 
     private void ShowDryingGuide()
@@ -1641,6 +2539,7 @@ public sealed class LastingWorkflowManager : MonoBehaviour
     {
         authoredNailPoses.Clear();
         pokedNailPoses.Clear();
+        lockedNailPoses.Clear();
         if (nailPlacementTemplate == null)
             return;
 
@@ -1690,6 +2589,17 @@ public sealed class LastingWorkflowManager : MonoBehaviour
             TryReadTrailingNumber(right.name, out int rightNumber);
             return leftNumber.CompareTo(rightNumber);
         });
+        foreach (Transform pokedNail in pokedNailPoses)
+        {
+            lockedNailPoses.Add(new LockedNailPose
+            {
+                Nail = pokedNail,
+                Parent = pokedNail.parent,
+                LocalPosition = pokedNail.localPosition,
+                LocalRotation = pokedNail.localRotation,
+                LocalScale = pokedNail.localScale
+            });
+        }
     }
 
     private static void SetNailVisualVisible(Transform nailVisual, bool visible)
@@ -1717,6 +2627,23 @@ public sealed class LastingWorkflowManager : MonoBehaviour
             if (NormalizeObjectName(child.name).Equals(
                     NormalizeObjectName(expected),
                     StringComparison.Ordinal))
+                return child;
+        }
+        return null;
+    }
+
+    private Transform FindAuthoredNailGuideFor(Transform nailVisual)
+    {
+        if (nailVisual == null || nailPlacementTemplate == null ||
+            !TryReadTrailingNumber(nailVisual.name, out int nailNumber))
+        {
+            return null;
+        }
+
+        string expected = NormalizeObjectName($"NailGuide{nailNumber}");
+        foreach (Transform child in nailPlacementTemplate)
+        {
+            if (NormalizeObjectName(child.name).Equals(expected, StringComparison.Ordinal))
                 return child;
         }
         return null;
@@ -1875,6 +2802,30 @@ public sealed class LastingWorkflowManager : MonoBehaviour
         installedMidsole = midsoles[0];
         if (midsoles.Count > 1)
             authoredMidsoleSource = midsoles[midsoles.Count - 1];
+
+        if (authoredMidsoleSource != null)
+            return;
+
+        // Prefer the separate Midsole that was manually placed on the table.
+        // It is a scene-root object, while the installed reference remains a
+        // hidden child of OxfordLastingLeft until placement succeeds.
+        float nearestDistance = float.PositiveInfinity;
+        foreach (Transform candidate in FindObjectsByType<Transform>(
+                     FindObjectsInactive.Include,
+                     FindObjectsSortMode.None))
+        {
+            if (candidate == installedMidsole || candidate.parent != null ||
+                !candidate.name.StartsWith("Midsole", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            float distance = (candidate.position - lastingLeft.position).sqrMagnitude;
+            if (distance >= nearestDistance)
+                continue;
+            authoredMidsoleSource = candidate;
+            nearestDistance = distance;
+        }
     }
 
     private void ShowStandGuide()
@@ -1932,6 +2883,49 @@ public sealed class LastingWorkflowManager : MonoBehaviour
         if (renderer != null)
             GluingPatternSlot.SetGuideColor(renderer, color);
         return guide;
+    }
+
+    private XRGrabInteractable ConfigureLeverHandle(Transform heel)
+    {
+        // The visible heel is never grabbed directly. An invisible proxy uses
+        // the project's proven XR Grab path and its displacement drives the
+        // constrained heel pose.
+        XRGrabInteractable authoredGrab = heel.GetComponent<XRGrabInteractable>();
+        if (authoredGrab != null)
+            authoredGrab.enabled = false;
+        XRSimpleInteractable authoredSimple = heel.GetComponent<XRSimpleInteractable>();
+        if (authoredSimple != null)
+            authoredSimple.enabled = false;
+
+        if (pullPartLeverHandle == null)
+        {
+            GameObject handle = new("PullPart Lever Handle");
+            pullPartLeverHandle = handle.transform;
+            pullPartLeverHandle.SetParent(heel.parent, true);
+        }
+
+        Bounds heelBounds = GetRendererBoundsOrDefault(heel);
+        pullPartLeverHandle.SetPositionAndRotation(heelBounds.center, heel.rotation);
+        pullPartLeverHandle.localScale = Vector3.one;
+        pullLeverHandleRestPosition = pullPartLeverHandle.position;
+        pullLeverHandleRestRotation = pullPartLeverHandle.rotation;
+        pullPartLeverHandle.gameObject.SetActive(true);
+
+        XRGrabInteractable leverGrab = ConfigureGrab(pullPartLeverHandle.gameObject);
+        BoxCollider handleCollider = pullPartLeverHandle.GetComponent<BoxCollider>();
+        if (handleCollider != null)
+        {
+            handleCollider.center = Vector3.zero;
+            Vector3 scale = pullPartLeverHandle.lossyScale;
+            handleCollider.size = new Vector3(
+                heelBounds.size.x / Mathf.Max(0.0001f, Mathf.Abs(scale.x)),
+                heelBounds.size.y / Mathf.Max(0.0001f, Mathf.Abs(scale.y)),
+                heelBounds.size.z / Mathf.Max(0.0001f, Mathf.Abs(scale.z)));
+            handleCollider.isTrigger = true;
+        }
+        leverGrab.matchAttachRotation = false;
+        leverGrab.enabled = true;
+        return leverGrab;
     }
 
     private static XRGrabInteractable ConfigureGrab(GameObject target)
@@ -2024,7 +3018,8 @@ public sealed class LastingWorkflowManager : MonoBehaviour
                      FindObjectsSortMode.None))
         {
             if (candidate.parent == null &&
-                candidate.name.IndexOf("StitchedUpper", StringComparison.OrdinalIgnoreCase) >= 0)
+                (candidate.name.IndexOf("StitchedUpper", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                 candidate.name.IndexOf("StitchUpper", StringComparison.OrdinalIgnoreCase) >= 0))
                 return candidate;
         }
         Transform testing = FindTransformByNormalizedName("FinishedStitchforTesting");
@@ -2137,7 +3132,8 @@ public sealed class LastingWorkflowManager : MonoBehaviour
             return false;
         foreach (Renderer renderer in root.GetComponentsInChildren<Renderer>(true))
         {
-            if (renderer == null || PatternGlueZone.IsGlueMarker(renderer.transform))
+            if (renderer == null || !renderer.enabled || !renderer.gameObject.activeInHierarchy ||
+                PatternGlueZone.IsGlueMarker(renderer.transform))
                 continue;
             if (!found)
             {

@@ -69,55 +69,10 @@ public static class WorkshopToolBootstrap
         foreach (GameObject toolRoot in toolRoots)
             ConfigureTool(toolRoot);
 
-        ConfigureLastingTableSurfaces(transforms);
+        // LastingTable and LastingTable2 use their authored BoxColliders.
+        // Do not generate an extra work surface at runtime because its bounds
+        // can overlap the table and make placed tools jump or float.
         ConfigureHammerAndNails(transforms);
-    }
-
-    private static void ConfigureLastingTableSurfaces(Transform[] transforms)
-    {
-        foreach (Transform candidate in transforms)
-        {
-            if (candidate == null || candidate.name.IndexOf(
-                    "LastingTable",
-                    StringComparison.OrdinalIgnoreCase) < 0)
-                continue;
-            EnsureLastingWorkSurface(candidate);
-        }
-    }
-
-    private static void EnsureLastingWorkSurface(Transform tableRoot)
-    {
-        const string surfaceName = "Lasting Work Surface Collider";
-        if (tableRoot.Find(surfaceName) != null)
-            return;
-
-        Renderer[] renderers = tableRoot.GetComponentsInChildren<Renderer>(true);
-        if (renderers.Length == 0)
-            return;
-        Bounds bounds = renderers[0].bounds;
-        for (int i = 1; i < renderers.Length; i++)
-            bounds.Encapsulate(renderers[i].bounds);
-
-        GameObject surface = new(surfaceName);
-        surface.transform.SetParent(tableRoot, true);
-        surface.transform.position = new Vector3(
-            bounds.center.x,
-            bounds.max.y - 0.02f,
-            bounds.center.z);
-        surface.transform.rotation = Quaternion.identity;
-        Vector3 parentScale = tableRoot.lossyScale;
-        surface.transform.localScale = new Vector3(
-            1f / Mathf.Max(0.0001f, Mathf.Abs(parentScale.x)),
-            1f / Mathf.Max(0.0001f, Mathf.Abs(parentScale.y)),
-            1f / Mathf.Max(0.0001f, Mathf.Abs(parentScale.z)));
-        BoxCollider collider = surface.AddComponent<BoxCollider>();
-        collider.isTrigger = false;
-        collider.center = Vector3.zero;
-        collider.size = new Vector3(
-            Mathf.Max(0.25f, bounds.size.x),
-            0.08f,
-            Mathf.Max(0.25f, bounds.size.z));
-        Debug.Log($"Added solid work surface to {tableRoot.name}.", tableRoot);
     }
 
     private static void ConfigureHammerAndNails(Transform[] transforms)
@@ -464,7 +419,10 @@ public static class WorkshopToolBootstrap
 
         Transform lastingTable = GameObject.Find("LastingTable")?.transform ??
                                  GameObject.Find("LastingTable2")?.transform;
-        recovery.Configure(lastingTable, 1.5f, 2f, true, true);
+        Transform lastingSurface = lastingTable != null
+            ? FindDescendant(lastingTable, "Object_4")
+            : null;
+        recovery.Configure(lastingSurface ?? lastingTable, 1.5f, 2f, true, true);
 
         LastingPlierController controller =
             toolRoot.GetComponent<LastingPlierController>() ??

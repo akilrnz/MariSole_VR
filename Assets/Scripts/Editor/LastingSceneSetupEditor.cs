@@ -28,7 +28,8 @@ public static class LastingSceneSetupEditor
         {
             if (candidate == null)
                 continue;
-            if (candidate.name.IndexOf("LastingTable", StringComparison.OrdinalIgnoreCase) >= 0)
+            if (candidate.name.Equals("LastingTable", StringComparison.OrdinalIgnoreCase) ||
+                candidate.name.Equals("LastingTable2", StringComparison.OrdinalIgnoreCase))
             {
                 if (EnsureTableSurface(candidate))
                     tables++;
@@ -61,56 +62,35 @@ public static class LastingSceneSetupEditor
         EditorSceneManager.SaveScene(scene);
         AssetDatabase.SaveAssets();
         Debug.Log(
-            $"LASTING EDIT-MODE SETUP SAVED: {tables} table surface(s), " +
+            $"LASTING EDIT-MODE SETUP SAVED: {tables} authored table collider(s), " +
             $"{hammers} Hammer, {nails} Nails, and {nailGuides} authored Nail Guides configured in {scene.name}.");
     }
 
     private static bool EnsureTableSurface(Transform table)
     {
-        const string surfaceName = "Lasting Work Surface Collider";
-        Transform existing = table.Find(surfaceName);
-        if (existing != null)
+        Transform surface = null;
+        foreach (Transform candidate in table.GetComponentsInChildren<Transform>(true))
         {
-            BoxCollider existingCollider = existing.GetComponent<BoxCollider>();
-            if (existingCollider != null)
-            {
-                existingCollider.enabled = true;
-                existingCollider.isTrigger = false;
-                EditorUtility.SetDirty(existingCollider);
-                return true;
-            }
+            if (!candidate.name.Equals("Object_4", StringComparison.OrdinalIgnoreCase))
+                continue;
+            surface = candidate;
+            break;
         }
 
-        Renderer[] renderers = table.GetComponentsInChildren<Renderer>(true);
-        if (renderers.Length == 0)
-            return false;
-        Bounds bounds = renderers[0].bounds;
-        for (int i = 1; i < renderers.Length; i++)
-            bounds.Encapsulate(renderers[i].bounds);
-
-        GameObject surface = existing != null
-            ? existing.gameObject
-            : new GameObject(surfaceName);
-        Undo.RegisterCreatedObjectUndo(surface, "Create Lasting Table Collider");
-        surface.transform.SetParent(table, true);
-        surface.transform.position = new Vector3(bounds.center.x, bounds.max.y - 0.015f, bounds.center.z);
-        surface.transform.rotation = Quaternion.identity;
-        Vector3 scale = table.lossyScale;
-        surface.transform.localScale = new Vector3(
-            1f / Mathf.Max(0.0001f, Mathf.Abs(scale.x)),
-            1f / Mathf.Max(0.0001f, Mathf.Abs(scale.y)),
-            1f / Mathf.Max(0.0001f, Mathf.Abs(scale.z)));
-        BoxCollider collider = surface.GetComponent<BoxCollider>();
+        BoxCollider collider = surface != null
+            ? surface.GetComponent<BoxCollider>()
+            : null;
         if (collider == null)
-            collider = surface.AddComponent<BoxCollider>();
+        {
+            Debug.LogWarning(
+                $"{table.name}/Object_4 has no authored BoxCollider. Add and size it on Object_4.",
+                table);
+            return false;
+        }
+
         collider.enabled = true;
         collider.isTrigger = false;
-        collider.center = Vector3.zero;
-        collider.size = new Vector3(
-            Mathf.Max(0.35f, bounds.size.x),
-            0.10f,
-            Mathf.Max(0.35f, bounds.size.z));
-        EditorUtility.SetDirty(surface);
+        EditorUtility.SetDirty(collider);
         return true;
     }
 
@@ -174,7 +154,7 @@ public static class LastingSceneSetupEditor
     private static void ConfigureHammerAudio(GameObject hammer)
     {
         const string clipPath =
-            "Assets/ASSETS IN MAIN MENU/Audio/History Audio/HAMMERNAIL.mp3";
+            "Assets/Audio/SFX/ForgeHammerImpact.wav";
         AudioSource source = EnsureComponent<AudioSource>(hammer);
         source.clip = AssetDatabase.LoadAssetAtPath<AudioClip>(clipPath);
         source.playOnAwake = false;

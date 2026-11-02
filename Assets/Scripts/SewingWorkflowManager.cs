@@ -736,7 +736,7 @@ public sealed class SewingWorkflowManager : MonoBehaviour
             leftPath.RestoreOriginalAppearance();
             rightPath.RestoreOriginalAppearance();
             verticalPath.RestoreOriginalAppearance();
-            panel?.ShowHandoff("STITCHING ASSESSMENT PASSED", $"Coverage: {(leftPath.Coverage + rightPath.Coverage + verticalPath.Coverage) / 3f * 100f:0}%\nCorrect order: Yes\nOff-path: {totalOffPath}\nTime: {firstSeamTime + secondSeamTime + verticalSeamTime:0.0}s", upperGrab.isSelected ? "Release Grip to create Oxford_StitchedUpper." : "Creating Oxford_StitchedUpper.");
+            panel?.ShowHandoff("STITCHING ASSESSMENT PASSED", $"Coverage: {(leftPath.Coverage + rightPath.Coverage + verticalPath.Coverage) / 3f * 100f:0}%\nCorrect order: Yes\nOff-path: {totalOffPath}\nTime: {firstSeamTime + secondSeamTime + verticalSeamTime:0.0}s", upperGrab.isSelected ? "Release Grip to create Oxford_StitchUpper." : "Creating Oxford_StitchUpper.");
             if (!upperGrab.isSelected) CompleteStitching();
         }
     }
@@ -764,7 +764,7 @@ public sealed class SewingWorkflowManager : MonoBehaviour
             foreach (Renderer stitchedRenderer in stitchedModelRenderers)
                 if (stitchedRenderer != null) stitchedRenderer.enabled = true;
         }
-        stitched.name = "Oxford_StitchedUpper";
+        stitched.name = "Oxford_StitchUpper";
         Transform copiedPaths = stitched.transform.Find("Stitching Paths");
         if (copiedPaths != null && !usingImportedStitchingPrefab) copiedPaths.gameObject.SetActive(false);
         if (stitched != upper) upper.SetActive(false);
@@ -778,8 +778,8 @@ public sealed class SewingWorkflowManager : MonoBehaviour
         if (leftHandGuide != null) leftHandGuide.enabled = false;
         if (rightHandGuide != null) rightHandGuide.enabled = false;
         SetSnapGuide(false, false);
-        panel?.ShowHandoff("STITCHING COMPLETE", "The <b>Oxford Stitched Upper</b> is ready.", "Movement is unlocked. Proceed to Lasting.");
-        session?.RecordEvent("StitchingWorkflowCompleted", "Spawned Oxford_StitchedUpper after assessment.");
+        panel?.ShowHandoff("STITCHING COMPLETE", "The <b>Oxford Stitch Upper</b> is ready.", "Movement is unlocked. Proceed to Lasting.");
+        session?.RecordEvent("StitchingWorkflowCompleted", "Spawned Oxford_StitchUpper after assessment.");
         UnlockPlayer();
         session?.TryCompleteCurrentProcess(true, "Both Oxford seams passed stitching assessment.");
     }
