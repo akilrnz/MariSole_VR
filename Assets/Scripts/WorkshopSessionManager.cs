@@ -24,6 +24,7 @@ public class WorkshopSessionManager : MonoBehaviour
     private GluingSequenceManager gluingSequenceManager;
     private SewingWorkflowManager sewingWorkflowManager;
     private LastingWorkflowManager lastingWorkflowManager;
+    private FinishingBoxingWorkflowManager finishingBoxingWorkflowManager;
     private LeatherRespawn leather;
     private GameObject assessmentPanel;
 
@@ -86,6 +87,11 @@ public class WorkshopSessionManager : MonoBehaviour
         if (lastingWorkflowManager == null)
             lastingWorkflowManager = gameObject.AddComponent<LastingWorkflowManager>();
         lastingWorkflowManager.Configure(this);
+
+        finishingBoxingWorkflowManager = GetComponent<FinishingBoxingWorkflowManager>();
+        if (finishingBoxingWorkflowManager == null)
+            finishingBoxingWorkflowManager = gameObject.AddComponent<FinishingBoxingWorkflowManager>();
+        finishingBoxingWorkflowManager.Configure(this);
 
         leather = FindFirstObjectByType<LeatherRespawn>(FindObjectsInactive.Include);
         leather?.SetInteractionEnabled(false);
@@ -413,7 +419,7 @@ public sealed class LastingWorkflowManager : MonoBehaviour
     private float nextUpperSearch;
     private float nextTestingUpperSearch;
     private bool configured;
-    private bool removalTestAutoStarted;
+    private bool lastingTestAutoStarted;
 
     public void Configure(WorkshopSessionManager owner)
     {
@@ -424,9 +430,9 @@ public sealed class LastingWorkflowManager : MonoBehaviour
         session = owner;
         CaptureSceneSetup();
 #if UNITY_EDITOR
-        Transform removalTestMarker = FindTransformByNormalizedName("FinishedStitchforTesting");
-        if (removalTestMarker != null && removalTestMarker.gameObject.activeInHierarchy)
-            StartCoroutine(AutoStartAtNailRemovalForTesting());
+        Transform lastingTestMarker = FindTransformByNormalizedName("FinishedStitchforTesting");
+        if (lastingTestMarker != null && lastingTestMarker.gameObject.activeInHierarchy)
+            StartCoroutine(AutoStartAtBeginningOfLastingForTesting());
 #endif
         if (session != null)
         {
@@ -438,16 +444,34 @@ public sealed class LastingWorkflowManager : MonoBehaviour
     }
 
 #if UNITY_EDITOR
-    private IEnumerator AutoStartAtNailRemovalForTesting()
+    private IEnumerator AutoStartAtBeginningOfLastingForTesting()
     {
-        if (removalTestAutoStarted)
+        if (lastingTestAutoStarted)
             yield break;
-        removalTestAutoStarted = true;
+        lastingTestAutoStarted = true;
 
         // Let all runtime tool bootstraps finish their first-frame setup before
-        // replacing the normal sequence with the removal test state.
+        // replacing the normal sequence with the beginning-of-lasting test state.
         yield return null;
-        StartAtNailRemovalForTesting();
+
+        panel ??= CuttingAssessmentPanel.Create();
+        if (lastingLeft == null || plainLast == null)
+        {
+            Debug.LogError(
+                "LASTING TEST SHORTCUT: OxfordLastingLeft or the plain Shoe Last is missing.",
+                this);
+            yield break;
+        }
+
+        plainLast.gameObject.SetActive(true);
+        stage = Stage.WaitingForUpper;
+        panel?.ShowHandoff(
+            "START LASTING - TEST MODE",
+            "The finished stitched upper and left Shoe Last are ready.",
+            "Grab FinishedStitchforTesting, place it over the Shoe Last, and release Grip to fit it.");
+        session?.RecordEvent(
+            "LastingBeginningTestStarted",
+            "Earlier workshop processes were bypassed; testing started before fitting the upper to the last.");
     }
 #endif
 
@@ -3013,15 +3037,32 @@ public sealed class LastingWorkflowManager : MonoBehaviour
 
     private static Transform FindStitchedUpper()
     {
+        Transform fallback = null;
         foreach (Transform candidate in FindObjectsByType<Transform>(
                      FindObjectsInactive.Exclude,
                      FindObjectsSortMode.None))
         {
-            if (candidate.parent == null &&
-                (candidate.name.IndexOf("StitchedUpper", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                 candidate.name.IndexOf("StitchUpper", StringComparison.OrdinalIgnoreCase) >= 0))
+            bool isStitchedUpper =
+                candidate.name.IndexOf("StitchedUpper", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                candidate.name.IndexOf("StitchUpper", StringComparison.OrdinalIgnoreCase) >= 0;
+            if (!isStitchedUpper)
+                continue;
+
+            // The stitching workflow can leave Oxford_StitchUpper parented to
+            // the sewing/gluing work surface. Lasting must accept that completed
+            // object even when it is not a scene root.
+            if (NormalizeObjectName(candidate.name).Equals(
+                    "oxfordstitchupper",
+                    StringComparison.Ordinal))
+            {
                 return candidate;
+            }
+
+            fallback ??= candidate;
         }
+        if (fallback != null)
+            return fallback;
+
         Transform testing = FindTransformByNormalizedName("FinishedStitchforTesting");
         if (testing != null && testing.gameObject.activeInHierarchy)
             return testing.GetComponentInParent<XRGrabInteractable>()?.transform ?? testing;

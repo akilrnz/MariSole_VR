@@ -1,0 +1,823 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.XR.Interaction.Toolkit;
+using UnityEngine.XR.Interaction.Toolkit.Interactables;
+using UnityEngine.XR.Interaction.Toolkit.Interactors;
+
+/// <summary>
+/// First half of Finishing & Boxing: receives the lasted shoe, cleans it,
+/// applies and buffs polish, then dispenses and attaches the insole.
+/// Lacing and boxing intentionally remain locked for the next implementation pass.
+/// </summary>
+public sealed class FinishingBoxingWorkflowManager : MonoBehaviour
+{
+    private enum Stage
+    {
+        Dormant,
+        ReceiveShoe,
+        Cleaning,
+        RemovePolishLid,
+        ApplyCream,
+        BuffPolish,
+        DispenseInsole,
+        AttachInsole,
+        InsoleComplete
+    }
+
+    private sealed class SurfaceSection
+    {
+        public string Name;
+        public Transform Root;
+        public Renderer[] Renderers;
+        public Color[] OriginalColors;
+        public float CleanProgress;
+        public float PolishProgress;
+        public GameObject CreamPatch;
+    }
+
+    [Header("Interaction tuning")]
+    [SerializeField] private float cleaningDistanceRequired = 0.28f;
+    [SerializeField] private float polishingDistanceRequired = 0.24f;
+    [SerializeField] private float minimumRubMovement = 0.0015f;
+    [SerializeField] private float maximumRubMovement = 0.045f;
+    [SerializeField] private float shoePlacementTolerance = 0.30f;
+    [SerializeField] private float insolePlacementTolerance = 0.16f;
+
+    private WorkshopSessionManager session;
+    private CuttingAssessmentPanel panel;
+    private Stage stage;
+
+    private Transform finishingShoe;
+    private Transform installedInsole;
+    private Transform laces;
+    private Vector3 finishingPosition;
+    private Quaternion finishingRotation;
+    private Vector3 finishingScale;
+    private GameObject shoePlacementGuide;
+
+    private Transform shoeBrush;
+    private XRGrabInteractable shoeBrushGrab;
+    private Transform wipingCloth;
+    private XRGrabInteractable wipingClothGrab;
+    private Transform polishRoot;
+    private Transform polishSurface;
+    private Transform polishLid;
+    private XRGrabInteractable polishLidGrab;
+    private Vector3 lidClosedPosition;
+    private Transform insoleContainer;
+    private XRSimpleInteractable insoleDispenser;
+
+    private readonly List<SurfaceSection> sections = new();
+    private readonly List<Transform> pokePoints = new();
+    private readonly Dictionary<Transform, GameObject> fingerCreamIndicators = new();
+    private readonly HashSet<Transform> loadedFingers = new();
+    private int activeSectionIndex;
+    private Vector3 lastToolPosition;
+    private bool hasLastToolPosition;
+    private Transform looseInsole;
+    private XRGrabInteractable looseInsoleGrab;
+    private int lastShownPercent = -1;
+    private bool initialized;
+
+    public void Configure(WorkshopSessionManager owner)
+    {
+        session = owner;
+        if (!isActiveAndEnabled)
+            return;
+
+        session.ProcessChanged -= OnProcessChanged;
+        session.ProcessChanged += OnProcessChanged;
+        InitializeSceneReferences();
+
+        if (session.CurrentProcess == WorkshopProcess.FinishingAndBoxing)
+            BeginFinishing();
+    }
+
+    private void OnEnable()
+    {
+        if (session == null)
+            session = WorkshopSessionManager.Instance;
+        if (session != null)
+        {
+            session.ProcessChanged -= OnProcessChanged;
+            session.ProcessChanged += OnProcessChanged;
+        }
+    }
+
+    private void OnDisable()
+    {
+        if (session != null)
+            session.ProcessChanged -= OnProcessChanged;
+        if (insoleDispenser != null)
+            insoleDispenser.selectEntered.RemoveListener(OnInsoleContainerSelected);
+    }
+
+    private void Update()
+    {
+        switch (stage)
+        {
+            case Stage.ReceiveShoe:
+                UpdateShoeHandoff();
+                break;
+            case Stage.Cleaning:
+                UpdateCleaning();
+                break;
+            case Stage.RemovePolishLid:
+                UpdatePolishLid();
+                break;
+            case Stage.ApplyCream:
+                UpdateFingerCream();
+                break;
+            case Stage.BuffPolish:
+                UpdatePolishing();
+                break;
+            case Stage.AttachInsole:
+                UpdateInsoleAttachment();
+                break;
+        }
+    }
+
+    [ContextMenu("Start Finishing From Cleaning (Testing)")]
+    public void StartFinishingForTesting()
+    {
+        BeginFinishing(true);
+    }
+
+    private void OnProcessChanged(WorkshopProcess process)
+    {
+        if (process == WorkshopProcess.FinishingAndBoxing)
+            BeginFinishing();
+    }
+
+    private void InitializeSceneReferences()
+    {
+        if (initialized)
+            return;
+
+        finishingShoe = FindTransform("OxfordFinishingShoeLeft");
+        shoeBrush = FindTransform("ShoeBrush");
+        wipingCloth = FindTransform("WipingCloth");
+        polishRoot = FindTransform("ShoePolish");
+        insoleContainer = FindTransform("InsoleContainer");
+        panel = FindFirstObjectByType<CuttingAssessmentPanel>(FindObjectsInactive.Include);
+
+        if (finishingShoe == null)
+        {
+            Debug.LogError("Finishing workflow: OxfordFinishingShoeLeft was not found.", this);
+            return;
+        }
+
+        finishingPosition = finishingShoe.position;
+        finishingRotation = finishingShoe.rotation;
+        finishingScale = finishingShoe.localScale;
+        installedInsole = FindDirectOrNested(finishingShoe, "Insole");
+        laces = FindDirectOrNested(finishingShoe, "Laces");
+
+        string[] names = { "Top", "Highmid", "LowMid", "Heel" };
+        foreach (string sectionName in names)
+        {
+            Transform root = FindDirectOrNested(finishingShoe, sectionName);
+            if (root == null)
+            {
+                Debug.LogWarning($"Finishing workflow: section '{sectionName}' was not found.", finishingShoe);
+                continue;
+            }
+
+            Renderer[] renderers = root.GetComponentsInChildren<Renderer>(true);
+            Color[] colors = new Color[renderers.Length];
+            for (int i = 0; i < renderers.Length; i++)
+                colors[i] = GetRendererColor(renderers[i]);
+
+            sections.Add(new SurfaceSection
+            {
+                Name = sectionName,
+                Root = root,
+                Renderers = renderers,
+                OriginalColors = colors
+            });
+        }
+
+        if (shoeBrush != null)
+            shoeBrushGrab = ConfigureGrab(shoeBrush.gameObject, false);
+        if (wipingCloth != null)
+            wipingClothGrab = ConfigureGrab(wipingCloth.gameObject, false);
+
+        if (polishRoot != null)
+        {
+            polishSurface = FindDirectOrNested(polishRoot, "Polish");
+            polishLid = FindDirectOrNested(polishRoot, "Lid");
+            if (polishLid != null)
+            {
+                lidClosedPosition = polishLid.position;
+                polishLidGrab = ConfigureGrab(polishLid.gameObject, true);
+                polishLidGrab.enabled = false;
+            }
+        }
+
+        foreach (XRPokeInteractor poke in FindObjectsByType<XRPokeInteractor>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+        {
+            Transform point = FindDirectOrNested(poke.transform, "Poke Point") ?? poke.transform;
+            if (!pokePoints.Contains(point))
+                pokePoints.Add(point);
+        }
+
+        SetupInsoleDispenser();
+        ResetVisualState();
+        initialized = true;
+    }
+
+    private void ResetVisualState()
+    {
+        if (installedInsole != null)
+            installedInsole.gameObject.SetActive(false);
+        if (laces != null)
+            laces.gameObject.SetActive(false);
+        if (finishingShoe != null)
+            finishingShoe.gameObject.SetActive(false);
+        ClearFingerCream();
+    }
+
+    private void BeginFinishing(bool directTest = false)
+    {
+        InitializeSceneReferences();
+        if (!initialized || sections.Count == 0)
+            return;
+
+        activeSectionIndex = 0;
+        hasLastToolPosition = false;
+        lastShownPercent = -1;
+        foreach (SurfaceSection section in sections)
+        {
+            section.CleanProgress = 0f;
+            section.PolishProgress = 0f;
+            ApplySectionAppearance(section, 0f, false);
+            if (section.CreamPatch != null)
+                Destroy(section.CreamPatch);
+        }
+
+        if (installedInsole != null)
+            installedInsole.gameObject.SetActive(false);
+        if (laces != null)
+            laces.gameObject.SetActive(false);
+
+        if (directTest)
+        {
+            ActivateFinishingShoe();
+            BeginCleaning();
+            return;
+        }
+
+        stage = Stage.ReceiveShoe;
+        finishingShoe.gameObject.SetActive(false);
+        CreateShoePlacementGuide();
+        Show("FINISHING", "Bring the finished shoe from the lasting station.", "Place and release it on the highlighted finishing area.");
+    }
+
+    private void UpdateShoeHandoff()
+    {
+        Transform source = FindFinishedLastedShoe();
+        if (source == null)
+            return;
+
+        if (Vector3.Distance(GetBoundsCenter(source), finishingPosition) > shoePlacementTolerance || IsHeld(source))
+            return;
+
+        source.gameObject.SetActive(false);
+        ActivateFinishingShoe();
+        if (shoePlacementGuide != null)
+            shoePlacementGuide.SetActive(false);
+        BeginCleaning();
+    }
+
+    private void ActivateFinishingShoe()
+    {
+        finishingShoe.gameObject.SetActive(true);
+        finishingShoe.position = finishingPosition;
+        finishingShoe.rotation = finishingRotation;
+        finishingShoe.localScale = finishingScale;
+        if (installedInsole != null)
+            installedInsole.gameObject.SetActive(false);
+        if (laces != null)
+            laces.gameObject.SetActive(false);
+    }
+
+    private void BeginCleaning()
+    {
+        stage = Stage.Cleaning;
+        activeSectionIndex = 0;
+        hasLastToolPosition = false;
+        HighlightActiveSection();
+        ShowCleaningProgress();
+    }
+
+    private void UpdateCleaning()
+    {
+        if (!ValidActiveSection() || shoeBrush == null || shoeBrushGrab == null || !shoeBrushGrab.isSelected)
+        {
+            hasLastToolPosition = false;
+            return;
+        }
+
+        SurfaceSection section = sections[activeSectionIndex];
+        Bounds sectionBounds = GetRendererBounds(section.Renderers);
+        Bounds toolBounds = GetRendererBounds(shoeBrush.GetComponentsInChildren<Renderer>(true));
+        sectionBounds.Expand(0.035f);
+        if (!sectionBounds.Intersects(toolBounds))
+        {
+            hasLastToolPosition = false;
+            return;
+        }
+
+        Vector3 toolPosition = toolBounds.center;
+        float movement = hasLastToolPosition ? Vector3.Distance(toolPosition, lastToolPosition) : 0f;
+        lastToolPosition = toolPosition;
+        hasLastToolPosition = true;
+        if (movement < minimumRubMovement || movement > maximumRubMovement)
+            return;
+
+        section.CleanProgress = Mathf.Clamp01(section.CleanProgress + movement / cleaningDistanceRequired);
+        ApplySectionAppearance(section, section.CleanProgress, false);
+        int percent = Mathf.RoundToInt(section.CleanProgress * 100f);
+        if (percent / 10 != lastShownPercent / 10)
+            ShowCleaningProgress();
+
+        if (section.CleanProgress >= 1f)
+            AdvanceCleaningSection();
+    }
+
+    private void AdvanceCleaningSection()
+    {
+        activeSectionIndex++;
+        hasLastToolPosition = false;
+        lastShownPercent = -1;
+        if (activeSectionIndex < sections.Count)
+        {
+            HighlightActiveSection();
+            ShowCleaningProgress();
+            return;
+        }
+
+        stage = Stage.RemovePolishLid;
+        activeSectionIndex = 0;
+        if (polishLidGrab != null)
+            polishLidGrab.enabled = true;
+        Show("CLEANING COMPLETE", "All four shoe sections are clean.", "Grip the ShoePolish lid and lift it away before taking cream.");
+    }
+
+    private void UpdatePolishLid()
+    {
+        if (polishLid == null)
+        {
+            BeginCreamApplication();
+            return;
+        }
+
+        if (Vector3.Distance(polishLid.position, lidClosedPosition) < 0.055f)
+            return;
+
+        if (polishLidGrab != null)
+            polishLidGrab.enabled = true;
+        BeginCreamApplication();
+    }
+
+    private void BeginCreamApplication()
+    {
+        stage = Stage.ApplyCream;
+        activeSectionIndex = 0;
+        HighlightActiveSection();
+        ShowCreamInstruction();
+    }
+
+    private void UpdateFingerCream()
+    {
+        if (!ValidActiveSection() || polishSurface == null)
+            return;
+
+        Bounds polishBounds = GetRendererBounds(polishSurface.GetComponentsInChildren<Renderer>(true));
+        polishBounds.Expand(0.035f);
+        Bounds targetBounds = GetRendererBounds(sections[activeSectionIndex].Renderers);
+        targetBounds.Expand(0.025f);
+
+        foreach (Transform point in pokePoints)
+        {
+            if (point == null || !point.gameObject.activeInHierarchy)
+                continue;
+
+            if (!loadedFingers.Contains(point) && polishBounds.Contains(point.position))
+            {
+                LoadFinger(point);
+                Show("POLISH CREAM READY", $"Cream is on your finger for <b>{sections[activeSectionIndex].Name}</b>.", "Touch the highlighted shoe section with the cream-covered fingertip.");
+                continue;
+            }
+
+            if (!loadedFingers.Contains(point) || !targetBounds.Contains(point.position))
+                continue;
+
+            DepositCream(point, sections[activeSectionIndex]);
+            stage = Stage.BuffPolish;
+            hasLastToolPosition = false;
+            lastShownPercent = -1;
+            ShowPolishingProgress();
+            break;
+        }
+    }
+
+    private void UpdatePolishing()
+    {
+        if (!ValidActiveSection() || wipingCloth == null || wipingClothGrab == null || !wipingClothGrab.isSelected)
+        {
+            hasLastToolPosition = false;
+            return;
+        }
+
+        SurfaceSection section = sections[activeSectionIndex];
+        Bounds sectionBounds = GetRendererBounds(section.Renderers);
+        Bounds clothBounds = GetRendererBounds(wipingCloth.GetComponentsInChildren<Renderer>(true));
+        sectionBounds.Expand(0.035f);
+        if (!sectionBounds.Intersects(clothBounds))
+        {
+            hasLastToolPosition = false;
+            return;
+        }
+
+        Vector3 position = clothBounds.center;
+        float movement = hasLastToolPosition ? Vector3.Distance(position, lastToolPosition) : 0f;
+        lastToolPosition = position;
+        hasLastToolPosition = true;
+        if (movement < minimumRubMovement || movement > maximumRubMovement)
+            return;
+
+        section.PolishProgress = Mathf.Clamp01(section.PolishProgress + movement / polishingDistanceRequired);
+        ApplySectionAppearance(section, section.PolishProgress, true);
+        FadeCreamPatch(section, section.PolishProgress);
+        int percent = Mathf.RoundToInt(section.PolishProgress * 100f);
+        if (percent / 10 != lastShownPercent / 10)
+            ShowPolishingProgress();
+
+        if (section.PolishProgress >= 1f)
+            AdvancePolishingSection();
+    }
+
+    private void AdvancePolishingSection()
+    {
+        SurfaceSection completed = sections[activeSectionIndex];
+        if (completed.CreamPatch != null)
+            completed.CreamPatch.SetActive(false);
+
+        activeSectionIndex++;
+        hasLastToolPosition = false;
+        lastShownPercent = -1;
+        if (activeSectionIndex < sections.Count)
+        {
+            stage = Stage.ApplyCream;
+            HighlightActiveSection();
+            ShowCreamInstruction();
+            return;
+        }
+
+        stage = Stage.DispenseInsole;
+        Show("POLISHING COMPLETE", "The shoe is clean and polished.", "Grip/select the InsoleContainer to receive one insole automatically.");
+    }
+
+    private void SetupInsoleDispenser()
+    {
+        if (insoleContainer == null)
+            return;
+
+        Collider collider = insoleContainer.GetComponent<Collider>();
+        if (collider == null)
+            collider = AddBoundsCollider(insoleContainer.gameObject);
+        insoleDispenser = insoleContainer.GetComponent<XRSimpleInteractable>();
+        if (insoleDispenser == null)
+            insoleDispenser = insoleContainer.gameObject.AddComponent<XRSimpleInteractable>();
+        insoleDispenser.colliders.Clear();
+        if (collider != null)
+            insoleDispenser.colliders.Add(collider);
+        insoleDispenser.selectEntered.RemoveListener(OnInsoleContainerSelected);
+        insoleDispenser.selectEntered.AddListener(OnInsoleContainerSelected);
+    }
+
+    private void OnInsoleContainerSelected(SelectEnterEventArgs args)
+    {
+        if (stage != Stage.DispenseInsole && stage != Stage.AttachInsole)
+            return;
+        if (looseInsole != null)
+            return;
+        StartCoroutine(DispenseInsoleToHand(args.interactorObject));
+    }
+
+    private IEnumerator DispenseInsoleToHand(IXRSelectInteractor interactor)
+    {
+        if (installedInsole == null || interactor == null)
+            yield break;
+
+        XRInteractionManager manager = insoleDispenser.interactionManager;
+        manager?.SelectExit(interactor, insoleDispenser);
+        yield return null;
+
+        GameObject clone = Instantiate(installedInsole.gameObject);
+        clone.name = "Oxford Insole (Dispensed)";
+        clone.SetActive(true);
+        looseInsole = clone.transform;
+        looseInsole.SetParent(null, true);
+        looseInsole.position = interactor.transform.position;
+        looseInsole.rotation = interactor.transform.rotation;
+        looseInsoleGrab = ConfigureGrab(clone, false);
+        stage = Stage.AttachInsole;
+
+        manager ??= FindFirstObjectByType<XRInteractionManager>();
+        manager?.SelectEnter(interactor, looseInsoleGrab);
+        Show("ATTACH INSOLE", "An insole has been dispensed into your hand.", "Place and release it inside the highlighted shoe opening.");
+    }
+
+    private void UpdateInsoleAttachment()
+    {
+        if (looseInsole == null || installedInsole == null || IsHeld(looseInsole))
+            return;
+
+        if (Vector3.Distance(GetBoundsCenter(looseInsole), GetBoundsCenter(installedInsole)) > insolePlacementTolerance)
+            return;
+
+        Destroy(looseInsole.gameObject);
+        looseInsole = null;
+        looseInsoleGrab = null;
+        installedInsole.gameObject.SetActive(true);
+        stage = Stage.InsoleComplete;
+        Show("INSOLE ATTACHED", "Cleaning, polishing, and insole attachment are complete.", "Shoelace attachment is intentionally paused for the next pass. The shoe is ready for that step.");
+    }
+
+    private void LoadFinger(Transform point)
+    {
+        loadedFingers.Add(point);
+        if (!fingerCreamIndicators.TryGetValue(point, out GameObject indicator) || indicator == null)
+        {
+            indicator = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            indicator.name = "Polish Cream On Finger";
+            Destroy(indicator.GetComponent<Collider>());
+            indicator.transform.SetParent(point, false);
+            indicator.transform.localPosition = Vector3.zero;
+            indicator.transform.localScale = Vector3.one * 0.014f;
+            Renderer renderer = indicator.GetComponent<Renderer>();
+            renderer.material = CreateCreamMaterial();
+            fingerCreamIndicators[point] = indicator;
+        }
+        indicator.SetActive(true);
+    }
+
+    private void DepositCream(Transform point, SurfaceSection section)
+    {
+        loadedFingers.Remove(point);
+        if (fingerCreamIndicators.TryGetValue(point, out GameObject indicator) && indicator != null)
+            indicator.SetActive(false);
+
+        GameObject patch = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+        patch.name = section.Name + " Polish Cream";
+        Destroy(patch.GetComponent<Collider>());
+        patch.transform.SetParent(section.Root, true);
+        patch.transform.position = point.position;
+        patch.transform.rotation = section.Root.rotation;
+        Bounds bounds = GetRendererBounds(section.Renderers);
+        patch.transform.localScale = new Vector3(
+            Mathf.Clamp(bounds.size.x * 0.45f, 0.02f, 0.07f),
+            0.003f,
+            Mathf.Clamp(bounds.size.z * 0.45f, 0.02f, 0.08f));
+        patch.GetComponent<Renderer>().material = CreateCreamMaterial();
+        section.CreamPatch = patch;
+    }
+
+    private void ClearFingerCream()
+    {
+        loadedFingers.Clear();
+        foreach (GameObject indicator in fingerCreamIndicators.Values)
+            if (indicator != null)
+                indicator.SetActive(false);
+    }
+
+    private static Material CreateCreamMaterial()
+    {
+        Shader shader = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+        Material material = new(shader);
+        material.color = new Color(0.96f, 0.95f, 0.88f, 1f);
+        if (material.HasProperty("_Smoothness"))
+            material.SetFloat("_Smoothness", 0.2f);
+        return material;
+    }
+
+    private static void FadeCreamPatch(SurfaceSection section, float progress)
+    {
+        if (section.CreamPatch == null)
+            return;
+        section.CreamPatch.transform.localScale = Vector3.Lerp(section.CreamPatch.transform.localScale, Vector3.zero, progress * 0.12f);
+    }
+
+    private void ApplySectionAppearance(SurfaceSection section, float progress, bool polished)
+    {
+        for (int i = 0; i < section.Renderers.Length; i++)
+        {
+            Renderer renderer = section.Renderers[i];
+            if (renderer == null)
+                continue;
+            Color original = section.OriginalColors[i];
+            Color dirty = Color.Lerp(original, new Color(0.12f, 0.09f, 0.06f, original.a), 0.42f);
+            Color color = polished ? original : Color.Lerp(dirty, original, progress);
+            MaterialPropertyBlock block = new();
+            renderer.GetPropertyBlock(block);
+            block.SetColor("_BaseColor", color);
+            block.SetColor("_Color", color);
+            if (polished)
+            {
+                block.SetFloat("_Smoothness", Mathf.Lerp(0.25f, 0.82f, progress));
+                block.SetFloat("_Glossiness", Mathf.Lerp(0.25f, 0.82f, progress));
+            }
+            renderer.SetPropertyBlock(block);
+        }
+    }
+
+    private void HighlightActiveSection()
+    {
+        // Existing materials are preserved; a temporary emissive guide would be shader-dependent.
+        // The assistant panel names the exact active authored section instead.
+    }
+
+    private void ShowCleaningProgress()
+    {
+        if (!ValidActiveSection())
+            return;
+        SurfaceSection section = sections[activeSectionIndex];
+        int percent = Mathf.RoundToInt(section.CleanProgress * 100f);
+        lastShownPercent = percent;
+        Show("CLEANING: " + section.Name.ToUpperInvariant(), $"Section {activeSectionIndex + 1}/{sections.Count} | <b>{percent}%</b>", "Hold the ShoeBrush and buff this section. Progress only increases while the brush is moving on the surface.");
+    }
+
+    private void ShowCreamInstruction()
+    {
+        SurfaceSection section = sections[activeSectionIndex];
+        Show("APPLY POLISH: " + section.Name.ToUpperInvariant(), $"Section {activeSectionIndex + 1}/{sections.Count}", "Touch the open polish with an XR index fingertip, then touch this shoe section.");
+    }
+
+    private void ShowPolishingProgress()
+    {
+        SurfaceSection section = sections[activeSectionIndex];
+        int percent = Mathf.RoundToInt(section.PolishProgress * 100f);
+        lastShownPercent = percent;
+        Show("BUFF POLISH: " + section.Name.ToUpperInvariant(), $"Section {activeSectionIndex + 1}/{sections.Count} | <b>{percent}%</b>", "Hold the WipingCloth and rub over the cream until the section becomes polished.");
+    }
+
+    private void Show(string title, string status, string instruction)
+    {
+        panel ??= FindFirstObjectByType<CuttingAssessmentPanel>(FindObjectsInactive.Include);
+        panel?.ShowHandoff(title, status, instruction);
+    }
+
+    private bool ValidActiveSection() => activeSectionIndex >= 0 && activeSectionIndex < sections.Count;
+
+    private void CreateShoePlacementGuide()
+    {
+        if (shoePlacementGuide == null)
+        {
+            shoePlacementGuide = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            shoePlacementGuide.name = "Finishing Shoe Placement Guide";
+            Destroy(shoePlacementGuide.GetComponent<Collider>());
+            Renderer renderer = shoePlacementGuide.GetComponent<Renderer>();
+            Material material = new(Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard"));
+            material.color = new Color(0.08f, 1f, 0.35f, 0.35f);
+            renderer.material = material;
+        }
+        shoePlacementGuide.transform.position = finishingPosition;
+        shoePlacementGuide.transform.rotation = finishingRotation;
+        Bounds bounds = GetRendererBounds(finishingShoe.GetComponentsInChildren<Renderer>(true));
+        shoePlacementGuide.transform.localScale = new Vector3(
+            Mathf.Max(0.12f, bounds.size.x * 1.08f),
+            0.008f,
+            Mathf.Max(0.24f, bounds.size.z * 1.08f));
+        shoePlacementGuide.SetActive(true);
+    }
+
+    private static XRGrabInteractable ConfigureGrab(GameObject target, bool keepParent)
+    {
+        Rigidbody body = target.GetComponent<Rigidbody>();
+        if (body == null)
+            body = target.AddComponent<Rigidbody>();
+        body.useGravity = false;
+        body.isKinematic = true;
+        body.detectCollisions = true;
+        body.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative;
+
+        Collider collider = target.GetComponent<Collider>() ?? AddBoundsCollider(target);
+        if (collider != null)
+        {
+            collider.enabled = true;
+            collider.isTrigger = false;
+        }
+
+        XRGrabInteractable grab = target.GetComponent<XRGrabInteractable>();
+        if (grab == null)
+            grab = target.AddComponent<XRGrabInteractable>();
+        grab.colliders.Clear();
+        if (collider != null)
+            grab.colliders.Add(collider);
+        grab.movementType = XRBaseInteractable.MovementType.Kinematic;
+        grab.throwOnDetach = false;
+        grab.useDynamicAttach = true;
+        grab.matchAttachPosition = true;
+        grab.matchAttachRotation = false;
+        grab.snapToColliderVolume = true;
+        grab.reinitializeDynamicAttachEverySingleGrab = true;
+        grab.attachEaseInTime = 0f;
+        return grab;
+    }
+
+    private static Collider AddBoundsCollider(GameObject target)
+    {
+        if (!TryGetRendererBounds(target.transform, out Bounds bounds))
+            return target.AddComponent<BoxCollider>();
+        BoxCollider box = target.AddComponent<BoxCollider>();
+        box.center = target.transform.InverseTransformPoint(bounds.center);
+        Vector3 scale = target.transform.lossyScale;
+        box.size = new Vector3(
+            bounds.size.x / Mathf.Max(0.0001f, Mathf.Abs(scale.x)),
+            bounds.size.y / Mathf.Max(0.0001f, Mathf.Abs(scale.y)),
+            bounds.size.z / Mathf.Max(0.0001f, Mathf.Abs(scale.z)));
+        return box;
+    }
+
+    private static bool IsHeld(Transform target)
+    {
+        XRGrabInteractable grab = target.GetComponentInParent<XRGrabInteractable>();
+        return grab != null && grab.isSelected;
+    }
+
+    private static Transform FindFinishedLastedShoe()
+    {
+        foreach (Transform candidate in FindObjectsByType<Transform>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
+        {
+            string normalized = candidate.name.Replace("_", string.Empty).Replace(" ", string.Empty).ToLowerInvariant();
+            if (normalized.Contains("oxfordfinal") || normalized.Contains("oxfoordfinal") || normalized.Contains("finishedoxford"))
+            {
+                XRGrabInteractable rootGrab = candidate.GetComponentInParent<XRGrabInteractable>();
+                return rootGrab != null ? rootGrab.transform : candidate;
+            }
+        }
+        return null;
+    }
+
+    private static Transform FindTransform(string exactName)
+    {
+        foreach (Transform candidate in FindObjectsByType<Transform>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            if (string.Equals(candidate.name, exactName, StringComparison.OrdinalIgnoreCase))
+                return candidate;
+        return null;
+    }
+
+    private static Transform FindDirectOrNested(Transform root, string exactName)
+    {
+        if (root == null)
+            return null;
+        foreach (Transform candidate in root.GetComponentsInChildren<Transform>(true))
+            if (string.Equals(candidate.name, exactName, StringComparison.OrdinalIgnoreCase))
+                return candidate;
+        return null;
+    }
+
+    private static Vector3 GetBoundsCenter(Transform root)
+    {
+        return TryGetRendererBounds(root, out Bounds bounds) ? bounds.center : root.position;
+    }
+
+    private static bool TryGetRendererBounds(Transform root, out Bounds bounds)
+    {
+        Renderer[] renderers = root.GetComponentsInChildren<Renderer>(true);
+        if (renderers.Length == 0)
+        {
+            bounds = new Bounds(root.position, Vector3.one * 0.05f);
+            return false;
+        }
+        bounds = GetRendererBounds(renderers);
+        return true;
+    }
+
+    private static Bounds GetRendererBounds(Renderer[] renderers)
+    {
+        if (renderers == null || renderers.Length == 0)
+            return new Bounds(Vector3.zero, Vector3.one * 0.02f);
+        Bounds bounds = renderers[0].bounds;
+        for (int i = 1; i < renderers.Length; i++)
+            if (renderers[i] != null)
+                bounds.Encapsulate(renderers[i].bounds);
+        return bounds;
+    }
+
+    private static Color GetRendererColor(Renderer renderer)
+    {
+        if (renderer == null || renderer.sharedMaterial == null)
+            return Color.white;
+        Material material = renderer.sharedMaterial;
+        if (material.HasProperty("_BaseColor"))
+            return material.GetColor("_BaseColor");
+        if (material.HasProperty("_Color"))
+            return material.GetColor("_Color");
+        return Color.white;
+    }
+}
