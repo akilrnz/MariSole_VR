@@ -29,9 +29,12 @@ public sealed class WorkshopStitchingTestMode : MonoBehaviour
         }
         if (shoe == null && session.AvailableShoes.Count > 0)
             shoe = session.AvailableShoes[0];
-        if (shoe == null || shoe.GluedUpperPrefab == null)
+        GameObject stitchingUpperPrefab = shoe != null
+            ? shoe.StitchedUpperPrefab != null ? shoe.StitchedUpperPrefab : shoe.GluedUpperPrefab
+            : null;
+        if (shoe == null || stitchingUpperPrefab == null)
         {
-            Debug.LogError("Stitching Test Mode could not find a shoe with a Glued Upper prefab.", this);
+            Debug.LogError("Stitching Test Mode could not find an Oxford Stitch Upper prefab.", this);
             return false;
         }
 
@@ -45,8 +48,10 @@ public sealed class WorkshopStitchingTestMode : MonoBehaviour
             ? bondedUpperSpawnPoint.rotation
             : sewingMarkplane != null ? Quaternion.Euler(0f, sewingMarkplane.eulerAngles.y, 0f) : Quaternion.identity;
 
-        GameObject bondedUpper = Instantiate(shoe.GluedUpperPrefab, spawnPosition, spawnRotation);
-        bondedUpper.name = "Oxford_GluedUpper";
+        GameObject bondedUpper = Instantiate(stitchingUpperPrefab, spawnPosition, spawnRotation);
+        bondedUpper.name = shoe.StitchedUpperPrefab != null
+            ? "Oxford_StitchUpper"
+            : "Oxford_GluedUpper";
         PrepareLikeBondingOutput(bondedUpper, shoe, spawnPosition);
         bondedUpper.SetActive(true);
         session.BeginStitchingTestMode(shoe, bondedUpper);
@@ -87,6 +92,7 @@ public sealed class WorkshopStitchingTestMode : MonoBehaviour
             foreach (Renderer renderer in bondedUpper.GetComponentsInChildren<Renderer>(true))
             {
                 if (renderer == null) continue;
+                if (IsStitchVisual(renderer.transform.name)) continue;
                 Material[] materials = renderer.sharedMaterials;
                 if (materials == null || materials.Length == 0)
                 {
@@ -99,6 +105,16 @@ public sealed class WorkshopStitchingTestMode : MonoBehaviour
         }
         foreach (Light light in bondedUpper.GetComponentsInChildren<Light>(true))
             if (light != null) light.enabled = false;
+    }
+
+    private static bool IsStitchVisual(string objectName)
+    {
+        if (string.IsNullOrWhiteSpace(objectName)) return false;
+        string normalized = objectName.Replace("_", string.Empty).Replace(" ", string.Empty);
+        return normalized.Equals("Cube", StringComparison.OrdinalIgnoreCase) ||
+               normalized.StartsWith("Cube.", StringComparison.OrdinalIgnoreCase) ||
+               normalized.StartsWith("StitchPoint", StringComparison.OrdinalIgnoreCase) ||
+               normalized.StartsWith("InvisibleThreadLine", StringComparison.OrdinalIgnoreCase);
     }
 
     private static bool TryGetRendererBounds(Transform root, out Bounds bounds)

@@ -33,6 +33,21 @@ public class WorkshopSessionManager : MonoBehaviour
     public WorkshopProcess CurrentProcess { get; private set; } =
         WorkshopProcess.ShoeSelection;
 
+#if UNITY_EDITOR
+    public void ForceFinishingProcessForTesting()
+    {
+        if (CurrentProcess == WorkshopProcess.FinishingAndBoxing)
+            return;
+
+        CurrentProcess = WorkshopProcess.FinishingAndBoxing;
+        ProcessChanged?.Invoke(CurrentProcess);
+        eventLogger?.Record(
+            "FinishingTestStart",
+            "Editor test mode started directly from the completed lasting shoe.",
+            CurrentProcess);
+    }
+#endif
+
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
     private static void RegisterSceneBootstrap()
     {
@@ -133,6 +148,22 @@ public class WorkshopSessionManager : MonoBehaviour
             $"Loaded {availableShoes.Count} available shoe definition(s).",
             CurrentProcess
         );
+
+#if UNITY_EDITOR
+        foreach (Transform candidate in FindObjectsByType<Transform>(
+                     FindObjectsInactive.Include,
+                     FindObjectsSortMode.None))
+        {
+            if (candidate.gameObject.activeInHierarchy &&
+                string.Equals(candidate.name, "FinishingStartForTesting", StringComparison.OrdinalIgnoreCase))
+            {
+                // FinishingBoxingWorkflowManager owns this test start. Do not let
+                // the older stitching shortcut or shoe-selection UI override it.
+                return;
+            }
+        }
+#endif
+
         WorkshopStitchingTestMode stitchingTest =
             FindFirstObjectByType<WorkshopStitchingTestMode>(FindObjectsInactive.Include);
         if (stitchingTest != null && stitchingTest.TryBegin(this))
@@ -556,9 +587,12 @@ public sealed class LastingWorkflowManager : MonoBehaviour
                          StringComparison.Ordinal))
                 outsoleGluingZone = candidate;
             else if (candidate.parent == null &&
-                     NormalizeObjectName(candidate.name).Equals(
-                         "oxfordfinal",
-                         StringComparison.Ordinal))
+                     (NormalizeObjectName(candidate.name).Equals(
+                          "oxfordfinalleft",
+                          StringComparison.Ordinal) ||
+                      NormalizeObjectName(candidate.name).Equals(
+                          "oxfordfinal",
+                          StringComparison.Ordinal)))
                 finalShoeAsset = candidate;
             else if (candidate.parent == null &&
                      candidate.name.Equals("Outsole", StringComparison.OrdinalIgnoreCase))

@@ -131,6 +131,10 @@ PrefabInstance:
       propertyPath: m_IsActive
       value: 1
       objectReference: {fileID: 0}
+    - target: {fileID: 1666320186578454293, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 0.001
+      objectReference: {fileID: 0}
     - target: {fileID: 1717954561962503725, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
       propertyPath: m_Name
       value: VR PLAYER
@@ -887,7 +891,7 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0.5, y: 0.5}
   m_AnchorMax: {x: 0.5, y: 0.5}
-  m_AnchoredPosition: {x: 1.101, y: 2.181}
+  m_AnchoredPosition: {x: 1.101, y: 2.7069073}
   m_SizeDelta: {x: 25.5979, y: 5}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!1 &299148708
@@ -928,7 +932,7 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0.5, y: 0.5}
   m_AnchorMax: {x: 0.5, y: 0.5}
-  m_AnchoredPosition: {x: 3, y: 108.999985}
+  m_AnchoredPosition: {x: 3, y: 11}
   m_SizeDelta: {x: 500, y: 150}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!114 &299148710
@@ -995,7 +999,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_Sprite: {fileID: 21300000, guid: c9a38e9a3ad1c104db21ef6b1e0c273e, type: 3}
+  m_Sprite: {fileID: 21300000, guid: cb98c6c50058f314989cf96b37c547c6, type: 3}
   m_Type: 0
   m_PreserveAspect: 0
   m_FillCenter: 1
@@ -1040,9 +1044,9 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 40e0f2d73cf674d43a977ff4b78978b4, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::MenuButtonHover
+  hoverSprite: {fileID: 21300000, guid: 011fb5ca7e69b5b4f9671aff3a497696, type: 3}
   hoverBackground: {r: 0.29411766, g: 0.21176471, b: 0.105882354, a: 1}
   hoverText: {r: 1, g: 0.92156863, b: 0.015686275, a: 1}
-  hoverSprite: {fileID: 21300000, guid: 0489f82b44b581641a3fbb36ffb442fe, type: 3}
 --- !u!114 &299148715
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1350,7 +1354,7 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0.5, y: 0.5}
   m_AnchorMax: {x: 0.5, y: 0.5}
-  m_AnchoredPosition: {x: 2, y: 290}
+  m_AnchoredPosition: {x: 2, y: 468}
   m_SizeDelta: {x: 500, y: 150}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!114 &448256129
@@ -1417,7 +1421,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_Sprite: {fileID: 21300000, guid: b400492ff23438546aec16fef4d0e52d, type: 3}
+  m_Sprite: {fileID: 21300000, guid: e1ee303c05a919347b79864fcfb6294a, type: 3}
   m_Type: 0
   m_PreserveAspect: 0
   m_FillCenter: 1
@@ -1457,14 +1461,14 @@ MonoBehaviour:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 448256127}
-  m_Enabled: 0
+  m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 40e0f2d73cf674d43a977ff4b78978b4, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::MenuButtonHover
+  hoverSprite: {fileID: 21300000, guid: e46645b48ad13ce468a1f60e1a41f7c9, type: 3}
   hoverBackground: {r: 0.29411766, g: 0.21176471, b: 0.105882354, a: 1}
   hoverText: {r: 1, g: 0.92156863, b: 0.015686275, a: 1}
-  hoverSprite: {fileID: 21300000, guid: c0054fb0c03efb345975993c6dc7c8d6, type: 3}
 --- !u!114 &448256134
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1472,7 +1476,7 @@ MonoBehaviour:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 448256127}
-  m_Enabled: 0
+  m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: e19747de3f5aca642ab2be37e372fb86, type: 3}
   m_Name: 
@@ -1835,9 +1839,9 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 40e0f2d73cf674d43a977ff4b78978b4, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::MenuButtonHover
+  hoverSprite: {fileID: 0}
   hoverBackground: {r: 0.29411766, g: 0.21176471, b: 0.105882354, a: 1}
   hoverText: {r: 1, g: 0.92156863, b: 0.015686275, a: 1}
-  hoverSprite: {fileID: 0}
 --- !u!114 &656018496
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1966,7 +1970,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: -8679921383154817045, guid: f79510bf935243a49bcb665a2f0a17b8, type: 3}
       propertyPath: m_LocalPosition.y
-      value: 3.348
+      value: 3.8739073
       objectReference: {fileID: 0}
     - target: {fileID: -8679921383154817045, guid: f79510bf935243a49bcb665a2f0a17b8, type: 3}
       propertyPath: m_LocalPosition.z
@@ -2971,7 +2975,7 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0.5, y: 0.5}
   m_AnchorMax: {x: 0.5, y: 0.5}
-  m_AnchoredPosition: {x: 9, y: -266}
+  m_AnchoredPosition: {x: 9, y: -215}
   m_SizeDelta: {x: 500, y: 150}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!114 &1101969936
@@ -3038,7 +3042,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_Sprite: {fileID: 21300000, guid: ef4232b6447f04e4694f44270aa01c8d, type: 3}
+  m_Sprite: {fileID: 21300000, guid: 3ae79dcbc6ef51b458705790000dd426, type: 3}
   m_Type: 0
   m_PreserveAspect: 0
   m_FillCenter: 1
@@ -3083,9 +3087,9 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 40e0f2d73cf674d43a977ff4b78978b4, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::MenuButtonHover
+  hoverSprite: {fileID: 21300000, guid: 2904cdb113148d94b9305a085749d07b, type: 3}
   hoverBackground: {r: 0.29411766, g: 0.21176471, b: 0.105882354, a: 1}
   hoverText: {r: 1, g: 0.92156863, b: 0.015686275, a: 1}
-  hoverSprite: {fileID: 21300000, guid: 0dab4439ab160b4468e91317631ed0cf, type: 3}
 --- !u!114 &1101969941
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -3252,9 +3256,9 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 40e0f2d73cf674d43a977ff4b78978b4, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::MenuButtonHover
+  hoverSprite: {fileID: 0}
   hoverBackground: {r: 0.29411766, g: 0.21176471, b: 0.105882354, a: 1}
   hoverText: {r: 1, g: 0.92156863, b: 0.015686275, a: 1}
-  hoverSprite: {fileID: 0}
 --- !u!114 &1144905155
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -4032,7 +4036,7 @@ MonoBehaviour:
   m_fontMaterials: []
   m_fontColor32:
     serializedVersion: 2
-    rgba: 4281479730
+    rgba: 4279973451
   m_fontColor: {r: 0.29411766, g: 0.21176471, b: 0.105882354, a: 1}
   m_enableVertexGradient: 0
   m_colorMode: 3
@@ -4073,7 +4077,7 @@ MonoBehaviour:
   m_linkedTextComponent: {fileID: 0}
   parentLinkedComponent: {fileID: 0}
   m_enableKerning: 1
-  m_ActiveFontFeatures: 00000000
+  m_ActiveFontFeatures: 6e72656b
   m_enableExtraPadding: 0
   checkPaddingRequired: 0
   m_isRichText: 1
@@ -4092,7 +4096,7 @@ MonoBehaviour:
   m_margin: {x: 0, y: 0, z: 0, w: 0}
   m_isUsingLegacyAnimationComponent: 0
   m_isVolumetricText: 0
-  m_hasFontAssetChanged: 1
+  m_hasFontAssetChanged: 0
   m_baseMaterial: {fileID: 0}
   m_maskOffset: {x: 0, y: 0, z: 0, w: 0}
 --- !u!222 &1458972353
@@ -4291,7 +4295,7 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0.5, y: 0.5}
   m_AnchorMax: {x: 0.5, y: 0.5}
-  m_AnchoredPosition: {x: 0, y: -75.000015}
+  m_AnchoredPosition: {x: 0, y: 240}
   m_SizeDelta: {x: 500, y: 150}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!114 &1517863461
@@ -4358,7 +4362,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_Sprite: {fileID: 21300000, guid: ca0da231a4d884146aa652f0e46f761d, type: 3}
+  m_Sprite: {fileID: 21300000, guid: 5548fd6b3c5e80248a784120b5e0dfcf, type: 3}
   m_Type: 0
   m_PreserveAspect: 0
   m_FillCenter: 1
@@ -4403,9 +4407,9 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 40e0f2d73cf674d43a977ff4b78978b4, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::MenuButtonHover
+  hoverSprite: {fileID: 21300000, guid: fecafacb76d5efa42adf65e6e0728026, type: 3}
   hoverBackground: {r: 0.29411766, g: 0.21176471, b: 0.105882354, a: 1}
   hoverText: {r: 1, g: 0.92156863, b: 0.015686275, a: 1}
-  hoverSprite: {fileID: 0}
 --- !u!114 &1517863466
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -4827,7 +4831,7 @@ MonoBehaviour:
   m_linkedTextComponent: {fileID: 0}
   parentLinkedComponent: {fileID: 0}
   m_enableKerning: 1
-  m_ActiveFontFeatures: 00000000
+  m_ActiveFontFeatures: 6e72656b
   m_enableExtraPadding: 0
   checkPaddingRequired: 0
   m_isRichText: 1
@@ -4846,7 +4850,7 @@ MonoBehaviour:
   m_margin: {x: 0, y: 0, z: 0, w: 0}
   m_isUsingLegacyAnimationComponent: 0
   m_isVolumetricText: 0
-  m_hasFontAssetChanged: 1
+  m_hasFontAssetChanged: 0
   m_baseMaterial: {fileID: 0}
   m_maskOffset: {x: 0, y: 0, z: 0, w: 0}
 --- !u!222 &1699273382
@@ -5102,7 +5106,7 @@ MonoBehaviour:
   m_linkedTextComponent: {fileID: 0}
   parentLinkedComponent: {fileID: 0}
   m_enableKerning: 1
-  m_ActiveFontFeatures: 00000000
+  m_ActiveFontFeatures: 6e72656b
   m_enableExtraPadding: 0
   checkPaddingRequired: 0
   m_isRichText: 1
@@ -5121,7 +5125,7 @@ MonoBehaviour:
   m_margin: {x: 0, y: 0, z: 0, w: 0}
   m_isUsingLegacyAnimationComponent: 0
   m_isVolumetricText: 0
-  m_hasFontAssetChanged: 1
+  m_hasFontAssetChanged: 0
   m_baseMaterial: {fileID: 0}
   m_maskOffset: {x: 0, y: 0, z: 0, w: 0}
 --- !u!222 &1819476678
@@ -5239,7 +5243,7 @@ MonoBehaviour:
   m_linkedTextComponent: {fileID: 0}
   parentLinkedComponent: {fileID: 0}
   m_enableKerning: 1
-  m_ActiveFontFeatures: 00000000
+  m_ActiveFontFeatures: 6e72656b
   m_enableExtraPadding: 0
   checkPaddingRequired: 0
   m_isRichText: 1
@@ -5258,7 +5262,7 @@ MonoBehaviour:
   m_margin: {x: 0, y: 0, z: 0, w: 0}
   m_isUsingLegacyAnimationComponent: 0
   m_isVolumetricText: 0
-  m_hasFontAssetChanged: 1
+  m_hasFontAssetChanged: 0
   m_baseMaterial: {fileID: 0}
   m_maskOffset: {x: 0, y: 0, z: 0, w: 0}
 --- !u!222 &1871360338
@@ -5549,6 +5553,7 @@ GameObject:
   - component: {fileID: 7000000013}
   - component: {fileID: 7000000014}
   - component: {fileID: 7000000015}
+  - component: {fileID: 7000000016}
   m_Layer: 5
   m_Name: Tutorial Mode
   m_TagString: Untagged
@@ -5565,15 +5570,14 @@ RectTransform:
   m_GameObject: {fileID: 7000000010}
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_LocalScale: {x: 1.4508, y: 1.4508, z: 1.4508}
   m_ConstrainProportionsScale: 0
-  m_Children:
-  - {fileID: 7000000021}
+  m_Children: []
   m_Father: {fileID: 7000000002}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0.5, y: 0.5}
   m_AnchorMax: {x: 0.5, y: 0.5}
-  m_AnchoredPosition: {x: -285, y: 280}
+  m_AnchoredPosition: {x: -285, y: 331}
   m_SizeDelta: {x: 570, y: 145}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!222 &7000000012
@@ -5604,8 +5608,8 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_Sprite: {fileID: 10907, guid: 0000000000000000f000000000000000, type: 0}
-  m_Type: 1
+  m_Sprite: {fileID: 21300000, guid: b6b81a86998a57f4ba81d9a8325dc9d9, type: 3}
+  m_Type: 0
   m_PreserveAspect: 0
   m_FillCenter: 1
   m_FillMethod: 4
@@ -5674,143 +5678,21 @@ MonoBehaviour:
   modeDescription: 'Learn the basic VR controls through guided activities: moving,
     turning, clicking buttons, and grabbing workshop tools.'
   menuController: {fileID: 1212402847}
---- !u!1 &7000000020
-GameObject:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  serializedVersion: 6
-  m_Component:
-  - component: {fileID: 7000000021}
-  - component: {fileID: 7000000022}
-  - component: {fileID: 7000000023}
-  m_Layer: 5
-  m_Name: Label
-  m_TagString: Untagged
-  m_Icon: {fileID: 0}
-  m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
-  m_IsActive: 1
---- !u!224 &7000000021
-RectTransform:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 7000000020}
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 1, y: 1, z: 1}
-  m_ConstrainProportionsScale: 0
-  m_Children: []
-  m_Father: {fileID: 7000000011}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
-  m_AnchorMin: {x: 0, y: 0}
-  m_AnchorMax: {x: 1, y: 1}
-  m_AnchoredPosition: {x: 0, y: 0}
-  m_SizeDelta: {x: -32, y: -16}
-  m_Pivot: {x: 0.5, y: 0.5}
---- !u!222 &7000000022
-CanvasRenderer:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 7000000020}
-  m_CullTransparentMesh: 1
---- !u!114 &7000000023
+--- !u!114 &7000000016
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 7000000020}
+  m_GameObject: {fileID: 7000000010}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: f4688fdb7df04437aeb418b961361dc5, type: 3}
+  m_Script: {fileID: 11500000, guid: 40e0f2d73cf674d43a977ff4b78978b4, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: 
-  m_Material: {fileID: 0}
-  m_Color: {r: 0.29411766, g: 0.21176471, b: 0.105882354, a: 1}
-  m_RaycastTarget: 0
-  m_RaycastPadding: {x: 0, y: 0, z: 0, w: 0}
-  m_Maskable: 1
-  m_OnCullStateChanged:
-    m_PersistentCalls:
-      m_Calls: []
-  m_text: Tutorial Mode
-  m_isRightToLeft: 0
-  m_fontAsset: {fileID: 11400000, guid: 5b036e831c0c90547b32a8a896d80f79, type: 2}
-  m_sharedMaterial: {fileID: 2427308795250815149, guid: 5b036e831c0c90547b32a8a896d80f79, type: 2}
-  m_fontSharedMaterials: []
-  m_fontMaterial: {fileID: 0}
-  m_fontMaterials: []
-  m_fontColor32:
-    serializedVersion: 2
-    rgba: 4279973451
-  m_fontColor: {r: 0.29411766, g: 0.21176471, b: 0.105882354, a: 1}
-  m_enableVertexGradient: 0
-  m_colorMode: 3
-  m_fontColorGradient:
-    topLeft: {r: 1, g: 1, b: 1, a: 1}
-    topRight: {r: 1, g: 1, b: 1, a: 1}
-    bottomLeft: {r: 1, g: 1, b: 1, a: 1}
-    bottomRight: {r: 1, g: 1, b: 1, a: 1}
-  m_fontColorGradientPreset: {fileID: 0}
-  m_spriteAsset: {fileID: 0}
-  m_tintAllSprites: 0
-  m_StyleSheet: {fileID: 0}
-  m_TextStyleHashCode: -1183493901
-  m_overrideHtmlColors: 0
-  m_faceColor:
-    serializedVersion: 2
-    rgba: 4294967295
-  m_fontSize: 56
-  m_fontSizeBase: 52
-  m_fontWeight: 400
-  m_enableAutoSizing: 1
-  m_fontSizeMin: 30
-  m_fontSizeMax: 56
-  m_fontStyle: 0
-  m_HorizontalAlignment: 2
-  m_VerticalAlignment: 512
-  m_textAlignment: 65535
-  m_characterSpacing: 0
-  m_characterHorizontalScale: 1
-  m_wordSpacing: 0
-  m_lineSpacing: 0
-  m_lineSpacingMax: 0
-  m_paragraphSpacing: 0
-  m_charWidthMaxAdj: 0
-  m_TextWrappingMode: 1
-  m_wordWrappingRatios: 0.4
-  m_overflowMode: 0
-  m_linkedTextComponent: {fileID: 0}
-  parentLinkedComponent: {fileID: 0}
-  m_enableKerning: 1
-  m_ActiveFontFeatures: 6e72656b
-  m_enableExtraPadding: 0
-  checkPaddingRequired: 0
-  m_isRichText: 1
-  m_EmojiFallbackSupport: 1
-  m_parseCtrlCharacters: 1
-  m_isOrthographic: 1
-  m_isCullingEnabled: 0
-  m_horizontalMapping: 0
-  m_verticalMapping: 0
-  m_uvLineOffset: 0
-  m_geometrySortingOrder: 0
-  m_IsTextObjectScaleStatic: 0
-  m_VertexBufferAutoSizeReduction: 0
-  m_useMaxVisibleDescender: 1
-  m_pageToDisplay: 1
-  m_margin: {x: 0, y: 0, z: 0, w: 0}
-  m_isUsingLegacyAnimationComponent: 0
-  m_isVolumetricText: 0
-  m_hasFontAssetChanged: 0
-  m_baseMaterial: {fileID: 0}
-  m_maskOffset: {x: 0, y: 0, z: 0, w: 0}
+  m_EditorClassIdentifier: Assembly-CSharp::MenuButtonHover
+  hoverSprite: {fileID: 21300000, guid: 29c0f281f43726046911633fdd6f966b, type: 3}
+  hoverBackground: {r: 0.29411766, g: 0.21176471, b: 0.105882354, a: 1}
+  hoverText: {r: 1, g: 0.92156863, b: 0.015686275, a: 1}
 --- !u!1 &7000000030
 GameObject:
   m_ObjectHideFlags: 0
@@ -5824,6 +5706,7 @@ GameObject:
   - component: {fileID: 7000000033}
   - component: {fileID: 7000000034}
   - component: {fileID: 7000000035}
+  - component: {fileID: 7000000036}
   m_Layer: 5
   m_Name: History Module
   m_TagString: Untagged
@@ -5840,7 +5723,7 @@ RectTransform:
   m_GameObject: {fileID: 7000000030}
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_LocalScale: {x: 1.4508, y: 1.4508, z: 1.4508}
   m_ConstrainProportionsScale: 0
   m_Children:
   - {fileID: 7000000041}
@@ -5848,7 +5731,7 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0.5, y: 0.5}
   m_AnchorMax: {x: 0.5, y: 0.5}
-  m_AnchoredPosition: {x: -285, y: 90}
+  m_AnchoredPosition: {x: -285, y: 104}
   m_SizeDelta: {x: 570, y: 145}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!222 &7000000032
@@ -5879,8 +5762,8 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_Sprite: {fileID: 10907, guid: 0000000000000000f000000000000000, type: 0}
-  m_Type: 1
+  m_Sprite: {fileID: 21300000, guid: c8002e3f76b17cb41979d41bf5c61808, type: 3}
+  m_Type: 0
   m_PreserveAspect: 0
   m_FillCenter: 1
   m_FillMethod: 4
@@ -5949,6 +5832,21 @@ MonoBehaviour:
   modeDescription: Explore Kapitan Moy and discover the history and heritage of Marikina's
     shoemaking industry.
   menuController: {fileID: 1212402847}
+--- !u!114 &7000000036
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7000000030}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 40e0f2d73cf674d43a977ff4b78978b4, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::MenuButtonHover
+  hoverSprite: {fileID: 21300000, guid: de57582565c86b548ac65dafc3819661, type: 3}
+  hoverBackground: {r: 0.29411766, g: 0.21176471, b: 0.105882354, a: 1}
+  hoverText: {r: 1, g: 0.92156863, b: 0.015686275, a: 1}
 --- !u!1 &7000000040
 GameObject:
   m_ObjectHideFlags: 0
@@ -5966,7 +5864,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!224 &7000000041
 RectTransform:
   m_ObjectHideFlags: 0
@@ -6099,6 +5997,7 @@ GameObject:
   - component: {fileID: 7000000053}
   - component: {fileID: 7000000054}
   - component: {fileID: 7000000055}
+  - component: {fileID: 7000000056}
   m_Layer: 5
   m_Name: Simulation Module
   m_TagString: Untagged
@@ -6115,7 +6014,7 @@ RectTransform:
   m_GameObject: {fileID: 7000000050}
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_LocalScale: {x: 1.4508, y: 1.4508, z: 1.4508}
   m_ConstrainProportionsScale: 0
   m_Children:
   - {fileID: 7000000061}
@@ -6123,7 +6022,7 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0.5, y: 0.5}
   m_AnchorMax: {x: 0.5, y: 0.5}
-  m_AnchoredPosition: {x: -285, y: -100}
+  m_AnchoredPosition: {x: -285, y: -116}
   m_SizeDelta: {x: 570, y: 145}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!222 &7000000052
@@ -6154,8 +6053,8 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_Sprite: {fileID: 10907, guid: 0000000000000000f000000000000000, type: 0}
-  m_Type: 1
+  m_Sprite: {fileID: 21300000, guid: c8002e3f76b17cb41979d41bf5c61808, type: 3}
+  m_Type: 0
   m_PreserveAspect: 0
   m_FillCenter: 1
   m_FillMethod: 4
@@ -6224,6 +6123,21 @@ MonoBehaviour:
   modeDescription: Enter the virtual workshop, select a shoe, and experience the
     shoemaking process in Guided or Unguided mode.
   menuController: {fileID: 1212402847}
+--- !u!114 &7000000056
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7000000050}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 40e0f2d73cf674d43a977ff4b78978b4, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::MenuButtonHover
+  hoverSprite: {fileID: 21300000, guid: 954c845121126544ab3eea8744dcb96f, type: 3}
+  hoverBackground: {r: 0.29411766, g: 0.21176471, b: 0.105882354, a: 1}
+  hoverText: {r: 1, g: 0.92156863, b: 0.015686275, a: 1}
 --- !u!1 &7000000060
 GameObject:
   m_ObjectHideFlags: 0
@@ -6241,7 +6155,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!224 &7000000061
 RectTransform:
   m_ObjectHideFlags: 0
@@ -6373,6 +6287,7 @@ GameObject:
   - component: {fileID: 7000000072}
   - component: {fileID: 7000000073}
   - component: {fileID: 7000000074}
+  - component: {fileID: 7000000075}
   m_Layer: 5
   m_Name: Back
   m_TagString: Untagged
@@ -6389,7 +6304,7 @@ RectTransform:
   m_GameObject: {fileID: 7000000070}
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_LocalScale: {x: 1.4508, y: 1.4508, z: 1.4508}
   m_ConstrainProportionsScale: 0
   m_Children:
   - {fileID: 7000000081}
@@ -6397,7 +6312,7 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0.5, y: 0.5}
   m_AnchorMax: {x: 0.5, y: 0.5}
-  m_AnchoredPosition: {x: -285, y: -290}
+  m_AnchoredPosition: {x: -285, y: -334}
   m_SizeDelta: {x: 570, y: 145}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!222 &7000000072
@@ -6428,8 +6343,8 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_Sprite: {fileID: 10907, guid: 0000000000000000f000000000000000, type: 0}
-  m_Type: 1
+  m_Sprite: {fileID: 21300000, guid: dbf0234c0a6f46c4fbf7cc5c4998d3e8, type: 3}
+  m_Type: 0
   m_PreserveAspect: 0
   m_FillCenter: 1
   m_FillMethod: 4
@@ -6482,6 +6397,21 @@ MonoBehaviour:
   m_OnClick:
     m_PersistentCalls:
       m_Calls: []
+--- !u!114 &7000000075
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7000000070}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 40e0f2d73cf674d43a977ff4b78978b4, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::MenuButtonHover
+  hoverSprite: {fileID: 21300000, guid: 761511ba0d646df49bdaf46e977be77f, type: 3}
+  hoverBackground: {r: 0.29411766, g: 0.21176471, b: 0.105882354, a: 1}
+  hoverText: {r: 1, g: 0.92156863, b: 0.015686275, a: 1}
 --- !u!1 &7000000080
 GameObject:
   m_ObjectHideFlags: 0
@@ -6499,7 +6429,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!224 &7000000081
 RectTransform:
   m_ObjectHideFlags: 0

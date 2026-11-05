@@ -10,9 +10,13 @@ public sealed class MenuButtonHover : MonoBehaviour,
     ISelectHandler,
     IDeselectHandler
 {
+    [Header("Hover Asset Slot")]
+    [Tooltip("Optional sprite shown while the mouse or XR pointer is hovering over this button.")]
+    [SerializeField] private Sprite hoverSprite;
+
+    [Header("Fallback Hover Colors")]
     [SerializeField] private Color hoverBackground = new Color32(0x4B, 0x36, 0x1B, 0xFF);
     [SerializeField] private Color hoverText = Color.yellow;
-    [SerializeField] private Sprite hoverSprite;
 
 
     private Image background;
@@ -82,9 +86,10 @@ public sealed class MenuButtonHover : MonoBehaviour,
         label = GetComponentInChildren<TMP_Text>(true);
 
         if (background != null)
+        {
             normalBackground = background.color;
             normalSprite = background.sprite;
-
+        }
 
         if (label != null)
             normalText = label.color;

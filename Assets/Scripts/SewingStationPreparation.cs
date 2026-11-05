@@ -134,7 +134,16 @@ public sealed class SewingStationPreparation : MonoBehaviour
         return true;
     }
 
-    private void OnSpoolReleased(SelectExitEventArgs args) => TryInstallSpool();
+    public void HideGuides()
+    {
+        if (spoolPlacementGuide != null) spoolPlacementGuide.SetActive(false);
+    }
+
+    private void OnSpoolReleased(SelectExitEventArgs args)
+    {
+        if (TryInstallSpool()) return;
+        ReturnSpoolToContainer();
+    }
 
     private void ProvideSpool()
     {
@@ -145,9 +154,21 @@ public sealed class SewingStationPreparation : MonoBehaviour
         if (spoolGrab != null) spoolGrab.enabled = true;
         if (spoolBody != null)
         {
-            spoolBody.isKinematic = false;
+            spoolBody.isKinematic = true;
             spoolBody.useGravity = false;
         }
+    }
+
+    private void ReturnSpoolToContainer()
+    {
+        if (spool == null || spoolInstalled) return;
+        if (spoolBody != null && !spoolBody.isKinematic)
+        {
+            spoolBody.linearVelocity = Vector3.zero;
+            spoolBody.angularVelocity = Vector3.zero;
+            spoolBody.isKinematic = true;
+        }
+        spool.SetPositionAndRotation(spoolHomePosition, spoolHomeRotation);
     }
 
     private void InstallSpool()

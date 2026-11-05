@@ -50,8 +50,13 @@ public sealed class FinishingBoxingWorkflowManager : MonoBehaviour
     private Stage stage;
 
     private Transform finishingShoe;
+    private Transform finishingShoeLeft;
+    private Transform finishingShoeRight;
     private Transform installedInsole;
     private Transform laces;
+    private Transform shoePlacementTarget;
+    private Collider shoePlacementCollider;
+    private Transform finishingTable;
     private Vector3 finishingPosition;
     private Quaternion finishingRotation;
     private Vector3 finishingScale;
@@ -68,6 +73,7 @@ public sealed class FinishingBoxingWorkflowManager : MonoBehaviour
     private Vector3 lidClosedPosition;
     private Transform insoleContainer;
     private XRSimpleInteractable insoleDispenser;
+    private GameObject insolePlacementHighlight;
 
     private readonly List<SurfaceSection> sections = new();
     private readonly List<Transform> pokePoints = new();
@@ -80,6 +86,7 @@ public sealed class FinishingBoxingWorkflowManager : MonoBehaviour
     private XRGrabInteractable looseInsoleGrab;
     private int lastShownPercent = -1;
     private bool initialized;
+    private bool handoffInProgress;
 
     public void Configure(WorkshopSessionManager owner)
     {
@@ -90,6 +97,12 @@ public sealed class FinishingBoxingWorkflowManager : MonoBehaviour
         session.ProcessChanged -= OnProcessChanged;
         session.ProcessChanged += OnProcessChanged;
         InitializeSceneReferences();
+
+#if UNITY_EDITOR
+        Transform testMarker = FindTransform("FinishingStartForTesting");
+        if (testMarker != null && testMarker.gameObject.activeInHierarchy)
+            StartCoroutine(AutoStartAtLastingCompleteForTesting());
+#endif
 
         if (session.CurrentProcess == WorkshopProcess.FinishingAndBoxing)
             BeginFinishing();
@@ -145,6 +158,49 @@ public sealed class FinishingBoxingWorkflowManager : MonoBehaviour
         BeginFinishing(true);
     }
 
+#if UNITY_EDITOR
+    private IEnumerator AutoStartAtLastingCompleteForTesting()
+    {
+        yield return null;
+
+        session?.ForceFinishingProcessForTesting();
+        if (stage == Stage.Dormant)
+            BeginFinishing();
+
+        Transform testShoe = FindTransform("OxfordFinalLeft") ?? FindTransform("OxfordFinalELeft") ?? FindTransform("OxfordFinal");
+        if (testShoe == null)
+        {
+            Debug.LogError("FINISHING TEST: No OxfordFinal shoe was found in the scene.", this);
+            yield break;
+        }
+
+        testShoe.gameObject.SetActive(true);
+        Transform testSpawn = FindTransform("FinishingTestShoeSpawn");
+        if (testSpawn != null)
+        {
+            testShoe.position = testSpawn.position;
+            testShoe.rotation = testSpawn.rotation;
+        }
+        ConfigureGrab(testShoe.gameObject, false);
+
+        Transform player = FindTransform("VR PLAYER");
+        if (player != null)
+        {
+            Vector3 playerPosition = testShoe.position + new Vector3(0f, -0.87f, 1.20f);
+            player.position = playerPosition;
+            Vector3 lookDirection = testShoe.position - player.position;
+            lookDirection.y = 0f;
+            if (lookDirection.sqrMagnitude > 0.001f)
+                player.rotation = Quaternion.LookRotation(lookDirection.normalized, Vector3.up);
+        }
+
+        Show(
+            "FINISHING TEST START",
+            "OxfordFinal is ready at the end of the lasting station.",
+            "Grab it, bring it to OxfordFinishingShoeLeft Placement, and release Grip to begin cleaning.");
+    }
+#endif
+
     private void OnProcessChanged(WorkshopProcess process)
     {
         if (process == WorkshopProcess.FinishingAndBoxing)
@@ -156,12 +212,18 @@ public sealed class FinishingBoxingWorkflowManager : MonoBehaviour
         if (initialized)
             return;
 
-        finishingShoe = FindTransform("OxfordFinishingShoeLeft");
-        shoeBrush = FindTransform("ShoeBrush");
+        finishingShoeLeft = FindTransform("OxfordFinishingShoeLeft");
+        finishingShoeRight = FindTransform("OxfordFinishingShoeRight");
+        finishingShoe = finishingShoeLeft ?? finishingShoeRight;
+        // The authored visible shoe brush model was originally named
+        // BISECTEDBRUSH; the old ShoeBrush object is only an empty placeholder.
+        shoeBrush = FindTransform("BISECTEDBRUSH") ?? FindTransform("ShoeBrush");
         wipingCloth = FindTransform("WipingCloth");
         polishRoot = FindTransform("ShoePolish");
         insoleContainer = FindTransform("InsoleContainer");
-        panel = FindFirstObjectByType<CuttingAssessmentPanel>(FindObjectsInactive.Include);
+        finishingTable = FindTransform("FinishingTable");
+        panel = FindFirstObjectByType<CuttingAssessmentPanel>(FindObjectsInactive.Include)
+            ?? CuttingAssessmentPanel.Create();
 
         if (finishingShoe == null)
         {
@@ -169,11 +231,13 @@ public sealed class FinishingBoxingWorkflowManager : MonoBehaviour
             return;
         }
 
-        finishingPosition = finishingShoe.position;
-        finishingRotation = finishingShoe.rotation;
+        SetupShoePlacementTarget();
+        finishingPosition = shoePlacementTarget != null ? shoePlacementTarget.position : finishingShoe.position;
+        finishingRotation = shoePlacementTarget != null ? shoePlacementTarget.rotation : finishingShoe.rotation;
         finishingScale = finishingShoe.localScale;
         installedInsole = FindDirectOrNested(finishingShoe, "Insole");
         laces = FindDirectOrNested(finishingShoe, "Laces");
+        CreateInsolePlacementHighlight();
 
         string[] names = { "Top", "Highmid", "LowMid", "Heel" };
         foreach (string sectionName in names)
@@ -234,8 +298,10 @@ public sealed class FinishingBoxingWorkflowManager : MonoBehaviour
             installedInsole.gameObject.SetActive(false);
         if (laces != null)
             laces.gameObject.SetActive(false);
-        if (finishingShoe != null)
-            finishingShoe.gameObject.SetActive(false);
+        if (finishingShoeLeft != null)
+            finishingShoeLeft.gameObject.SetActive(false);
+        if (finishingShoeRight != null)
+            finishingShoeRight.gameObject.SetActive(false);
         ClearFingerCream();
     }
 
@@ -270,20 +336,40 @@ public sealed class FinishingBoxingWorkflowManager : MonoBehaviour
         }
 
         stage = Stage.ReceiveShoe;
+        handoffInProgress = false;
         finishingShoe.gameObject.SetActive(false);
         CreateShoePlacementGuide();
-        Show("FINISHING", "Bring the finished shoe from the lasting station.", "Place and release it on the highlighted finishing area.");
+        Show("FINISHING", "Bring OxfordFinalLeft from the lasting station.", "Place and release it over OxfordFinishingShoeLeft Placement.");
     }
 
     private void UpdateShoeHandoff()
     {
-        Transform source = FindFinishedLastedShoe();
-        if (source == null)
+        if (handoffInProgress)
             return;
 
-        if (Vector3.Distance(GetBoundsCenter(source), finishingPosition) > shoePlacementTolerance || IsHeld(source))
+        Transform source = FindFinishedLastedShoeInPlacement();
+        if (source == null || IsHeld(source))
             return;
 
+        handoffInProgress = true;
+        StartCoroutine(CompleteShoeHandoff(source));
+    }
+
+    private IEnumerator CompleteShoeHandoff(Transform source)
+    {
+        source.position = finishingPosition;
+        source.rotation = finishingRotation;
+        Rigidbody body = source.GetComponent<Rigidbody>();
+        if (body != null)
+        {
+            body.linearVelocity = Vector3.zero;
+            body.angularVelocity = Vector3.zero;
+            body.useGravity = false;
+            body.isKinematic = true;
+        }
+
+        // Keep the snapped OxfordFinal visible briefly so the placement feels intentional.
+        yield return new WaitForSeconds(0.18f);
         source.gameObject.SetActive(false);
         ActivateFinishingShoe();
         if (shoePlacementGuide != null)
@@ -478,6 +564,7 @@ public sealed class FinishingBoxingWorkflowManager : MonoBehaviour
         }
 
         stage = Stage.DispenseInsole;
+        SetInsolePlacementHighlight(true);
         Show("POLISHING COMPLETE", "The shoe is clean and polished.", "Grip/select the InsoleContainer to receive one insole automatically.");
     }
 
@@ -517,7 +604,10 @@ public sealed class FinishingBoxingWorkflowManager : MonoBehaviour
         manager?.SelectExit(interactor, insoleDispenser);
         yield return null;
 
-        GameObject clone = Instantiate(installedInsole.gameObject);
+        // Clone it under the same scaled shoe parent first, then detach while
+        // preserving its world transform. Instantiating it directly at the
+        // scene root incorrectly applies its very large authored local scale.
+        GameObject clone = Instantiate(installedInsole.gameObject, installedInsole.parent);
         clone.name = "Oxford Insole (Dispensed)";
         clone.SetActive(true);
         looseInsole = clone.transform;
@@ -526,6 +616,7 @@ public sealed class FinishingBoxingWorkflowManager : MonoBehaviour
         looseInsole.rotation = interactor.transform.rotation;
         looseInsoleGrab = ConfigureGrab(clone, false);
         stage = Stage.AttachInsole;
+        SetInsolePlacementHighlight(true);
 
         manager ??= FindFirstObjectByType<XRInteractionManager>();
         manager?.SelectEnter(interactor, looseInsoleGrab);
@@ -537,15 +628,29 @@ public sealed class FinishingBoxingWorkflowManager : MonoBehaviour
         if (looseInsole == null || installedInsole == null || IsHeld(looseInsole))
             return;
 
-        if (Vector3.Distance(GetBoundsCenter(looseInsole), GetBoundsCenter(installedInsole)) > insolePlacementTolerance)
+        Bounds looseBounds = GetRendererBounds(looseInsole.GetComponentsInChildren<Renderer>(true));
+        Renderer[] targetRenderers = insolePlacementHighlight != null
+            ? insolePlacementHighlight.GetComponentsInChildren<Renderer>(true)
+            : installedInsole.GetComponentsInChildren<Renderer>(true);
+        Bounds targetBounds = GetRendererBounds(targetRenderers);
+        Bounds forgivingTarget = targetBounds;
+        forgivingTarget.Expand(0.10f);
+        if (!forgivingTarget.Intersects(looseBounds) &&
+            Vector3.Distance(looseBounds.center, targetBounds.center) > Mathf.Max(insolePlacementTolerance, 0.22f))
             return;
 
         Destroy(looseInsole.gameObject);
         looseInsole = null;
         looseInsoleGrab = null;
         installedInsole.gameObject.SetActive(true);
+        SetInsolePlacementHighlight(false);
         stage = Stage.InsoleComplete;
-        Show("INSOLE ATTACHED", "Cleaning, polishing, and insole attachment are complete.", "Shoelace attachment is intentionally paused for the next pass. The shoe is ready for that step.");
+        Show("INSOLE ATTACHED", "Cleaning, polishing, and insole attachment are complete.", "Shoelacing is deferred. Preparing the shoebox and tissue paper.");
+
+        BoxingWorkflowManager boxing = GetComponent<BoxingWorkflowManager>();
+        if (boxing == null)
+            boxing = gameObject.AddComponent<BoxingWorkflowManager>();
+        boxing.Begin(session, finishingShoe, panel);
     }
 
     private void LoadFinger(Transform point)
@@ -557,10 +662,12 @@ public sealed class FinishingBoxingWorkflowManager : MonoBehaviour
             indicator.name = "Polish Cream On Finger";
             Destroy(indicator.GetComponent<Collider>());
             indicator.transform.SetParent(point, false);
-            indicator.transform.localPosition = Vector3.zero;
-            indicator.transform.localScale = Vector3.one * 0.014f;
+            indicator.transform.localPosition = Vector3.forward * 0.006f;
+            SetWorldScale(indicator.transform, Vector3.one * 0.012f);
             Renderer renderer = indicator.GetComponent<Renderer>();
             renderer.material = CreateCreamMaterial();
+            renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            renderer.receiveShadows = false;
             fingerCreamIndicators[point] = indicator;
         }
         indicator.SetActive(true);
@@ -579,11 +686,15 @@ public sealed class FinishingBoxingWorkflowManager : MonoBehaviour
         patch.transform.position = point.position;
         patch.transform.rotation = section.Root.rotation;
         Bounds bounds = GetRendererBounds(section.Renderers);
-        patch.transform.localScale = new Vector3(
-            Mathf.Clamp(bounds.size.x * 0.45f, 0.02f, 0.07f),
-            0.003f,
-            Mathf.Clamp(bounds.size.z * 0.45f, 0.02f, 0.08f));
-        patch.GetComponent<Renderer>().material = CreateCreamMaterial();
+        Vector3 patchWorldSize = new(
+            Mathf.Clamp(bounds.size.x * 0.16f, 0.014f, 0.030f),
+            0.0025f,
+            Mathf.Clamp(bounds.size.z * 0.22f, 0.018f, 0.040f));
+        SetWorldScale(patch.transform, patchWorldSize);
+        Renderer patchRenderer = patch.GetComponent<Renderer>();
+        patchRenderer.material = CreateCreamMaterial();
+        patchRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        patchRenderer.receiveShadows = false;
         section.CreamPatch = patch;
     }
 
@@ -597,12 +708,89 @@ public sealed class FinishingBoxingWorkflowManager : MonoBehaviour
 
     private static Material CreateCreamMaterial()
     {
-        Shader shader = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+        Shader shader = Shader.Find("Universal Render Pipeline/Unlit") ??
+                        Shader.Find("Unlit/Color") ??
+                        Shader.Find("Universal Render Pipeline/Lit") ??
+                        Shader.Find("Standard");
         Material material = new(shader);
         material.color = new Color(0.96f, 0.95f, 0.88f, 1f);
+        if (material.HasProperty("_BaseColor"))
+            material.SetColor("_BaseColor", new Color(0.96f, 0.95f, 0.88f, 1f));
         if (material.HasProperty("_Smoothness"))
             material.SetFloat("_Smoothness", 0.2f);
         return material;
+    }
+
+    private void CreateInsolePlacementHighlight()
+    {
+        if (installedInsole == null || insolePlacementHighlight != null)
+            return;
+
+        insolePlacementHighlight = Instantiate(installedInsole.gameObject, installedInsole.parent);
+        insolePlacementHighlight.name = "Insole Placement Highlight";
+        foreach (Collider collider in insolePlacementHighlight.GetComponentsInChildren<Collider>(true))
+            Destroy(collider);
+        foreach (Rigidbody body in insolePlacementHighlight.GetComponentsInChildren<Rigidbody>(true))
+            Destroy(body);
+        foreach (XRGrabInteractable grab in insolePlacementHighlight.GetComponentsInChildren<XRGrabInteractable>(true))
+            Destroy(grab);
+
+        Material highlightMaterial = CreateHighlightMaterial();
+        foreach (Renderer renderer in insolePlacementHighlight.GetComponentsInChildren<Renderer>(true))
+        {
+            Material[] materials = renderer.sharedMaterials;
+            if (materials == null || materials.Length == 0)
+                renderer.sharedMaterial = highlightMaterial;
+            else
+            {
+                for (int i = 0; i < materials.Length; i++)
+                    materials[i] = highlightMaterial;
+                renderer.sharedMaterials = materials;
+            }
+            renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            renderer.receiveShadows = false;
+        }
+        insolePlacementHighlight.SetActive(false);
+    }
+
+    private static Material CreateHighlightMaterial()
+    {
+        Shader shader = Shader.Find("Universal Render Pipeline/Unlit") ??
+                        Shader.Find("Unlit/Color") ??
+                        Shader.Find("Standard");
+        Material material = new(shader);
+        Color color = new(0.10f, 1f, 0.32f, 0.42f);
+        material.color = color;
+        if (material.HasProperty("_BaseColor"))
+            material.SetColor("_BaseColor", color);
+        if (material.HasProperty("_Surface"))
+            material.SetFloat("_Surface", 1f);
+        if (material.HasProperty("_ZWrite"))
+            material.SetFloat("_ZWrite", 0f);
+        material.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+        material.renderQueue = 3000;
+        return material;
+    }
+
+    private void SetInsolePlacementHighlight(bool visible)
+    {
+        if (insolePlacementHighlight != null)
+            insolePlacementHighlight.SetActive(visible);
+    }
+
+    private static void SetWorldScale(Transform target, Vector3 desiredWorldScale)
+    {
+        if (target.parent == null)
+        {
+            target.localScale = desiredWorldScale;
+            return;
+        }
+
+        Vector3 parentScale = target.parent.lossyScale;
+        target.localScale = new Vector3(
+            desiredWorldScale.x / Mathf.Max(0.0001f, Mathf.Abs(parentScale.x)),
+            desiredWorldScale.y / Mathf.Max(0.0001f, Mathf.Abs(parentScale.y)),
+            desiredWorldScale.z / Mathf.Max(0.0001f, Mathf.Abs(parentScale.z)));
     }
 
     private static void FadeCreamPatch(SurfaceSection section, float progress)
@@ -667,7 +855,8 @@ public sealed class FinishingBoxingWorkflowManager : MonoBehaviour
 
     private void Show(string title, string status, string instruction)
     {
-        panel ??= FindFirstObjectByType<CuttingAssessmentPanel>(FindObjectsInactive.Include);
+        panel ??= FindFirstObjectByType<CuttingAssessmentPanel>(FindObjectsInactive.Include)
+            ?? CuttingAssessmentPanel.Create();
         panel?.ShowHandoff(title, status, instruction);
     }
 
@@ -685,14 +874,46 @@ public sealed class FinishingBoxingWorkflowManager : MonoBehaviour
             material.color = new Color(0.08f, 1f, 0.35f, 0.35f);
             renderer.material = material;
         }
-        shoePlacementGuide.transform.position = finishingPosition;
-        shoePlacementGuide.transform.rotation = finishingRotation;
+        shoePlacementGuide.transform.SetParent(shoePlacementTarget, false);
+        shoePlacementGuide.transform.localPosition = Vector3.zero;
+        shoePlacementGuide.transform.localRotation = Quaternion.identity;
         Bounds bounds = GetRendererBounds(finishingShoe.GetComponentsInChildren<Renderer>(true));
         shoePlacementGuide.transform.localScale = new Vector3(
             Mathf.Max(0.12f, bounds.size.x * 1.08f),
             0.008f,
             Mathf.Max(0.24f, bounds.size.z * 1.08f));
         shoePlacementGuide.SetActive(true);
+    }
+
+    private void SetupShoePlacementTarget()
+    {
+        shoePlacementTarget = FindTransform("OxfordFinishingShoeLeft Placement");
+        if (shoePlacementTarget == null)
+        {
+            GameObject target = new("OxfordFinishingShoeLeft Placement");
+            Transform finishingRoot = FindTransform("Finishing");
+            if (finishingRoot != null)
+                target.transform.SetParent(finishingRoot, true);
+            target.transform.position = finishingShoe.position;
+            target.transform.rotation = finishingShoe.rotation;
+            shoePlacementTarget = target.transform;
+        }
+
+        shoePlacementCollider = shoePlacementTarget.GetComponent<Collider>();
+        if (shoePlacementCollider == null)
+        {
+            BoxCollider box = shoePlacementTarget.gameObject.AddComponent<BoxCollider>();
+            Bounds shoeBounds = GetRendererBounds(finishingShoe.GetComponentsInChildren<Renderer>(true));
+            box.center = shoePlacementTarget.InverseTransformPoint(shoeBounds.center);
+            Vector3 scale = shoePlacementTarget.lossyScale;
+            box.size = new Vector3(
+                Mathf.Max(0.18f, shoeBounds.size.x / Mathf.Max(0.0001f, Mathf.Abs(scale.x)) * 1.25f),
+                Mathf.Max(0.12f, shoeBounds.size.y / Mathf.Max(0.0001f, Mathf.Abs(scale.y)) * 1.60f),
+                Mathf.Max(0.30f, shoeBounds.size.z / Mathf.Max(0.0001f, Mathf.Abs(scale.z)) * 1.25f));
+            shoePlacementCollider = box;
+        }
+        shoePlacementCollider.isTrigger = true;
+        shoePlacementCollider.enabled = true;
     }
 
     private static XRGrabInteractable ConfigureGrab(GameObject target, bool keepParent)
@@ -705,7 +926,9 @@ public sealed class FinishingBoxingWorkflowManager : MonoBehaviour
         body.detectCollisions = true;
         body.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative;
 
-        Collider collider = target.GetComponent<Collider>() ?? AddBoundsCollider(target);
+        Collider collider = target.GetComponent<Collider>();
+        if (collider == null)
+            collider = AddBoundsCollider(target);
         if (collider != null)
         {
             collider.enabled = true;
@@ -749,18 +972,48 @@ public sealed class FinishingBoxingWorkflowManager : MonoBehaviour
         return grab != null && grab.isSelected;
     }
 
-    private static Transform FindFinishedLastedShoe()
+    private Transform FindFinishedLastedShoeInPlacement()
     {
+        Bounds placementBounds = shoePlacementCollider != null
+            ? shoePlacementCollider.bounds
+            : new Bounds(finishingPosition, Vector3.one * shoePlacementTolerance * 2f);
+        placementBounds.Expand(0.06f);
+
+        Bounds tableBounds = finishingTable != null
+            ? GetRendererBounds(finishingTable.GetComponentsInChildren<Renderer>(true))
+            : placementBounds;
+        Collider tableCollider = finishingTable != null ? finishingTable.GetComponent<Collider>() : null;
+        if (tableCollider != null)
+            tableBounds = tableCollider.bounds;
+        tableBounds.Expand(new Vector3(0.20f, 0.35f, 0.20f));
+
+        Transform closest = null;
+        float closestDistance = float.PositiveInfinity;
         foreach (Transform candidate in FindObjectsByType<Transform>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
         {
             string normalized = candidate.name.Replace("_", string.Empty).Replace(" ", string.Empty).ToLowerInvariant();
-            if (normalized.Contains("oxfordfinal") || normalized.Contains("oxfoordfinal") || normalized.Contains("finishedoxford"))
+            bool isLeftFinal = normalized.Equals("oxfordfinalleft", StringComparison.Ordinal) ||
+                               normalized.Equals("oxfordfinaleleft", StringComparison.Ordinal) ||
+                               normalized.Equals("oxfordfinal", StringComparison.Ordinal) ||
+                               normalized.Contains("oxfordfinishedshoe-left") ||
+                               normalized.Contains("finishedoxfordleft");
+            if (isLeftFinal)
             {
                 XRGrabInteractable rootGrab = candidate.GetComponentInParent<XRGrabInteractable>();
-                return rootGrab != null ? rootGrab.transform : candidate;
+                Transform root = rootGrab != null ? rootGrab.transform : candidate;
+                Bounds shoeBounds = GetRendererBounds(root.GetComponentsInChildren<Renderer>(true));
+                float distance = Vector3.Distance(shoeBounds.center, finishingPosition);
+                bool inside = placementBounds.Intersects(shoeBounds) ||
+                              tableBounds.Intersects(shoeBounds) ||
+                              distance <= shoePlacementTolerance;
+                if (inside && distance < closestDistance)
+                {
+                    closest = root;
+                    closestDistance = distance;
+                }
             }
         }
-        return null;
+        return closest;
     }
 
     private static Transform FindTransform(string exactName)
