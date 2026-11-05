@@ -9,6 +9,9 @@ EditorBuildSettings:
     path: Assets/Scenes/Start Scene.unity
     guid: 34094b0b9d215b84fb7391d6ebeb9b05
   - enabled: 1
+    path: Assets/Scenes/Tutorial Module.unity
+    guid: 34c16dca7f25a114e80ccb8903d7e9ce
+  - enabled: 1
     path: Assets/Scenes/History Module.unity
     guid: c94ba19af81d65d44bb6acb6beb11896
   - enabled: 0
@@ -17,9 +20,6 @@ EditorBuildSettings:
   - enabled: 0
     path: Assets/Scenes/#Testing-not needed.unity
     guid: e4034ea1221989645b37c1e7f53d7bff
-  - enabled: 1
-    path: Assets/Scenes/Tutorial Module.unity
-    guid: 34c16dca7f25a114e80ccb8903d7e9ce
   - enabled: 1
     path: Assets/Scenes/Workshop Module.unity
     guid: 8d9ef500d69034a4b9ef2f337b7df25a

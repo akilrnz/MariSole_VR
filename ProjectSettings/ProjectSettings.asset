@@ -939,7 +939,8 @@ PlayerSettings:
   windowsGamepadBackendHint: 0
   cloudProjectId: ec22930c-155a-4a5e-b56f-6346fd8c2b6c
   framebufferDepthMemorylessMode: 0
-  qualitySettingsNames: []
+  qualitySettingsNames:
+  - High
   projectName: MARISOLEV2
   organizationId: qgbangate
   cloudEnabled: 0
