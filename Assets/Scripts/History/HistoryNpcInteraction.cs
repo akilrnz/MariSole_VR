@@ -32,6 +32,7 @@ public sealed class HistoryNpcInteraction : MonoBehaviour
     private bool choiceOpen;
     private bool fallbackWasPressed;
     private bool interfaceWasVisible;
+    private bool interactionOwnsMouthAnimation;
     private Vector3 panelVelocity;
 
     public void Configure(HistoryTourSystem system)
@@ -304,8 +305,8 @@ public sealed class HistoryNpcInteraction : MonoBehaviour
         if (openingInteractionAudio == null)
             return;
 
+        StopInteractionAudio();
         EnsureInteractionAudioSource();
-        interactionAudioSource.Stop();
         interactionAudioSource.clip = openingInteractionAudio;
         interactionAudioSource.volume = interactionAudioVolume;
         interactionAudioSource.Play();
@@ -315,6 +316,7 @@ public sealed class HistoryNpcInteraction : MonoBehaviour
         {
             mouthAnimator.SetNarrationSource(interactionAudioSource);
             mouthAnimator.SetNarrationActive(true);
+            interactionOwnsMouthAnimation = true;
         }
     }
 
@@ -322,6 +324,8 @@ public sealed class HistoryNpcInteraction : MonoBehaviour
     {
         if (interactionAudioSource != null)
             interactionAudioSource.Stop();
-        mouthAnimator?.SetNarrationActive(false);
+        if (interactionOwnsMouthAnimation)
+            mouthAnimator?.SetNarrationActive(false);
+        interactionOwnsMouthAnimation = false;
     }
 }

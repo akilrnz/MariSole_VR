@@ -58,8 +58,15 @@ public static class WorkshopToolBootstrap
                 candidate.name.Equals("ToolsGrabbingTable", StringComparison.OrdinalIgnoreCase))
             {
                 for (int childIndex = 0; childIndex < candidate.childCount; childIndex++)
-                    toolRoots.Add(candidate.GetChild(childIndex).gameObject);
+                {
+                    Transform child = candidate.GetChild(childIndex);
+                    if (!IsHistoryExhibit(child))
+                        toolRoots.Add(child.gameObject);
+                }
             }
+
+            if (IsHistoryExhibit(candidate))
+                continue;
 
             if (IsScissors(candidate.name) || IsGlueBrush(candidate.name) ||
                 IsRugby(candidate.name) || IsLastingPlier(candidate.name))
@@ -232,6 +239,20 @@ public static class WorkshopToolBootstrap
         return objectName.IndexOf("label", StringComparison.OrdinalIgnoreCase) >= 0 ||
                objectName.IndexOf("icon", StringComparison.OrdinalIgnoreCase) >= 0 ||
                objectName.IndexOf("guide", StringComparison.OrdinalIgnoreCase) >= 0;
+    }
+
+    /// <summary>
+    /// History exhibits can live below an environment object named "TOOLS" and
+    /// can contain names such as Rugby. They are fixed museum displays, not
+    /// workshop pickup tools, so never add runtime physics or grab components.
+    /// </summary>
+    private static bool IsHistoryExhibit(Transform candidate)
+    {
+        if (candidate == null)
+            return false;
+
+        return candidate.GetComponentInParent<HistoryTourStop>(true) != null ||
+               candidate.GetComponentInChildren<HistoryTourStop>(true) != null;
     }
 
     /// <summary>

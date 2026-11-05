@@ -133,7 +133,29 @@ public class WorkshopSessionManager : MonoBehaviour
             $"Loaded {availableShoes.Count} available shoe definition(s).",
             CurrentProcess
         );
+        WorkshopStitchingTestMode stitchingTest =
+            FindFirstObjectByType<WorkshopStitchingTestMode>(FindObjectsInactive.Include);
+        if (stitchingTest != null && stitchingTest.TryBegin(this))
+            return;
         ShoeSelectionPanel.Create(this);
+    }
+
+    public void BeginStitchingTestMode(ShoeDefinition shoe, GameObject bondedUpper)
+    {
+        if (shoe == null || bondedUpper == null) return;
+        SelectedShoe = shoe;
+        completedProcesses.Add(WorkshopProcess.ShoeSelection);
+        completedProcesses.Add(WorkshopProcess.PatternMaking);
+        completedProcesses.Add(WorkshopProcess.Cutting);
+        completedProcesses.Add(WorkshopProcess.BondingAndGluing);
+        leather?.SetInteractionEnabled(false);
+        assessmentPanel?.SetActive(false);
+        eventLogger.Record(
+            "StitchingTestStarted",
+            $"Started after bonding with {bondedUpper.name} already available.",
+            WorkshopProcess.Stitching);
+        ShoeSelected?.Invoke(shoe);
+        ChangeProcess(WorkshopProcess.Stitching);
     }
 
     public bool SelectShoe(ShoeDefinition shoe)

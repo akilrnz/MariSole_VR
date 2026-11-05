@@ -12,7 +12,7 @@ using UnityEngine.XR.Interaction.Toolkit.Interactors;
 [DisallowMultipleComponent]
 public sealed class SewingWorkflowManager : MonoBehaviour
 {
-    private enum Stage { WaitingForPlayer, WaitingForPlacement, SewingLeft, SewingRight, SewingVertical, Assessment, Complete }
+    private enum Stage { WaitingForPlayer, WaitingForPlacement, WaitingForSpool, SewingLeft, SewingRight, SewingVertical, Assessment, Complete }
 
     private const int PointsPerSeam = 12;
     private const float RequiredCoverage = 1.00f;
@@ -26,6 +26,7 @@ public sealed class SewingWorkflowManager : MonoBehaviour
     private readonly List<bool> providerStates = new();
     private readonly List<Renderer> gluedUpperRenderers = new();
     private readonly List<Renderer> stitchedModelRenderers = new();
+    private readonly List<Renderer> snapGuideRenderers = new();
     private WorkshopSessionManager session;
     private CuttingAssessmentPanel panel;
     private Transform machine;
@@ -33,7 +34,7 @@ public sealed class SewingWorkflowManager : MonoBehaviour
     private Transform needle;
     private Transform snapAnchor;
     private BoxCollider stitchingZone;
-    private Renderer snapGuide;
+    private GameObject snapGuideRoot;
     private Renderer leftHandGuide;
     private Renderer rightHandGuide;
     private GameObject upper;
@@ -44,6 +45,7 @@ public sealed class SewingWorkflowManager : MonoBehaviour
     private StitchPathZone verticalPath;
     private StitchPathZone activePath;
     private SewingMachineController machineController;
+    private SewingStationPreparation stationPreparation;
     private XROrigin lockedOrigin;
     private Stage stage;
     private float seamStartedAt;
@@ -65,6 +67,12 @@ public sealed class SewingWorkflowManager : MonoBehaviour
     private bool handSafetyWarningShown;
     private bool hasSewingHomePose;
     private bool waitingForNeedleExit;
+    private bool standaloneMode;
+    private GameObject standaloneUpper;
+
+    private bool IsStitchingProcessActive =>
+        standaloneMode ||
+        (session != null && session.CurrentProcess == WorkshopProcess.Stitching);
 
     public void Configure(WorkshopSessionManager owner)
     {
@@ -75,13 +83,27 @@ public sealed class SewingWorkflowManager : MonoBehaviour
 
     private void Start()
     {
-        if (session != null && session.CurrentProcess == WorkshopProcess.Stitching) BeginWorkflow();
+        if (IsStitchingProcessActive) BeginWorkflow();
+    }
+
+    /// <summary>
+    /// Starts only the sewing-machine workflow without requiring the earlier
+    /// Workshop processes. Intended for the dedicated stitching test scene.
+    /// </summary>
+    public void BeginStandaloneTest(GameObject testUpper)
+    {
+        standaloneMode = true;
+        standaloneUpper = testUpper;
+        if (standaloneUpper != null)
+            standaloneUpper.SetActive(true);
+        BeginWorkflow();
     }
 
     private void OnDestroy()
     {
         if (session != null) session.ProcessChanged -= OnProcessChanged;
         RemoveUpperListener();
+        if (stationPreparation != null) stationPreparation.SpoolInstalled -= OnSpoolInstalled;
         machineController?.Shutdown();
         UnlockPlayer();
     }
@@ -100,7 +122,7 @@ public sealed class SewingWorkflowManager : MonoBehaviour
 
     private void Update()
     {
-        if (session == null || session.CurrentProcess != WorkshopProcess.Stitching)
+        if (!IsStitchingProcessActive)
         {
             machineController?.SetOperating(false);
             return;
@@ -173,11 +195,12 @@ public sealed class SewingWorkflowManager : MonoBehaviour
             Vector3 position = upper.transform.position;
             position.y = sewingPlaneY;
             upper.transform.SetPositionAndRotation(position, sewingPlaneRotation);
-            if (upperBody != null)
+            if (upperBody != null && !upperBody.isKinematic)
             {
                 upperBody.linearVelocity = Vector3.zero;
                 upperBody.angularVelocity = Vector3.zero;
             }
+            KeepWorkpieceInsideMatte();
         }
     }
 
@@ -239,10 +262,17 @@ public sealed class SewingWorkflowManager : MonoBehaviour
 
         Bounds matteBounds = stitchingZone.bounds;
         Vector3 correctedCenter = workpieceBounds.center;
-        float halfX = Mathf.Min(workpieceBounds.extents.x, matteBounds.extents.x);
-        float halfZ = Mathf.Min(workpieceBounds.extents.z, matteBounds.extents.z);
-        correctedCenter.x = Mathf.Clamp(correctedCenter.x, matteBounds.min.x + halfX, matteBounds.max.x - halfX);
-        correctedCenter.z = Mathf.Clamp(correctedCenter.z, matteBounds.min.z + halfZ, matteBounds.max.z - halfZ);
+        const float requiredMatteOverlap = 0.055f;
+        float xOverlap = Mathf.Min(requiredMatteOverlap, Mathf.Min(workpieceBounds.size.x, matteBounds.size.x) * 0.45f);
+        float zOverlap = Mathf.Min(requiredMatteOverlap, Mathf.Min(workpieceBounds.size.z, matteBounds.size.z) * 0.45f);
+        correctedCenter.x = Mathf.Clamp(
+            correctedCenter.x,
+            matteBounds.min.x - workpieceBounds.extents.x + xOverlap,
+            matteBounds.max.x + workpieceBounds.extents.x - xOverlap);
+        correctedCenter.z = Mathf.Clamp(
+            correctedCenter.z,
+            matteBounds.min.z - workpieceBounds.extents.z + zOverlap,
+            matteBounds.max.z + workpieceBounds.extents.z - zOverlap);
         upper.transform.position += new Vector3(
             correctedCenter.x - workpieceBounds.center.x,
             0f,
@@ -253,12 +283,12 @@ public sealed class SewingWorkflowManager : MonoBehaviour
     {
         if (started) return;
         panel = CuttingAssessmentPanel.Create();
-        machine = FindByName("sewingmachineModule");
-        playerMark = FindByName("SewingMarkplane");
-        upper = FindGluedUpper();
+        machine = FindByName("StitchingTable") ?? FindByName("sewingmachineModule");
+        playerMark = FindByName("SewingMarkPlane") ?? FindByName("SewingMarkplane");
+        upper = standaloneUpper != null ? standaloneUpper : FindGluedUpper();
         if (machine == null || playerMark == null || upper == null)
         {
-            string missing = machine == null ? "sewingmachineModule" : playerMark == null ? "SewingMarkplane" : "Oxford_GluedUpper";
+            string missing = machine == null ? "StitchingTable" : playerMark == null ? "SewingMarkPlane" : "Oxford_GluedUpper";
             Debug.LogError($"Stitching workflow is missing '{missing}'.", this);
             panel.ShowHandoff("STITCHING SETUP INCOMPLETE", $"Missing object: <b>{missing}</b>", "Check the sewing station hierarchy.");
             return;
@@ -270,6 +300,34 @@ public sealed class SewingWorkflowManager : MonoBehaviour
         CreateSnapZone();
         machineController = GetComponent<SewingMachineController>() ?? gameObject.AddComponent<SewingMachineController>();
         machineController.Configure(machine, needle, snapAnchor, upper);
+        stationPreparation = machine.GetComponent<SewingStationPreparation>();
+        if (stationPreparation == null)
+            stationPreparation = FindFirstObjectByType<SewingStationPreparation>(FindObjectsInactive.Include);
+        if (stationPreparation == null)
+        {
+            Transform spool = FindExactChild(machine, "Spool");
+            Transform spoolPin = FindExactChild(machine, "SpoolPin");
+            Transform thread = FindExactChild(machine, "Thread");
+            Transform spoolContainer = FindExactChild(machine, "SpoolThreadContainer");
+            Transform spoolDesign = FindExactChild(spoolContainer, "SpoolDesign");
+            if (spool != null && spoolPin != null && thread != null)
+            {
+                stationPreparation = machine.gameObject.AddComponent<SewingStationPreparation>();
+                stationPreparation.Configure(
+                    spoolContainer != null ? spoolContainer : machine,
+                    spool,
+                    spoolPin,
+                    thread.gameObject,
+                    needle,
+                    spoolDesign);
+            }
+        }
+        if (stationPreparation != null)
+        {
+            stationPreparation.SpoolInstalled -= OnSpoolInstalled;
+            stationPreparation.SpoolInstalled += OnSpoolInstalled;
+            stationPreparation.ResetStation();
+        }
         started = true;
         stage = Stage.WaitingForPlayer;
         SetSnapGuide(false, false);
@@ -292,11 +350,15 @@ public sealed class SewingWorkflowManager : MonoBehaviour
         upper.name = objectName;
         foreach (Collider c in upper.GetComponentsInChildren<Collider>(true)) c.enabled = true;
         if (upper.GetComponent<Collider>() == null) AddBoundsCollider(upper);
-        upperBody = upper.GetComponent<Rigidbody>() ?? upper.AddComponent<Rigidbody>();
+        upperBody = upper.GetComponent<Rigidbody>();
+        if (upperBody == null)
+            upperBody = upper.AddComponent<Rigidbody>();
         upperBody.useGravity = false;
         upperBody.isKinematic = true;
         upperBody.detectCollisions = true;
-        upperGrab = upper.GetComponent<XRGrabInteractable>() ?? upper.AddComponent<XRGrabInteractable>();
+        upperGrab = upper.GetComponent<XRGrabInteractable>();
+        if (upperGrab == null)
+            upperGrab = upper.AddComponent<XRGrabInteractable>();
         upperGrab.movementType = XRBaseInteractable.MovementType.Kinematic;
         upperGrab.selectMode = InteractableSelectMode.Multiple;
         upperGrab.throwOnDetach = false;
@@ -326,7 +388,10 @@ public sealed class SewingWorkflowManager : MonoBehaviour
 
     private void CreateSnapZone()
     {
-        Transform matte = FindChildContaining(machine, "matte") ?? FindByName("Matte");
+        Transform matte = FindExactChild(machine, "SewingMat") ??
+                          FindChildContaining(machine, "matte") ??
+                          FindByName("SewingMat") ??
+                          FindByName("Matte");
         snapAnchor = new GameObject("StitchingSnapZone").transform;
         Bounds mb = TryGetRendererBounds(machine, out Bounds b) ? b : new Bounds(machine.position + Vector3.up * 0.8f, Vector3.one);
         Vector3 toward = Vector3.ProjectOnPlane(mb.center - playerMark.position, Vector3.up).normalized;
@@ -361,13 +426,49 @@ public sealed class SewingWorkflowManager : MonoBehaviour
         stitchingZone.center = new Vector3(0f, zoneSize.y * 0.5f, 0f);
         stitchingZone.size = zoneSize;
 
-        GameObject guide = GameObject.CreatePrimitive(PrimitiveType.Cube);
-        guide.name = "Matte Stitching Placement Guide";
-        guide.transform.SetParent(snapAnchor, false);
-        guide.transform.localPosition = new Vector3(0f, 0.001f, 0f);
-        guide.transform.localScale = new Vector3(zoneSize.x, 0.002f, zoneSize.z);
-        Destroy(guide.GetComponent<Collider>());
-        snapGuide = guide.GetComponent<Renderer>();
+        CreateUpperMeshPlacementGuide();
+    }
+
+    private void CreateUpperMeshPlacementGuide()
+    {
+        if (upper == null || snapAnchor == null) return;
+        snapGuideRenderers.Clear();
+        snapGuideRoot = new GameObject("Oxford Upper Mesh Placement Guide");
+        snapGuideRoot.transform.SetPositionAndRotation(upper.transform.position, upper.transform.rotation);
+
+        foreach (MeshFilter sourceFilter in upper.GetComponentsInChildren<MeshFilter>(true))
+        {
+            if (sourceFilter == null || sourceFilter.sharedMesh == null) continue;
+            Renderer sourceRenderer = sourceFilter.GetComponent<Renderer>();
+            if (sourceRenderer == null) continue;
+            GameObject visual = new($"{sourceFilter.name} Guide Mesh");
+            visual.transform.SetPositionAndRotation(sourceFilter.transform.position, sourceFilter.transform.rotation);
+            visual.transform.localScale = sourceFilter.transform.lossyScale;
+            visual.transform.SetParent(snapGuideRoot.transform, true);
+            MeshFilter filter = visual.AddComponent<MeshFilter>();
+            filter.sharedMesh = sourceFilter.sharedMesh;
+            MeshRenderer renderer = visual.AddComponent<MeshRenderer>();
+            Shader shader = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Sprites/Default");
+            renderer.sharedMaterial = new Material(shader);
+            snapGuideRenderers.Add(renderer);
+        }
+
+        if (snapGuideRenderers.Count == 0)
+        {
+            Destroy(snapGuideRoot);
+            snapGuideRoot = null;
+            return;
+        }
+
+        Quaternion rotationDelta = snapAnchor.rotation * Quaternion.Inverse(upper.transform.rotation);
+        snapGuideRoot.transform.rotation = rotationDelta * snapGuideRoot.transform.rotation;
+        if (TryGetRendererBounds(snapGuideRoot.transform, out Bounds guideBounds))
+        {
+            snapGuideRoot.transform.position += Vector3.ProjectOnPlane(snapAnchor.position - guideBounds.center, Vector3.up);
+            TryGetRendererBounds(snapGuideRoot.transform, out guideBounds);
+            snapGuideRoot.transform.position += Vector3.up * (snapAnchor.position.y - guideBounds.min.y + 0.004f);
+        }
+        SetSnapGuide(false, false);
     }
 
     private void OnUpperReleased(SelectExitEventArgs args)
@@ -380,23 +481,25 @@ public sealed class SewingWorkflowManager : MonoBehaviour
         }
         if (stage == Stage.SewingLeft || stage == Stage.SewingRight || stage == Stage.SewingVertical)
         {
-            RestoreUpperToSewingPosition();
+            KeepWorkpieceInsideMatte();
+            sewingHomePosition = upper.transform.position;
+            sewingHomeRotation = upper.transform.rotation;
             panel?.ShowHandoff(
-                "OXFORD RETURNED TO START POSITION",
-                "The upper returned to its sewing position. All completed stitches were preserved.",
+                "OXFORD SECURED ON THE MAT",
+                "The upper remains at its last valid sewing position. All completed stitches were preserved.",
                 "Grip the upper, then slide it left/right or forward/back until the active blue StitchPoint is under the needle.");
             return;
         }
         if (stage != Stage.WaitingForPlacement) return;
-        if (!IsUpperInsideZone() || !HasAcceptableOrientation())
+        if (!IsUpperInsideZone())
         {
             SetSnapGuide(true, true);
-            panel?.ShowHandoff("INCORRECT SEWING PLACEMENT", "The upper is outside the snap zone or incorrectly oriented.", "Align it with the red guide and release Grip again.");
+            panel?.ShowHandoff("UPPER NOT YET ON THE SEWING MAT", "The upper is still outside the SewingMat placement area.", "Move it over the red Oxford-shaped guide and release Grip again. Rotation will align automatically.");
             return;
         }
         SnapUpper();
         PrepareImportedStitchingUpper();
-        SetSnapGuide(true, false, true);
+        SetSnapGuide(false, false);
         BuildPaths();
         sewingPlaneY = upper.transform.position.y;
         sewingPlaneRotation = upper.transform.rotation;
@@ -404,6 +507,32 @@ public sealed class SewingWorkflowManager : MonoBehaviour
         sewingHomeRotation = upper.transform.rotation;
         hasSewingHomePose = true;
         constrainWorkpieceToMatte = true;
+        leftPath.SetPathVisible(false);
+        rightPath.SetPathVisible(false);
+        verticalPath.SetPathVisible(false);
+        if (stationPreparation == null)
+        {
+            Debug.LogWarning("Sewing Station Preparation was not found; skipping the spool step.", this);
+            BeginSeam(leftPath, Stage.SewingLeft);
+            return;
+        }
+        stage = Stage.WaitingForSpool;
+        stationPreparation.EnableSpoolStep();
+        panel?.ShowHandoff(
+            "INSTALL THE THREAD SPOOL",
+            "The bonded upper is secured on the SewingMat.",
+            "Pick up the Spool from the SpoolContainer and release it over the SpoolPin. The ThreadString will appear when it snaps into place.");
+        session?.RecordEvent("SewingUpperPlaced", "Upper secured; spool placement is now enabled.");
+    }
+
+    private void OnSpoolInstalled()
+    {
+        if (stage != Stage.WaitingForSpool) return;
+        panel?.ShowHandoff(
+            "MACHINE THREADED",
+            "The Spool is locked on the SpoolPin and the ThreadString is ready.",
+            "Hold the Oxford upper with either or both hands. Keep the active point beneath the needle, then press the Right Index Trigger.");
+        session?.RecordEvent("SewingSpoolInstalled", "Spool snapped to pin and ThreadString became visible.");
         BeginSeam(leftPath, Stage.SewingLeft);
     }
 
@@ -449,7 +578,7 @@ public sealed class SewingWorkflowManager : MonoBehaviour
     private void RestoreUpperToSewingPosition()
     {
         if (!hasSewingHomePose || upper == null) return;
-        if (upperBody != null)
+        if (upperBody != null && !upperBody.isKinematic)
         {
             upperBody.linearVelocity = Vector3.zero;
             upperBody.angularVelocity = Vector3.zero;
@@ -480,8 +609,11 @@ public sealed class SewingWorkflowManager : MonoBehaviour
 
     private void SnapUpper()
     {
-        upperBody.linearVelocity = Vector3.zero;
-        upperBody.angularVelocity = Vector3.zero;
+        if (upperBody != null && !upperBody.isKinematic)
+        {
+            upperBody.linearVelocity = Vector3.zero;
+            upperBody.angularVelocity = Vector3.zero;
+        }
         upper.transform.rotation = snapAnchor.rotation;
         if (!TryGetRendererBounds(upper.transform, out Bounds bounds)) { upper.transform.position = snapAnchor.position; return; }
         upper.transform.position += Vector3.ProjectOnPlane(snapAnchor.position - bounds.center, Vector3.up);
@@ -787,17 +919,25 @@ public sealed class SewingWorkflowManager : MonoBehaviour
     private bool IsUpperInsideZone()
     {
         if (upper == null || stitchingZone == null) return false;
+        Bounds forgivingZone = stitchingZone.bounds;
+        forgivingZone.Expand(new Vector3(0.16f, 0.18f, 0.16f));
         foreach (Renderer r in upper.GetComponentsInChildren<Renderer>(true))
-            if (r.enabled && stitchingZone.bounds.Intersects(r.bounds)) return true;
+            if (r.enabled && forgivingZone.Intersects(r.bounds)) return true;
         return false;
     }
 
     private void SetSnapGuide(bool visible, bool rejected, bool accepted = false)
     {
-        if (snapGuide == null) return;
-        snapGuide.enabled = visible;
+        if (snapGuideRoot == null) return;
+        snapGuideRoot.SetActive(visible);
         if (!visible) return;
-        GluingPatternSlot.SetGuideColor(snapGuide, accepted ? new Color(0.1f, 1f, 0.28f, 0.55f) : rejected ? new Color(1f, 0.15f, 0.1f, 0.55f) : new Color(0.1f, 0.75f, 1f, 0.42f));
+        Color color = accepted
+            ? new Color(0.1f, 1f, 0.28f, 0.48f)
+            : rejected
+                ? new Color(1f, 0.15f, 0.1f, 0.52f)
+                : new Color(0.1f, 1f, 0.28f, 0.36f);
+        foreach (Renderer renderer in snapGuideRenderers)
+            if (renderer != null) GluingPatternSlot.SetGuideColor(renderer, color);
     }
 
     private void LockPlayer(XROrigin origin)
@@ -881,6 +1021,15 @@ public sealed class SewingWorkflowManager : MonoBehaviour
     private static Transform FindChildContaining(Transform root, string token)
     {
         foreach (Transform t in root.GetComponentsInChildren<Transform>(true)) if (t != root && t.name.Contains(token, StringComparison.OrdinalIgnoreCase)) return t;
+        return null;
+    }
+
+    private static Transform FindExactChild(Transform root, string childName)
+    {
+        if (root == null) return null;
+        foreach (Transform child in root.GetComponentsInChildren<Transform>(true))
+            if (child != null && child.name.Equals(childName, StringComparison.OrdinalIgnoreCase))
+                return child;
         return null;
     }
 
