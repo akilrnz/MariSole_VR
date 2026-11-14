@@ -13,6 +13,9 @@ using UnityEngine.XR.Interaction.Toolkit.Interactors;
 /// </summary>
 public sealed class FinishingBoxingWorkflowManager : MonoBehaviour
 {
+    private const string LeftIndexCreamAnchorName = "hands:b_l_index_ignore";
+    private const string RightIndexCreamAnchorName = "hands:b_r_index_ignore";
+
     private enum Stage
     {
         Dormant,
@@ -266,7 +269,10 @@ public sealed class FinishingBoxingWorkflowManager : MonoBehaviour
         if (shoeBrush != null)
             shoeBrushGrab = ConfigureGrab(shoeBrush.gameObject, false);
         if (wipingCloth != null)
+        {
+            MakeRenderersDoubleSided(wipingCloth);
             wipingClothGrab = ConfigureGrab(wipingCloth.gameObject, false);
+        }
 
         if (polishRoot != null)
         {
@@ -282,7 +288,13 @@ public sealed class FinishingBoxingWorkflowManager : MonoBehaviour
 
         foreach (XRPokeInteractor poke in FindObjectsByType<XRPokeInteractor>(FindObjectsInactive.Include, FindObjectsSortMode.None))
         {
-            Transform point = FindDirectOrNested(poke.transform, "Poke Point") ?? poke.transform;
+            string indexAnchorName = poke.handedness == InteractorHandedness.Left
+                ? LeftIndexCreamAnchorName
+                : RightIndexCreamAnchorName;
+            Transform point = FindDirectOrNested(poke.transform.root, indexAnchorName) ??
+                              FindTransform(indexAnchorName) ??
+                              poke.attachTransform ??
+                              poke.transform;
             if (!pokePoints.Contains(point))
                 pokePoints.Add(point);
         }
@@ -645,7 +657,10 @@ public sealed class FinishingBoxingWorkflowManager : MonoBehaviour
         installedInsole.gameObject.SetActive(true);
         SetInsolePlacementHighlight(false);
         stage = Stage.InsoleComplete;
-        Show("INSOLE ATTACHED", "Cleaning, polishing, and insole attachment are complete.", "Shoelacing is deferred. Preparing the shoebox and tissue paper.");
+        Show(
+            "INSOLE ATTACHED",
+            "Cleaning, polishing, and insole attachment are complete. Shoelacing is deferred.",
+            "Move the finished shoe to the highlighted side zone. The shoebox will move to the centre after the shoe is placed there.");
 
         BoxingWorkflowManager boxing = GetComponent<BoxingWorkflowManager>();
         if (boxing == null)
@@ -659,7 +674,7 @@ public sealed class FinishingBoxingWorkflowManager : MonoBehaviour
         if (!fingerCreamIndicators.TryGetValue(point, out GameObject indicator) || indicator == null)
         {
             indicator = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-            indicator.name = "Polish Cream On Finger";
+            indicator.name = "Polish Cream On " + point.name;
             Destroy(indicator.GetComponent<Collider>());
             indicator.transform.SetParent(point, false);
             indicator.transform.localPosition = Vector3.forward * 0.006f;
@@ -772,6 +787,29 @@ public sealed class FinishingBoxingWorkflowManager : MonoBehaviour
         return material;
     }
 
+    private static void MakeRenderersDoubleSided(Transform root)
+    {
+        if (root == null)
+            return;
+
+        foreach (Renderer renderer in root.GetComponentsInChildren<Renderer>(true))
+        {
+            Material[] materials = renderer.materials;
+            foreach (Material material in materials)
+            {
+                if (material == null)
+                    continue;
+                if (material.HasProperty("_Cull"))
+                    material.SetFloat("_Cull", 0f);
+                if (material.HasProperty("_CullMode"))
+                    material.SetFloat("_CullMode", 0f);
+                if (material.HasProperty("_RenderFace"))
+                    material.SetFloat("_RenderFace", 0f);
+                material.doubleSidedGI = true;
+            }
+        }
+    }
+
     private void SetInsolePlacementHighlight(bool visible)
     {
         if (insolePlacementHighlight != null)
@@ -870,7 +908,10 @@ public sealed class FinishingBoxingWorkflowManager : MonoBehaviour
             shoePlacementGuide.name = "Finishing Shoe Placement Guide";
             Destroy(shoePlacementGuide.GetComponent<Collider>());
             Renderer renderer = shoePlacementGuide.GetComponent<Renderer>();
-            Material material = new(Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard"));
+            Material material = new(
+                Shader.Find("Universal Render Pipeline/Unlit") ??
+                Shader.Find("Universal Render Pipeline/Lit") ??
+                Shader.Find("Standard"));
             material.color = new Color(0.08f, 1f, 0.35f, 0.35f);
             renderer.material = material;
         }

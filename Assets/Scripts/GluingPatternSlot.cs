@@ -155,6 +155,14 @@ public sealed class GluingPatternSlot : MonoBehaviour
             return;
 
         Material material = target.material;
+        // Runtime primitives receive Unity's built-in Standard material by
+        // default. Standard is unsupported by URP players and renders pink on
+        // Quest, so always move workshop guides to the mobile-safe URP Unlit
+        // shader before applying their transparent guide colour.
+        Shader guideShader = Shader.Find("Universal Render Pipeline/Unlit");
+        if (guideShader != null && material.shader != guideShader)
+            material.shader = guideShader;
+
         if (material.HasProperty("_BaseColor"))
             material.SetColor("_BaseColor", color);
         else if (material.HasProperty("_Color"))
@@ -162,6 +170,8 @@ public sealed class GluingPatternSlot : MonoBehaviour
 
         if (material.HasProperty("_Surface"))
             material.SetFloat("_Surface", 1f);
+        if (material.HasProperty("_Blend"))
+            material.SetFloat("_Blend", 0f);
         if (material.HasProperty("_SrcBlend"))
             material.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
         if (material.HasProperty("_DstBlend"))
@@ -169,6 +179,7 @@ public sealed class GluingPatternSlot : MonoBehaviour
         if (material.HasProperty("_ZWrite"))
             material.SetFloat("_ZWrite", 0f);
         material.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+        material.DisableKeyword("_ALPHATEST_ON");
         material.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
     }
 }

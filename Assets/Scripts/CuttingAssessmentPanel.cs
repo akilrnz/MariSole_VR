@@ -63,6 +63,12 @@ public sealed class CuttingAssessmentPanel : MonoBehaviour
         Action onRetry,
         Action onContinue)
     {
+        if (WorkshopEditablePanels.TryShowStageAssessment(result, onRetry, onContinue))
+        {
+            gameObject.SetActive(false);
+            return;
+        }
+
         retryAction = onRetry;
         continueAction = onContinue;
 
@@ -95,6 +101,16 @@ public sealed class CuttingAssessmentPanel : MonoBehaviour
         float averageDeviationMillimeters,
         string instruction)
     {
+        if (WorkshopEditablePanels.TryShowGuide(
+                "CUTTING IN PROGRESS",
+                $"Pattern {patternNumber}/{totalPatterns}: <b>{patternName}</b>\n" +
+                $"Pattern progress: {patternProgress:0}% | Overall: {overallProgress:0}%",
+                instruction))
+        {
+            gameObject.SetActive(false);
+            return;
+        }
+
         retryAction = null;
         continueAction = null;
         titleText.text = "CUTTING IN PROGRESS";
@@ -112,11 +128,18 @@ public sealed class CuttingAssessmentPanel : MonoBehaviour
 
     public void Hide()
     {
+        WorkshopEditablePanels.TryHideGuide();
         gameObject.SetActive(false);
     }
 
     public void ShowHandoff(string title, string status, string instruction)
     {
+        if (WorkshopEditablePanels.TryShowGuide(title, status, instruction))
+        {
+            gameObject.SetActive(false);
+            return;
+        }
+
         retryAction = null;
         continueAction = null;
         titleText.text = title;

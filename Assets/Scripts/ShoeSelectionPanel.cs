@@ -231,6 +231,7 @@ public class ShoeSelectionPanel : MonoBehaviour
         for (int i = 0; i < shoes.Count; i++)
         {
             ShoeSelectionButton button;
+            bool createdFromTemplate = false;
             if (i < buttons.Length)
             {
                 button = buttons[i];
@@ -242,10 +243,11 @@ public class ShoeSelectionPanel : MonoBehaviour
                     buttonContainer
                 );
                 button = clone.GetComponent<ShoeSelectionButton>();
+                createdFromTemplate = true;
             }
 
             button.gameObject.name = $"{shoes[i].DisplayName} Button";
-            button.Configure(this, shoes[i]);
+            button.Configure(this, shoes[i], createdFromTemplate);
             button.gameObject.SetActive(true);
             button.GetComponent<RectTransform>().anchoredPosition =
                 new Vector2(0f, firstY - i * safeSpacing);

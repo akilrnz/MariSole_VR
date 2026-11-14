@@ -169,11 +169,9 @@ public class TraceLineManager : MonoBehaviour
 
         if (runtimeMaterial == null)
         {
-            Shader shader = Shader.Find("Sprites/Default");
+            Shader shader = Shader.Find("Universal Render Pipeline/Unlit");
             if (shader == null)
-            {
-                shader = Shader.Find("Universal Render Pipeline/Unlit");
-            }
+                shader = Shader.Find("Sprites/Default");
 
             if (shader != null)
             {

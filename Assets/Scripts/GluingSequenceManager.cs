@@ -30,6 +30,8 @@ public sealed class GluingSequenceManager : MonoBehaviour
     private CutPatternPiece assemblyPiece;
     private BoxCollider assemblyDropZone;
     private Renderer assemblyGuide;
+    private float completedGlueCoverageTotal;
+    private int completedGlueZoneCount;
 
     public void Configure(WorkshopSessionManager owner)
     {
@@ -103,6 +105,8 @@ public sealed class GluingSequenceManager : MonoBehaviour
         BuildSlots();
         assistantPanel = CuttingAssessmentPanel.Create();
         activeIndex = 0;
+        completedGlueCoverageTotal = 0f;
+        completedGlueZoneCount = 0;
         started = true;
         ActivateCurrentStep();
         session.RecordEvent(
@@ -446,6 +450,8 @@ public sealed class GluingSequenceManager : MonoBehaviour
 
     private void OnGlueZoneCompleted(PatternGlueZone zone)
     {
+        completedGlueCoverageTotal += zone.CoveragePercent;
+        completedGlueZoneCount++;
         session?.RecordEvent(
             "GlueZoneCompleted",
             $"Completed {zone.ZoneId} on {activeGluePieceName} at " +
@@ -1022,6 +1028,13 @@ public sealed class GluingSequenceManager : MonoBehaviour
         session?.RecordEvent(
             "BondingFlowCompleted",
             "Completed Oxford bonding Steps 4-8 and produced the Glued Upper.");
+        float bondingScore = completedGlueZoneCount > 0
+            ? completedGlueCoverageTotal / completedGlueZoneCount
+            : 100f;
+        session?.ReportStageScore(
+            WorkshopProcess.BondingAndGluing,
+            bondingScore,
+            $"Average required glue-zone coverage {bondingScore:0.0}% across {completedGlueZoneCount} zone(s).");
         session?.TryCompleteCurrentProcess(
             true,
             "All Oxford bonding and gluing steps were completed.");

@@ -471,6 +471,12 @@ public sealed class CuttingManager : MonoBehaviour
             $"Score {latestResult.finalScore:0.0}%, " +
             $"average deviation {latestResult.averageDeviationMillimeters:0.0} mm."
         );
+        session?.ReportStageScore(
+            WorkshopProcess.Cutting,
+            latestResult.finalScore,
+            $"Path accuracy {latestResult.pathAccuracyScore:0.0}%, " +
+            $"coverage {latestResult.coveragePercent:0.0}%, " +
+            $"within tolerance {latestResult.withinTolerancePercent:0.0}%.");
 
         assessmentPanel ??= CuttingAssessmentPanel.Create();
         assessmentPanel.Show(latestResult, RetryCutting, ContinueAfterAssessment);
@@ -514,6 +520,9 @@ public sealed class CuttingManager : MonoBehaviour
 
     private void RetryCutting()
     {
+        session?.RegisterStageRetry(
+            WorkshopProcess.Cutting,
+            "The user restarted the cutting assessment.");
         ResetAttempt();
         cuttingActive = true;
         session?.RecordEvent("CuttingRetried", "The user started another cutting attempt.");

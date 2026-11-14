@@ -52,6 +52,13 @@ public sealed class MariSoleUITheme : MonoBehaviour
             string elementName = image.name;
             if (IsProtectedArtwork(elementName)) continue;
 
+            if (IsMariSoleSkinSprite(image.sprite))
+            {
+                image.color = Color.white;
+                image.gameObject.AddComponent<MariSoleThemedElement>();
+                continue;
+            }
+
             if (IsInteractive(image.gameObject))
             {
                 Color normalButton = isStartMenu ? StartButton : RaisedWood;
@@ -77,7 +84,8 @@ public sealed class MariSoleUITheme : MonoBehaviour
             if (text == null || text.GetComponent<MariSoleThemedElement>() != null) continue;
             bool heading = ContainsAny(text.name, "title", "header", "module");
             bool startButtonLabel = isStartMenu && IsInsideInteractive(text.transform, canvas.transform);
-            text.color = startButtonLabel ? Wood : heading ? Gold : Cream;
+            bool onParchment = IsInsidePanelSkin(text.transform, canvas.transform);
+            text.color = startButtonLabel ? Wood : onParchment ? Wood : heading ? Gold : Cream;
             if (heading) text.fontStyle |= FontStyles.Bold;
             text.textWrappingMode = TextWrappingModes.Normal;
             text.raycastTarget = false;
@@ -113,6 +121,24 @@ public sealed class MariSoleUITheme : MonoBehaviour
         for (Transform current = item.parent; current != null && current != canvasRoot; current = current.parent)
             if (IsInteractive(current.gameObject)) return true;
         return false;
+    }
+
+    private static bool IsInsidePanelSkin(Transform item, Transform canvasRoot)
+    {
+        for (Transform current = item.parent; current != null; current = current.parent)
+        {
+            Image image = current.GetComponent<Image>();
+            if (image != null && image.sprite != null &&
+                image.sprite.name.StartsWith("MariSole_PanelFrame", StringComparison.OrdinalIgnoreCase))
+                return true;
+            if (current == canvasRoot) break;
+        }
+        return false;
+    }
+
+    private static bool IsMariSoleSkinSprite(Sprite sprite)
+    {
+        return sprite != null && sprite.name.StartsWith("MariSole_", StringComparison.OrdinalIgnoreCase);
     }
 
     private static bool IsInteractive(GameObject target)

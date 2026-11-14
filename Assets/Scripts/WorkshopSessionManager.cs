@@ -20,6 +20,7 @@ public class WorkshopSessionManager : MonoBehaviour
 
     private readonly HashSet<WorkshopProcess> completedProcesses = new();
     private WorkshopEventLogger eventLogger;
+    private WorkshopAssessmentTracker assessmentTracker;
     private CuttingManager cuttingManager;
     private GluingSequenceManager gluingSequenceManager;
     private SewingWorkflowManager sewingWorkflowManager;
@@ -30,6 +31,7 @@ public class WorkshopSessionManager : MonoBehaviour
 
     public IReadOnlyList<ShoeDefinition> AvailableShoes => availableShoes;
     public ShoeDefinition SelectedShoe { get; private set; }
+    public WorkshopAssessmentTracker AssessmentTracker => assessmentTracker;
     public WorkshopProcess CurrentProcess { get; private set; } =
         WorkshopProcess.ShoeSelection;
 
@@ -40,6 +42,7 @@ public class WorkshopSessionManager : MonoBehaviour
             return;
 
         CurrentProcess = WorkshopProcess.FinishingAndBoxing;
+        assessmentTracker?.BeginStage(CurrentProcess);
         ProcessChanged?.Invoke(CurrentProcess);
         eventLogger?.Record(
             "FinishingTestStart",
@@ -80,6 +83,9 @@ public class WorkshopSessionManager : MonoBehaviour
 
         Instance = this;
         eventLogger = GetComponent<WorkshopEventLogger>();
+        assessmentTracker = GetComponent<WorkshopAssessmentTracker>();
+        if (assessmentTracker == null)
+            assessmentTracker = gameObject.AddComponent<WorkshopAssessmentTracker>();
         patternManager ??= FindFirstObjectByType<PatternManager>(
             FindObjectsInactive.Include
         );
@@ -143,6 +149,7 @@ public class WorkshopSessionManager : MonoBehaviour
 
     private void Start()
     {
+        assessmentTracker?.BeginStage(CurrentProcess);
         eventLogger.Record(
             "SessionStarted",
             $"Loaded {availableShoes.Count} available shoe definition(s).",
@@ -235,6 +242,7 @@ public class WorkshopSessionManager : MonoBehaviour
         if (!requirementsMet)
             return Evaluate(WorkshopRuleResult.Fail(details));
 
+        assessmentTracker?.CompleteStage(CurrentProcess, details);
         completedProcesses.Add(CurrentProcess);
         eventLogger.Record("ProcessCompleted", details, CurrentProcess);
         ChangeProcess(GetNextProcess(CurrentProcess));
@@ -247,6 +255,21 @@ public class WorkshopSessionManager : MonoBehaviour
     public void RecordEvent(string eventType, string details)
     {
         eventLogger?.Record(eventType, details, CurrentProcess);
+    }
+
+    public void ReportStageScore(WorkshopProcess process, float rawScore, string details)
+    {
+        assessmentTracker?.ReportStageScore(process, rawScore, details);
+        eventLogger?.Record(
+            "StageScoreUpdated",
+            $"Raw score {Mathf.Clamp(rawScore, 0f, 100f):0.0}%. {details}",
+            process);
+    }
+
+    public void RegisterStageRetry(WorkshopProcess process, string reason)
+    {
+        assessmentTracker?.RegisterRetry(process, reason);
+        eventLogger?.Record("StageRetried", reason, process);
     }
 
     private void OnPatternMakingFinished()
@@ -265,11 +288,24 @@ public class WorkshopSessionManager : MonoBehaviour
                 patternManager
             );
         if (Evaluate(result))
+        {
+            float tracingScore = patternManager != null
+                ? patternManager.OverallProgress * 100f
+                : 100f;
+            ReportStageScore(
+                WorkshopProcess.PatternMaking,
+                tracingScore,
+                patternManager != null
+                    ? $"Completed {patternManager.CompletedPatternCount}/{patternManager.TotalPatterns} tracing patterns."
+                    : "Tracing sequence completed.");
             TryCompleteCurrentProcess(true, result.Message);
+        }
     }
 
     private bool Evaluate(WorkshopRuleResult result)
     {
+        if (!result.IsValid)
+            assessmentTracker?.RecordRuleViolation(CurrentProcess, result.Message);
         ValidationEvaluated?.Invoke(result);
         eventLogger?.Record(
             result.IsValid ? "RulePassed" : "RuleRejected",
@@ -282,6 +318,7 @@ public class WorkshopSessionManager : MonoBehaviour
     private void ChangeProcess(WorkshopProcess process)
     {
         CurrentProcess = process;
+        assessmentTracker?.BeginStage(process);
         eventLogger.Record("ProcessStarted", process.ToString(), process);
         ProcessChanged?.Invoke(process);
     }
@@ -429,6 +466,8 @@ public sealed class LastingWorkflowManager : MonoBehaviour
     private WorkshopHammerController hammer;
     private int hammerHits;
     private float nailAccuracyTotal;
+    private float lastingNailAccuracyTotal;
+    private int lastingNailsScored;
     private bool hammerStrikeArmed;
     private float nextHammerHitTime;
     private GameObject nailGuide;
@@ -1175,6 +1214,8 @@ public sealed class LastingWorkflowManager : MonoBehaviour
 
     private void BeginNailing()
     {
+        lastingNailAccuracyTotal = 0f;
+        lastingNailsScored = 0;
         nailTargets.Clear();
         foreach (StretchPair pair in stretchPairs)
             if (LastingPointRules.RequiresNail(pair.Index))
@@ -1300,6 +1341,8 @@ public sealed class LastingWorkflowManager : MonoBehaviour
 
         hammer.SendHapticImpulse(0.85f, 0.14f);
         float averageAccuracy = nailAccuracyTotal / HammerHitsPerNail;
+        lastingNailAccuracyTotal += averageAccuracy;
+        lastingNailsScored++;
         session?.RecordEvent(
             "LastingNailSecured",
             $"{GetNailTargetLabel()} secured with average accuracy {averageAccuracy * 100f:0}%.");
@@ -2378,7 +2421,16 @@ public sealed class LastingWorkflowManager : MonoBehaviour
         }
         session?.RecordEvent("LastingCompleted", "Outsole glued; finished left Oxford shoe is ready for finishing and boxing.");
         if (session != null && session.CurrentProcess == WorkshopProcess.Lasting)
+        {
+            float lastingScore = lastingNailsScored > 0
+                ? lastingNailAccuracyTotal / lastingNailsScored * 100f
+                : 100f;
+            session.ReportStageScore(
+                WorkshopProcess.Lasting,
+                lastingScore,
+                $"Average hammer accuracy {lastingScore:0.0}% across {lastingNailsScored} secured nail(s).");
             session.TryCompleteCurrentProcess(true, "Outsole glued and the finished left shoe is ready for finishing and boxing.");
+        }
         panel?.ShowHandoff(
             "LASTING COMPLETE",
             "The Outsole is glued. The left Oxford shoe is finished.",

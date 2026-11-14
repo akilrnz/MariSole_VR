@@ -930,6 +930,9 @@ public sealed class SewingWorkflowManager : MonoBehaviour
     private IEnumerator RetrySeam(float elapsed)
     {
         Stage failedStage = stage;
+        session?.RegisterStageRetry(
+            WorkshopProcess.Stitching,
+            $"Retried {activePath.SeamDisplayName} after a failed seam assessment.");
         panel?.ShowHandoff("SEAM ASSESSMENT - RETRY", $"Coverage: {activePath.CoveragePercent:0}% | Off-path: {seamOffPath} | Time: {elapsed:0.0}s", "Only this seam will reset.");
         yield return new WaitForSeconds(1.1f);
         activePath.ResetPath();
@@ -971,6 +974,13 @@ public sealed class SewingWorkflowManager : MonoBehaviour
         SetSnapGuide(false, false);
         panel?.ShowHandoff("STITCHING COMPLETE", "The <b>Oxford Stitch Upper</b> is ready.", "Movement is unlocked. Proceed to Lasting.");
         session?.RecordEvent("StitchingWorkflowCompleted", "Spawned Oxford_StitchUpper after assessment.");
+        float averageCoverage = (leftPath.Coverage + rightPath.Coverage + verticalPath.Coverage) / 3f * 100f;
+        float offPathScore = Mathf.Clamp(100f - totalOffPath * 2.5f, 0f, 100f);
+        float stitchingScore = averageCoverage * 0.80f + offPathScore * 0.20f;
+        session?.ReportStageScore(
+            WorkshopProcess.Stitching,
+            stitchingScore,
+            $"Average seam coverage {averageCoverage:0.0}%, off-path actions {totalOffPath}.");
         UnlockPlayer();
         session?.TryCompleteCurrentProcess(true, "Both Oxford seams passed stitching assessment.");
     }
@@ -1237,7 +1247,7 @@ public sealed class StitchPathZone : MonoBehaviour
         threadLine.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         threadLine.receiveShadows = false;
         threadLine.positionCount = 0;
-        Shader shader = Shader.Find("Sprites/Default") ?? Shader.Find("Universal Render Pipeline/Unlit");
+        Shader shader = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Sprites/Default");
         threadLine.material = new Material(shader); threadLine.startColor = new Color(0.12f, 1f, 0.24f, 1f); threadLine.endColor = threadLine.startColor;
     }
 

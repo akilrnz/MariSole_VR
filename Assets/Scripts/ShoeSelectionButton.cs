@@ -9,6 +9,8 @@ public class ShoeSelectionButton : MonoBehaviour
     private Button uiButton;
     private ShoeSelectionPanel panel;
     [SerializeField] private ShoeDefinition shoe;
+    [Tooltip("Enable only when this label should always copy the Shoe Definition name. Leave off to keep your scene-authored button wording.")]
+    [SerializeField] private bool useShoeDefinitionName;
 
     private void Awake()
     {
@@ -37,13 +39,13 @@ public class ShoeSelectionButton : MonoBehaviour
             uiButton.onClick.RemoveListener(OnSelected);
     }
 
-    public void Configure(ShoeSelectionPanel owner, ShoeDefinition definition)
+    public void Configure(ShoeSelectionPanel owner, ShoeDefinition definition, bool forceDefinitionLabel = false)
     {
         panel = owner;
         shoe = definition;
 
         TMP_Text label = GetComponentInChildren<TMP_Text>(true);
-        if (label != null && shoe != null)
+        if (label != null && shoe != null && (useShoeDefinitionName || forceDefinitionLabel))
             label.text = shoe.DisplayName;
     }
 
