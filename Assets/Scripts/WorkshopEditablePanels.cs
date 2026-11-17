@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
+using UnityEngine.XR;
+using UnityEngine.InputSystem;
 
 [DisallowMultipleComponent]
 public sealed class WorkshopEditablePanels : MonoBehaviour
@@ -28,8 +30,11 @@ public sealed class WorkshopEditablePanels : MonoBehaviour
     [SerializeField] private TMP_Text wristGuideStatus;
     [SerializeField] private TMP_Text wristGuideInstruction;
     [SerializeField] private Image wristGuideVisual;
-    [SerializeField] private Vector3 wristWorldOffset = new(-0.04f, 0.13f, 0.03f);
+    [SerializeField] private Vector3 wristWorldOffset = new(-0.09f, 0.025f, 0.025f);
     [SerializeField, Min(1f)] private float wristFollowSpeed = 12f;
+    [Header("Wrist X Button / Compact Panel")]
+    [SerializeField, Range(0.08f, 0.25f)] private float wristMaximumWidth = 0.16f;
+    [SerializeField, Range(0.06f, 0.20f)] private float wristMaximumHeight = 0.12f;
 
     [Header("Feedback Toast")]
     [SerializeField] private GameObject feedbackToastPanel;
@@ -44,6 +49,14 @@ public sealed class WorkshopEditablePanels : MonoBehaviour
     [SerializeField] private Button stageRetryButton;
     [SerializeField] private Button stageContinueButton;
 
+    [Header("Assessment Player Follow")]
+    [SerializeField, Min(1f)] private float assessmentDistance = 1.6f;
+    [SerializeField] private float assessmentVerticalOffset = -0.12f;
+    [SerializeField, Min(0f)] private float assessmentSmoothTime = 0.12f;
+    [SerializeField, Min(0f)] private float assessmentRotationSpeed = 9f;
+    [SerializeField, Min(0.4f)] private float assessmentMaximumWidth = 1f;
+    [SerializeField, Min(0.4f)] private float assessmentMaximumHeight = 1.05f;
+
     [Header("Overall Assessment")]
     [SerializeField] private GameObject overallAssessmentPanel;
     [SerializeField] private TMP_Text overallAssessmentTitle;
@@ -51,13 +64,24 @@ public sealed class WorkshopEditablePanels : MonoBehaviour
     [SerializeField] private TMP_Text overallAssessmentFooter;
 
     private readonly List<string> activeStepLabels = new();
-    private readonly List<string[]> activeStepKeywords = new();
+    private readonly WorkshopChecklistProgress checklistProgress = new();
+    public WorkshopChecklistProgress ChecklistProgress => checklistProgress;
+    private WorkshopSessionManager checklistSession;
+    private WorkshopEventLogger checklistLogger;
     private WorkshopProcess checklistProcess = WorkshopProcess.ShoeSelection;
     private int currentChecklistStep;
     private Transform leftWrist;
+    private readonly WristGuideState wristGuideState = new();
+    private InputAction wristToggleAction;
+    private bool hasWristGuideContent;
+    private float nextWristReferenceSearch;
     private Camera playerCamera;
+    private GameObject followingAssessment;
+    private float followingAssessmentDistance;
+    private Vector3 assessmentFollowVelocity;
+    private float stageAssessmentBaseScale;
+    private float overallAssessmentBaseScale;
     private float toastHideAt;
-    private Vector3 wristGuideScale;
     private WorkshopPanelContentEntry[] authoredGuideEntries;
 
     private static readonly Color PendingColor = new(0.35f, 0.40f, 0.42f, 1f);
@@ -67,56 +91,98 @@ public sealed class WorkshopEditablePanels : MonoBehaviour
     private void Awake()
     {
         Instance = this;
+        EnsureWristToggleInput();
+        foreach (Canvas canvas in GetComponentsInChildren<Canvas>(true))
+        {
+            WorkshopFlexiblePanel flexible = canvas.GetComponent<WorkshopFlexiblePanel>() ??
+                canvas.gameObject.AddComponent<WorkshopFlexiblePanel>();
+            flexible.Configure(((RectTransform)canvas.transform).rect.width,
+                false);
+        }
         authoredGuideEntries = GetComponentsInChildren<WorkshopPanelContentEntry>(true);
-        wristGuideScale = wristGuidePanel != null
-            ? wristGuidePanel.transform.localScale
-            : Vector3.one;
+        Transform gallery = transform.Find("All Guide Panels - Edit Here");
+        if (gallery != null) gallery.gameObject.SetActive(false);
+        HideOldFloatingGuide();
+        FitWristGuideSize();
         if (wristGuidePanel != null) wristGuidePanel.SetActive(false);
         if (feedbackToastPanel != null) feedbackToastPanel.SetActive(false);
         if (stageAssessmentPanel != null) stageAssessmentPanel.SetActive(false);
         if (overallAssessmentPanel != null) overallAssessmentPanel.SetActive(false);
-        if (checklistPanel != null) checklistPanel.SetActive(true);
+        if (checklistPanel != null) checklistPanel.SetActive(false);
+        WorkshopStationChecklistSet.EnsureIn(transform);
     }
 
     private void Start()
     {
         ResolvePlayerReferences();
-        WorkshopSessionManager session = WorkshopSessionManager.Instance;
-        if (session != null)
+        BindChecklist();
+    }
+
+    private void BindChecklist()
+    {
+        if (checklistSession != null)
+            return;
+        checklistSession = WorkshopSessionManager.Instance;
+        if (checklistSession == null)
+            return;
+        checklistSession.ProcessChanged += OnProcessChanged;
+        checklistLogger = checklistSession.GetComponent<WorkshopEventLogger>();
+        if (checklistLogger != null)
         {
-            session.ProcessChanged += OnProcessChanged;
-            SetModuleChecklist(session.CurrentProcess);
+            checklistLogger.EventRecorded += OnChecklistEvent;
+            // Some controllers start before this panel's Start callback.
+            foreach (WorkshopEventRecord record in checklistLogger.Records)
+                checklistProgress.Apply(record.process, record.eventType);
         }
+        SetModuleChecklist(checklistSession.CurrentProcess);
+    }
+
+    private void OnChecklistEvent(WorkshopEventRecord record)
+    {
+        if (record == null || !checklistProgress.Apply(record.process, record.eventType))
+            return;
+        RefreshChecklistRows();
+        if (record.eventType == "ProcessCompleted" && record.process >= WorkshopProcess.PatternMaking &&
+            record.process <= WorkshopProcess.Lasting && record.process != WorkshopProcess.Cutting)
+            ShowCompletedStageAssessment(record.process);
     }
 
     private void OnDestroy()
     {
-        WorkshopSessionManager session = WorkshopSessionManager.Instance;
-        if (session != null)
-            session.ProcessChanged -= OnProcessChanged;
+        wristToggleAction?.Dispose();
+        if (checklistSession != null)
+            checklistSession.ProcessChanged -= OnProcessChanged;
+        if (checklistLogger != null)
+            checklistLogger.EventRecorded -= OnChecklistEvent;
         if (Instance == this)
             Instance = null;
     }
 
     private void LateUpdate()
     {
+        BindChecklist();
+        UpdateAssessmentFollow(false);
         if (feedbackToastPanel != null && feedbackToastPanel.activeSelf && Time.time >= toastHideAt)
             feedbackToastPanel.SetActive(false);
 
-        if (wristGuidePanel == null || !wristGuidePanel.activeSelf)
+        if (wristGuidePanel == null)
             return;
-        if (leftWrist == null || playerCamera == null)
+        if ((leftWrist == null || playerCamera == null) && Time.unscaledTime >= nextWristReferenceSearch)
+        {
+            nextWristReferenceSearch = Time.unscaledTime + 0.5f;
             ResolvePlayerReferences();
-        if (leftWrist == null || playerCamera == null)
-            return;
-
-        Vector3 targetPosition = leftWrist.position +
-                                 Vector3.up * wristWorldOffset.y +
-                                 playerCamera.transform.right * wristWorldOffset.x +
-                                 playerCamera.transform.forward * wristWorldOffset.z;
-        Quaternion targetRotation = Quaternion.LookRotation(
-            targetPosition - playerCamera.transform.position,
-            Vector3.up);
+        }
+        bool assessmentVisible = (stageAssessmentPanel != null && stageAssessmentPanel.activeInHierarchy) ||
+            (overallAssessmentPanel != null && overallAssessmentPanel.activeInHierarchy);
+        bool canShow = hasWristGuideContent && !assessmentVisible && leftWrist != null && playerCamera != null;
+        var device = InputDevices.GetDeviceAtXRNode(XRNode.LeftHand);
+        bool pressed = (wristToggleAction != null && wristToggleAction.enabled && wristToggleAction.IsPressed()) ||
+            (device.TryGetFeatureValue(UnityEngine.XR.CommonUsages.primaryButton, out bool devicePressed) && devicePressed);
+        wristGuideState.Sample(pressed, canShow);
+        SetWristGuideVisible(canShow && wristGuideState.Visible);
+        if (!wristGuidePanel.activeSelf) return;
+        FitWristGuideSize();
+        GetWristGuidePose(out Vector3 targetPosition, out Quaternion targetRotation);
         float blend = 1f - Mathf.Exp(-wristFollowSpeed * Time.unscaledDeltaTime);
         wristGuidePanel.transform.position = Vector3.Lerp(
             wristGuidePanel.transform.position,
@@ -126,7 +192,71 @@ public sealed class WorkshopEditablePanels : MonoBehaviour
             wristGuidePanel.transform.rotation,
             targetRotation,
             blend);
-        wristGuidePanel.transform.localScale = wristGuideScale;
+        // The wrist card stays within its physical size cap after every content update.
+    }
+
+    private void OnEnable()
+    {
+        EnsureWristToggleInput();
+        HideOldFloatingGuide();
+    }
+
+    private void OnDisable()
+    {
+        wristToggleAction?.Disable();
+        wristGuideState.ResetInput();
+    }
+
+    private void EnsureWristToggleInput()
+    {
+        // On Touch controllers, the left-hand primary face button is X.
+        wristToggleAction ??= new InputAction("Toggle Wrist Guide", InputActionType.Button,
+            "<XRController>{LeftHand}/primaryButton");
+        if (!wristToggleAction.enabled) wristToggleAction.Enable();
+    }
+
+    private void HideOldFloatingGuide()
+    {
+        foreach (Transform item in FindObjectsByType<Transform>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            if (item.gameObject.scene == gameObject.scene && item.name == "Floating Workflow Guide")
+                item.gameObject.SetActive(false);
+    }
+
+    private void FitWristGuideSize()
+    {
+        if (wristGuidePanel == null) return;
+        RectTransform rect = wristGuidePanel.GetComponent<RectTransform>();
+        float scale = WristPanelSizing.FitScale(rect.rect.width, rect.rect.height, wristMaximumWidth, wristMaximumHeight);
+        Vector3 inherited = rect.parent != null ? rect.parent.lossyScale : Vector3.one;
+        rect.localScale = new Vector3(scale / Mathf.Max(0.00001f, Mathf.Abs(inherited.x)),
+            scale / Mathf.Max(0.00001f, Mathf.Abs(inherited.y)), scale / Mathf.Max(0.00001f, Mathf.Abs(inherited.z)));
+    }
+
+    private void GetWristGuidePose(out Vector3 position, out Quaternion rotation)
+    {
+        RectTransform rect = wristGuidePanel.GetComponent<RectTransform>();
+        Vector3 scale = rect.lossyScale;
+        float height = rect.rect.height * Mathf.Abs(scale.y);
+        // Put the bottom edge above and to the outside of the wrist, leaving
+        // the tracked hand visible instead of placing the card over its palm.
+        Vector3 center = leftWrist.position + Vector3.up * (wristWorldOffset.y + height * 0.5f) +
+            playerCamera.transform.right * wristWorldOffset.x + playerCamera.transform.forward * wristWorldOffset.z;
+        rotation = Quaternion.LookRotation(center - playerCamera.transform.position, Vector3.up);
+        Vector2 visualCenter = rect.rect.center;
+        position = center - rotation * new Vector3(visualCenter.x * Mathf.Abs(scale.x), visualCenter.y * Mathf.Abs(scale.y), 0f);
+    }
+
+    private void SetWristGuideVisible(bool visible)
+    {
+        if (wristGuidePanel == null || wristGuidePanel.activeSelf == visible) return;
+        if (visible && leftWrist != null && playerCamera != null)
+        {
+            FitWristGuideSize();
+            GetWristGuidePose(out Vector3 position, out Quaternion rotation);
+            wristGuidePanel.transform.SetPositionAndRotation(position, rotation);
+        }
+        wristGuidePanel.SetActive(visible);
+        if (visible) FitWristGuideSize();
     }
 
     public static bool TryShowGuide(string title, string status, string instruction)
@@ -141,8 +271,9 @@ public sealed class WorkshopEditablePanels : MonoBehaviour
     {
         if (Instance == null)
             return false;
-        if (Instance.wristGuidePanel != null)
-            Instance.wristGuidePanel.SetActive(false);
+        Instance.hasWristGuideContent = false;
+        Instance.wristGuideState.Hide();
+        Instance.SetWristGuideVisible(false);
         return true;
     }
 
@@ -180,14 +311,17 @@ public sealed class WorkshopEditablePanels : MonoBehaviour
             wristGuideVisual.sprite = visual;
             wristGuideVisual.gameObject.SetActive(visual != null);
         }
-        if (wristGuidePanel != null) wristGuidePanel.SetActive(true);
+        // New instructions update the stored wrist card without opening it.
+        hasWristGuideContent = true;
+        wristGuidePanel?.GetComponent<WorkshopFlexiblePanel>()?.RefreshLayout();
+        FitWristGuideSize();
 
         WorkshopProcess process = WorkshopSessionManager.Instance != null
             ? WorkshopSessionManager.Instance.CurrentProcess
             : checklistProcess;
         if (process != checklistProcess)
             SetModuleChecklist(process);
-        UpdateChecklistFromInstruction(title + " " + instruction);
+        RefreshChecklistRows();
     }
 
     private WorkshopPanelContentEntry FindAuthoredGuide(string runtimeTitle)
@@ -230,10 +364,31 @@ public sealed class WorkshopEditablePanels : MonoBehaviour
                 : $"A score of {result.passingScore:0}% is required. Please retry.";
         }
 
-        ConfigureButton(stageRetryButton, onRetry, true);
-        ConfigureButton(stageContinueButton, onContinue, result.Passed);
-        PositionPanelInFront(stageAssessmentPanel, 1.15f);
+        ConfigureButton(stageRetryButton, () =>
+        {
+            DismissStageAssessment();
+            onRetry?.Invoke();
+        }, true);
+        ConfigureButton(stageContinueButton, () =>
+        {
+            DismissStageAssessment();
+            onContinue?.Invoke();
+        }, result.Passed);
+        PositionPanelInFront(stageAssessmentPanel, assessmentDistance);
         if (stageAssessmentPanel != null) stageAssessmentPanel.SetActive(true);
+    }
+
+    private void DismissStageAssessment()
+    {
+        if (followingAssessment == stageAssessmentPanel)
+        {
+            followingAssessment = null;
+            assessmentFollowVelocity = Vector3.zero;
+        }
+        if (stageAssessmentPanel != null)
+            stageAssessmentPanel.SetActive(false);
+        stageRetryButton?.onClick.RemoveAllListeners();
+        stageContinueButton?.onClick.RemoveAllListeners();
     }
 
     private void ShowOverall(string title, string body, string footer)
@@ -243,8 +398,8 @@ public sealed class WorkshopEditablePanels : MonoBehaviour
         if (overallAssessmentTitle != null) overallAssessmentTitle.text = title;
         if (overallAssessmentBody != null) overallAssessmentBody.text = body;
         if (overallAssessmentFooter != null) overallAssessmentFooter.text = footer;
-        MarkChecklistComplete();
-        PositionPanelInFront(overallAssessmentPanel, 1.35f);
+        RefreshChecklistRows();
+        PositionPanelInFront(overallAssessmentPanel, assessmentDistance + 0.15f);
         if (overallAssessmentPanel != null) overallAssessmentPanel.SetActive(true);
     }
 
@@ -258,20 +413,113 @@ public sealed class WorkshopEditablePanels : MonoBehaviour
         button.gameObject.SetActive(visible);
     }
 
+    private void ShowCompletedStageAssessment(WorkshopProcess process)
+    {
+        WorkshopStageAssessmentResult result = checklistSession != null
+            ? checklistSession.AssessmentTracker?.GetResult(process) : null;
+        if (result == null || !result.completed || stageAssessmentPanel == null) return;
+        if (stageAssessmentTitle != null)
+            stageAssessmentTitle.text = GetProcessTitle(process) + " ASSESSMENT";
+        if (stageAssessmentResult != null)
+            stageAssessmentResult.text = $"Stage Score: <b>{result.finalScore:0.0}%</b>\n" +
+                $"Raw Score: {result.rawScore:0.0}%\nRetries: {result.retryCount}\n" +
+                $"Rule Violations: {result.ruleViolationCount}\n\n{result.details}";
+        if (stageAssessmentFeedback != null)
+            stageAssessmentFeedback.text = "Stage complete. Continue when you are ready to proceed to the next station.";
+        // Completed production stages have no rollback path. Cutting keeps
+        // its detailed Retry/Continue assessment before tray handoff.
+        ConfigureButton(stageRetryButton, null, false);
+        ConfigureButton(stageContinueButton, DismissStageAssessment, true);
+        PositionPanelInFront(stageAssessmentPanel, assessmentDistance);
+    }
+
+    public static void RebuildAssessmentLayout(GameObject panel)
+    {
+        if (panel == null) return;
+        foreach (RectTransform rect in panel.GetComponentsInChildren<RectTransform>(true))
+        {
+            if (rect == panel.transform) continue;
+            rect.localScale = Vector3.one;
+            rect.localRotation = Quaternion.identity;
+            Vector3 position = rect.anchoredPosition3D;
+            position.z = 0f;
+            rect.anchoredPosition3D = position;
+        }
+        foreach (TMP_Text text in panel.GetComponentsInChildren<TMP_Text>(true))
+        {
+            text.lineSpacing = 0f;
+            text.paragraphSpacing = 4f;
+        }
+        RectTransform canvasRect = panel.GetComponent<RectTransform>();
+        WorkshopFlexiblePanel layout = panel.GetComponent<WorkshopFlexiblePanel>() ??
+            panel.AddComponent<WorkshopFlexiblePanel>();
+        layout.Configure(canvasRect.rect.width, false);
+        layout.RefreshLayout();
+    }
+
     private void PositionPanelInFront(GameObject panel, float distance)
     {
-        if (panel == null)
-            return;
+        if (panel == null) return;
+        if (stageAssessmentPanel != null && stageAssessmentPanel != panel)
+            stageAssessmentPanel.SetActive(false);
+        if (overallAssessmentPanel != null && overallAssessmentPanel != panel)
+            overallAssessmentPanel.SetActive(false);
+        SetWristGuideVisible(false);
+        if (feedbackToastPanel != null) feedbackToastPanel.SetActive(false);
+        // Legacy canvases otherwise occupy the same view as the results.
+        foreach (TracingAssessmentPanel legacy in FindObjectsByType<TracingAssessmentPanel>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
+            legacy.gameObject.SetActive(false);
+        foreach (CuttingAssessmentPanel legacy in FindObjectsByType<CuttingAssessmentPanel>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
+            legacy.gameObject.SetActive(false);
+
+        if (panel == overallAssessmentPanel && overallAssessmentBaseScale <= 0f)
+            overallAssessmentBaseScale = Mathf.Max(0.00001f, Mathf.Abs(panel.transform.lossyScale.x));
+        if (panel != overallAssessmentPanel && stageAssessmentBaseScale <= 0f)
+            stageAssessmentBaseScale = Mathf.Max(0.00001f, Mathf.Abs(panel.transform.lossyScale.x));
+        panel.SetActive(true);
+        RebuildAssessmentLayout(panel);
+        RectTransform rect = panel.GetComponent<RectTransform>();
+        float baseScale = panel == overallAssessmentPanel ? overallAssessmentBaseScale : stageAssessmentBaseScale;
+        float scale = Mathf.Min(baseScale, assessmentMaximumWidth / Mathf.Max(1f, rect.rect.width),
+            assessmentMaximumHeight / Mathf.Max(1f, rect.rect.height));
+        Vector3 inherited = panel.transform.parent != null ? panel.transform.parent.lossyScale : Vector3.one;
+        panel.transform.localScale = new Vector3(scale / Mathf.Max(0.00001f, Mathf.Abs(inherited.x)),
+            scale / Mathf.Max(0.00001f, Mathf.Abs(inherited.y)), scale / Mathf.Max(0.00001f, Mathf.Abs(inherited.z)));
+        followingAssessment = panel;
+        followingAssessmentDistance = distance;
+        assessmentFollowVelocity = Vector3.zero;
+        UpdateAssessmentFollow(true);
+    }
+
+    private void UpdateAssessmentFollow(bool snap)
+    {
+        if (followingAssessment == null || !followingAssessment.activeInHierarchy) return;
         playerCamera ??= Camera.main;
-        if (playerCamera == null)
+        if (playerCamera == null) return;
+        Vector3 forward = Vector3.ProjectOnPlane(playerCamera.transform.forward, Vector3.up);
+        if (forward.sqrMagnitude < 0.0001f)
+            forward = Vector3.ProjectOnPlane(playerCamera.transform.up, Vector3.up);
+        if (forward.sqrMagnitude < 0.0001f) return;
+        forward.Normalize();
+        Quaternion rotation = Quaternion.LookRotation(forward, Vector3.up);
+        Vector3 center = playerCamera.transform.position + forward * followingAssessmentDistance +
+            Vector3.up * assessmentVerticalOffset;
+        RectTransform rect = followingAssessment.GetComponent<RectTransform>();
+        Vector2 visualCenter = rect.rect.center;
+        Vector3 scale = followingAssessment.transform.lossyScale;
+        Vector3 target = center - rotation * new Vector3(visualCenter.x * Mathf.Abs(scale.x),
+            visualCenter.y * Mathf.Abs(scale.y), 0f);
+        Transform follow = followingAssessment.transform;
+        if (snap || (follow.position - target).sqrMagnitude > 6.25f)
+        {
+            follow.SetPositionAndRotation(target, rotation);
+            assessmentFollowVelocity = Vector3.zero;
             return;
-        Transform cameraTransform = playerCamera.transform;
-        panel.transform.position = cameraTransform.position +
-                                   cameraTransform.forward * distance +
-                                   Vector3.up * 0.02f;
-        panel.transform.rotation = Quaternion.LookRotation(
-            panel.transform.position - cameraTransform.position,
-            Vector3.up);
+        }
+        follow.position = assessmentSmoothTime <= 0f ? target : Vector3.SmoothDamp(follow.position, target,
+            ref assessmentFollowVelocity, assessmentSmoothTime, Mathf.Infinity, Time.unscaledDeltaTime);
+        follow.rotation = assessmentRotationSpeed <= 0f ? rotation : Quaternion.Slerp(follow.rotation, rotation,
+            1f - Mathf.Exp(-assessmentRotationSpeed * Time.unscaledDeltaTime));
     }
 
     private void OnProcessChanged(WorkshopProcess process)
@@ -282,95 +530,10 @@ public sealed class WorkshopEditablePanels : MonoBehaviour
     private void SetModuleChecklist(WorkshopProcess process)
     {
         checklistProcess = process;
-        currentChecklistStep = 0;
         activeStepLabels.Clear();
-        activeStepKeywords.Clear();
-
-        switch (process)
-        {
-            case WorkshopProcess.PatternMaking:
-                AddStep("Place the leather", "leather", "snap");
-                AddStep("Get the chalk", "chalk");
-                AddStep("Trace all patterns", "trace", "tracing");
-                break;
-            case WorkshopProcess.Cutting:
-                AddStep("Get the scissors", "scissors");
-                AddStep("Cut all pattern outlines", "cutting", "cut pattern");
-                AddStep("Review the cutting score", "assessment", "score");
-                AddStep("Collect the cut pieces", "cut pieces", "pattern tray");
-                break;
-            case WorkshopProcess.BondingAndGluing:
-                AddStep("Move the tray to the gluing table", "gluing table", "tray");
-                AddStep("Place the pattern pieces", "placement", "place pattern");
-                AddStep("Apply Rugby to GluePoints", "rugby", "glue coverage");
-                AddStep("Assemble the glued upper", "assembly", "glued upper");
-                break;
-            case WorkshopProcess.Stitching:
-                AddStep("Place the upper at the sewing station", "place", "sewing station");
-                AddStep("Sew the left seam", "left seam");
-                AddStep("Sew the right seam", "right seam");
-                AddStep("Sew the vertical seam", "vertical");
-                AddStep("Complete the stitched upper", "stitching complete", "assessment passed");
-                break;
-            case WorkshopProcess.Lasting:
-                AddStep("Fit the upper on the Shoe Last", "shoe last", "fit");
-                AddStep("Place the midsole", "midsole");
-                AddStep("Apply Rugby", "rugby", "glue");
-                AddStep("Stretch the upper", "stretch");
-                AddStep("Place and hammer the nails", "nail", "hammer");
-                AddStep("Dry the lasted shoe", "drying", "dry");
-                AddStep("Remove the nails", "remove nail", "claw");
-                AddStep("Pull the shoe from the last", "pull", "heel");
-                AddStep("Attach the outsole", "outsole");
-                break;
-            case WorkshopProcess.FinishingAndBoxing:
-                AddStep("Place the finished shoe", "receive", "place shoe");
-                AddStep("Clean the shoe", "clean");
-                AddStep("Apply and buff polish", "polish", "cream", "buff");
-                AddStep("Attach the insole", "insole");
-                AddStep("Park the finished shoes", "move the shoe aside", "parking");
-                AddStep("Prepare the tissue paper", "prepare paper", "tissuepapermaterials");
-                AddStep("Place the shoes in the box", "place right shoe", "place left shoe");
-                AddStep("Fold the TissueTop", "cover shoe", "folding paper");
-                AddStep("Close the lid", "close box", "lid");
-                break;
-            case WorkshopProcess.Completed:
-                AddStep("Workshop simulation complete", "overall");
-                break;
-        }
-
+        activeStepLabels.AddRange(WorkshopChecklistProgress.GetSteps(process));
         if (checklistTitle != null)
             checklistTitle.text = GetProcessTitle(process);
-        RefreshChecklistRows();
-    }
-
-    private void AddStep(string label, params string[] keywords)
-    {
-        activeStepLabels.Add(label);
-        activeStepKeywords.Add(keywords);
-    }
-
-    private void UpdateChecklistFromInstruction(string content)
-    {
-        if (string.IsNullOrWhiteSpace(content))
-            return;
-        string normalized = content.ToLowerInvariant();
-        int matched = -1;
-        for (int i = 0; i < activeStepKeywords.Count; i++)
-        {
-            foreach (string keyword in activeStepKeywords[i])
-            {
-                if (!string.IsNullOrWhiteSpace(keyword) && normalized.Contains(keyword))
-                {
-                    matched = i;
-                    break;
-                }
-            }
-            if (matched >= 0)
-                break;
-        }
-        if (matched >= 0)
-            currentChecklistStep = Mathf.Max(currentChecklistStep, matched);
         RefreshChecklistRows();
     }
 
@@ -378,28 +541,24 @@ public sealed class WorkshopEditablePanels : MonoBehaviour
     {
         if (checklistRows == null)
             return;
+        currentChecklistStep = checklistProgress.NextStep(checklistProcess);
         for (int i = 0; i < checklistRows.Length; i++)
         {
             ChecklistRow row = checklistRows[i];
             bool visible = i < activeStepLabels.Count;
             if (row?.root != null) row.root.SetActive(visible);
             if (!visible || row == null) continue;
+            bool summary = checklistProcess == WorkshopProcess.Completed;
+            bool completed = summary
+                ? checklistProgress.IsModuleComplete(WorkshopChecklistProgress.ProductionStages[i])
+                : i < currentChecklistStep;
+            bool current = !summary && !completed && i == currentChecklistStep;
             if (row.label != null)
-            {
-                string prefix = i < currentChecklistStep ? "✓" : i == currentChecklistStep ? "▶" : "○";
-                row.label.text = prefix + "  " + activeStepLabels[i];
-            }
+                row.label.text = (completed ? "[x]" : current ? ">" : "[ ]") + "  " + activeStepLabels[i];
             if (row.checkbox != null)
-                row.checkbox.color = i < currentChecklistStep
-                    ? CompletedColor
-                    : i == currentChecklistStep ? CurrentColor : PendingColor;
+                row.checkbox.color = completed ? CompletedColor : current ? CurrentColor : PendingColor;
         }
-    }
-
-    private void MarkChecklistComplete()
-    {
-        currentChecklistStep = activeStepLabels.Count;
-        RefreshChecklistRows();
+        checklistPanel?.GetComponent<WorkshopFlexiblePanel>()?.RefreshLayout();
     }
 
     private void ResolvePlayerReferences()

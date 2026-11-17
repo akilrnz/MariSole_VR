@@ -45,6 +45,8 @@ public sealed class MariSoleUITheme : MonoBehaviour
     public static void Apply(Canvas canvas)
     {
         if (canvas == null) return;
+        // Flexible workshop cards own their surface and readable text colors.
+        if (canvas.GetComponent<WorkshopFlexiblePanel>() != null) return;
         bool isStartMenu = IsStartMenuCanvas(canvas);
         foreach (Image image in canvas.GetComponentsInChildren<Image>(true))
         {

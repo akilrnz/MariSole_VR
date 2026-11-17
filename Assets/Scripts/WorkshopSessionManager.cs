@@ -512,6 +512,9 @@ public sealed class LastingWorkflowManager : MonoBehaviour
     private float nextTestingUpperSearch;
     private bool configured;
     private bool lastingTestAutoStarted;
+    private bool waitingForStretchRelease;
+    private GameObject stretchGripGuide;
+    private GameObject stretchTargetGuide;
 
     public void Configure(WorkshopSessionManager owner)
     {
@@ -1057,130 +1060,120 @@ public sealed class LastingWorkflowManager : MonoBehaviour
     {
         UnsubscribeFromGlueZone();
         zone?.Deactivate();
-        stage = Stage.ReadyToStretch;
-        BeginStretching();
-        panel?.ShowHandoff(
-            "READY TO STRETCH",
-            "The Midsole is installed and the first rugby layer is complete.",
-            "Get the Leather Pliers. Stretch UnstretchPoint1 toward its matching Midsole target.");
+        if (!BeginStretching()) return;
         session?.RecordEvent("LastingGlueComplete", "Lasting margin glue passed; stretching is unlocked.");
     }
 
-    private void BeginStretching()
+    private bool BeginStretching()
     {
         stretchPairs.Clear();
         activeStretchPair = 0;
         latchedStretchPoint = null;
-
+        waitingForStretchRelease = false;
         Transform unstretchedContainer = FindDescendant(lastingLeft, "UnstretchPoints");
         if (unstretchedContainer == null || finishedStretchContainer == null)
         {
-            panel?.ShowHandoff(
-                "STRETCH SETUP INCOMPLETE",
-                "UnstretchPoints or StretchPointsFinished is missing.",
+            panel?.ShowHandoff("STRETCH SETUP INCOMPLETE", "UnstretchPoints or StretchPointsFinished is missing.",
                 "Both containers need matching numbered point objects.");
-            return;
+            return false;
         }
-
-        // The container may be intentionally hidden in Edit Mode. It must be
-        // active before enabling the individual numbered stretch points.
         unstretchedContainer.gameObject.SetActive(true);
-
-        foreach (Transform unstretched in unstretchedContainer)
+        finishedStretchContainer.gameObject.SetActive(true);
+        int unmatched = 0;
+        foreach (Transform point in unstretchedContainer)
         {
-            if (!TryReadTrailingNumber(unstretched.name, out int index))
-                continue;
-            Transform finished = FindNumberedChild(finishedStretchContainer, index);
-            if (finished == null)
-                continue;
-            unstretched.gameObject.SetActive(true);
-            finished.gameObject.SetActive(false);
-            stretchPairs.Add(new StretchPair
-            {
-                Index = index,
-                Unstretched = unstretched,
-                Finished = finished
-            });
+            if (!TryReadTrailingNumber(point.name, out int index)) continue;
+            Transform target = FindNumberedChild(finishedStretchContainer, index);
+            if (target == null) { unmatched++; continue; }
+            point.gameObject.SetActive(true);
+            target.gameObject.SetActive(false);
+            stretchPairs.Add(new StretchPair { Index = index, Unstretched = point, Finished = target });
         }
         stretchPairs.Sort((a, b) => a.Index.CompareTo(b.Index));
-
-        lastingPlier = FindFirstObjectByType<LastingPlierController>(FindObjectsInactive.Include);
+        if (stretchPairs.Count == 0 || unmatched > 0)
+        {
+            panel?.ShowHandoff("STRETCH SETUP INCOMPLETE", $"Matched targets: {stretchPairs.Count}; missing matches: {unmatched}.",
+                "Each UnstretchPoint needs a matching numbered StretchedPoint. No stretch step has been skipped.");
+            Debug.LogError("Lasting stretch points are incomplete.", this);
+            return false;
+        }
+        lastingPlier = null;
+        foreach (LastingPlierController candidate in FindObjectsByType<LastingPlierController>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
+        {
+            if (candidate.JawPoint == null) continue;
+            if (lastingPlier == null || candidate.IsHeld) lastingPlier = candidate;
+            if (candidate.IsHeld) break;
+        }
         if (lastingPlier == null)
         {
-            panel?.ShowHandoff(
-                "LASTING PLIER NOT FOUND",
-                "No active LastingPlier controller was found.",
-                "Confirm the tool is named LastingPlier and restart Play Mode.");
-            return;
+            panel?.ShowHandoff("LASTING PLIER NOT FOUND", "No active plier with a JawPoint is available.",
+                "Check that LastingPlier contains TopPivot, BottomPivot, bolt, and JawPoint.");
+            return false;
         }
         lastingPlier.Closed -= OnPlierClosed;
         lastingPlier.Opened -= OnPlierOpened;
         lastingPlier.Closed += OnPlierClosed;
         lastingPlier.Opened += OnPlierOpened;
+        stage = Stage.ReadyToStretch;
         ShowActiveStretchInstruction();
+        session?.RecordEvent("LastingStretchStarted", $"Prepared {stretchPairs.Count} matching stretch targets.");
+        return true;
     }
 
     private void UpdateStretching()
     {
-        if (latchedStretchPoint == null || lastingPlier == null ||
-            !lastingPlier.IsClosed || lastingPlier.JawPoint == null)
+        if (lastingPlier == null || !lastingPlier.IsClosed || lastingPlier.JawPoint == null || waitingForStretchRelease)
             return;
-
+        // Closing slightly before reaching the leather must not permanently
+        // miss the single Closed event. Accept the held jaws when they arrive.
+        if (latchedStretchPoint == null)
+            TryLatchStretchPoint(lastingPlier, false);
+        if (latchedStretchPoint == null) return;
         Transform point = latchedStretchPoint.Unstretched;
         point.position = lastingPlier.JawPoint.position + jawToPointOffset;
-
-        Bounds movingBounds = GetRendererBoundsOrDefault(point);
-        Bounds targetBounds = GetRendererBoundsOrDefault(latchedStretchPoint.Finished);
-        Bounds forgivingTarget = targetBounds;
-        forgivingTarget.Expand(0.06f);
-        if (!forgivingTarget.Intersects(movingBounds) &&
-            Vector3.Distance(movingBounds.center, targetBounds.center) > 0.055f)
-            return;
-
-        CompleteActiveStretchPoint();
+        if (Vector3.Distance(point.position, latchedStartPosition) < 0.008f) return;
+        Bounds moving = GetStretchBounds(point);
+        Bounds target = GetStretchBounds(latchedStretchPoint.Finished);
+        Bounds forgiving = target;
+        forgiving.Expand(0.06f);
+        if (forgiving.Intersects(moving) || Vector3.Distance(moving.center, target.center) <= 0.055f)
+            CompleteActiveStretchPoint();
     }
 
-    private void OnPlierClosed(LastingPlierController plier)
-    {
-        if (stage != Stage.ReadyToStretch || latchedStretchPoint != null ||
-            activeStretchPair >= stretchPairs.Count || plier.JawPoint == null)
-            return;
+    private void OnPlierClosed(LastingPlierController plier) => TryLatchStretchPoint(plier, true);
 
+    private void TryLatchStretchPoint(LastingPlierController plier, bool showMiss)
+    {
+        if (stage != Stage.ReadyToStretch || waitingForStretchRelease || latchedStretchPoint != null ||
+            activeStretchPair >= stretchPairs.Count || plier == null || plier.JawPoint == null) return;
         StretchPair current = stretchPairs[activeStretchPair];
-        Bounds pointBounds = GetRendererBoundsOrDefault(current.Unstretched);
-        float distance = Mathf.Sqrt(pointBounds.SqrDistance(plier.JawPoint.position));
+        float distance = Mathf.Sqrt(GetStretchBounds(current.Unstretched).SqrDistance(plier.JawPoint.position));
         if (distance > 0.075f)
         {
-            plier.SendHapticImpulse(0.18f, 0.05f);
-            panel?.ShowHandoff(
-                $"STRETCH POINT {current.Index}",
-                "The plier closed outside the active leather point.",
-                "Open the jaws, place JawPoint over the active point, then hold the Index Trigger.");
+            if (showMiss)
+                panel?.ShowHandoff($"STRETCH POINT {current.Index}", "Move the closed jaws onto the orange point.",
+                    "Hold the Index Trigger, grip the orange leather point, then pull it toward the blue target.");
             return;
         }
-
         latchedStretchPoint = current;
         latchedStartPosition = current.Unstretched.position;
         latchedStartRotation = current.Unstretched.rotation;
         jawToPointOffset = current.Unstretched.position - plier.JawPoint.position;
+        if (stretchGripGuide != null) stretchGripGuide.SetActive(false);
         plier.SendHapticImpulse(0.35f, 0.08f);
-        panel?.ShowHandoff(
-            $"POINT {current.Index} HELD",
-            "The lasting plier is gripping the leather point.",
-            "Keep holding the Index Trigger and pull it toward the matching position on the Midsole.");
+        panel?.ShowHandoff($"POINT {current.Index} HELD", $"Stretch {activeStretchPair + 1}/{stretchPairs.Count}.",
+            "Keep holding the Index Trigger and pull the leather to the blue target. Release only after confirmation.");
     }
 
     private void OnPlierOpened(LastingPlierController plier)
     {
-        if (latchedStretchPoint == null)
-            return;
-
-        // An unfinished pull resets cleanly so the learner can retry without
-        // leaving the leather in an invalid half-stretched state.
-        latchedStretchPoint.Unstretched.SetPositionAndRotation(
-            latchedStartPosition,
-            latchedStartRotation);
-        latchedStretchPoint = null;
+        waitingForStretchRelease = false;
+        if (stage != Stage.ReadyToStretch) return;
+        if (latchedStretchPoint != null)
+        {
+            latchedStretchPoint.Unstretched.SetPositionAndRotation(latchedStartPosition, latchedStartRotation);
+            latchedStretchPoint = null;
+        }
         ShowActiveStretchInstruction();
     }
 
@@ -1188,28 +1181,45 @@ public sealed class LastingWorkflowManager : MonoBehaviour
     {
         StretchPair completed = latchedStretchPoint;
         latchedStretchPoint = null;
+        waitingForStretchRelease = true;
         completed.Unstretched.gameObject.SetActive(false);
         completed.Finished.gameObject.SetActive(true);
         lastingPlier?.SendHapticImpulse(0.72f, 0.13f);
-        session?.RecordEvent(
-            "LastingPointStretched",
-            $"StretchPoint{completed.Index} completed; requires nail: {LastingPointRules.RequiresNail(completed.Index)}.");
+        session?.RecordEvent("LastingPointStretched", $"StretchPoint{completed.Index} completed; requires nail: {LastingPointRules.RequiresNail(completed.Index)}.");
         activeStretchPair++;
-
         if (activeStretchPair >= stretchPairs.Count)
         {
+            if (stretchGripGuide != null) stretchGripGuide.SetActive(false);
+            if (stretchTargetGuide != null) stretchTargetGuide.SetActive(false);
+            UnsubscribeFromLastingPlier();
             BeginNailing();
             return;
         }
+        ShowActiveStretchInstruction();
+    }
 
-        bool needsNail = LastingPointRules.RequiresNail(completed.Index);
-        StretchPair next = stretchPairs[activeStretchPair];
-        panel?.ShowHandoff(
-            needsNail ? $"POINT {completed.Index} NEEDS A NAIL" : $"POINT {completed.Index} STRETCHED",
-            needsNail
-                ? "This prime-numbered point is marked for the nail-and-hammer stage."
-                : "The leather point reached its final position.",
-            $"For the current plier test, open the jaws and continue with UnstretchPoint{next.Index}.");
+    public static Bounds GetStretchBounds(Transform root)
+    {
+        // Finished targets are intentionally inactive. Renderer.bounds on a
+        // hidden imported mesh is not a reliable target, so transform local
+        // geometry bounds explicitly, including inactive children.
+        Bounds result = default;
+        bool found = false;
+        if (root != null)
+            foreach (MeshRenderer renderer in root.GetComponentsInChildren<MeshRenderer>(true))
+            {
+                if (PatternGlueZone.IsGlueMarker(renderer.transform)) continue;
+                MeshFilter filter = renderer.GetComponent<MeshFilter>();
+                Bounds local = filter != null && filter.sharedMesh != null ? filter.sharedMesh.bounds : renderer.localBounds;
+                for (int corner = 0; corner < 8; corner++)
+                {
+                    Vector3 sign = new((corner & 1) == 0 ? -1f : 1f, (corner & 2) == 0 ? -1f : 1f, (corner & 4) == 0 ? -1f : 1f);
+                    Vector3 point = renderer.transform.TransformPoint(local.center + Vector3.Scale(local.extents, sign));
+                    if (!found) { result = new Bounds(point, Vector3.zero); found = true; }
+                    else result.Encapsulate(point);
+                }
+            }
+        return found ? result : new Bounds(root != null ? root.position : Vector3.zero, Vector3.one * 0.025f);
     }
 
     private void BeginNailing()
@@ -2340,6 +2350,7 @@ public sealed class LastingWorkflowManager : MonoBehaviour
         zone.Completed -= OnOutsoleGlueCompleted;
         zone.Deactivate();
         lastingGlueZone = null;
+        session?.RecordEvent("LastingOutsoleGlueComplete", "All required outsole glue points are covered.");
         BeginOutsolePlacement();
     }
 
@@ -2868,13 +2879,17 @@ public sealed class LastingWorkflowManager : MonoBehaviour
 
     private void ShowActiveStretchInstruction()
     {
-        if (activeStretchPair >= stretchPairs.Count)
-            return;
+        if (activeStretchPair >= stretchPairs.Count) return;
         StretchPair current = stretchPairs[activeStretchPair];
-        panel?.ShowHandoff(
-            $"STRETCH POINT {current.Index}",
-            $"Active point: <b>UnstretchPoint{current.Index}</b>",
-            "Place JawPoint over it, hold the Index Trigger to close the plier, then pull toward the Midsole.");
+        if (stretchGripGuide != null) Destroy(stretchGripGuide);
+        if (stretchTargetGuide != null) Destroy(stretchTargetGuide);
+        stretchGripGuide = CreateFlatSphereGuide("Active Stretch Grip Guide", GetStretchBounds(current.Unstretched).center,
+            Quaternion.identity, new Color(1f, 0.55f, 0.05f, 0.8f));
+        stretchTargetGuide = CreateFlatSphereGuide("Active Stretch Destination Guide", GetStretchBounds(current.Finished).center,
+            Quaternion.identity, new Color(0.1f, 0.65f, 1f, 0.7f));
+        panel?.ShowHandoff($"STRETCH POINT {current.Index}", $"Point {activeStretchPair + 1}/{stretchPairs.Count}: UnstretchPoint{current.Index}.",
+            waitingForStretchRelease ? "Release the Index Trigger, then grip the next orange point and pull to its blue target."
+                : "Grip the orange leather point with the plier, hold the Index Trigger, and pull to the blue target.");
     }
 
     private void UnsubscribeFromLastingPlier()

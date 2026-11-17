@@ -403,6 +403,7 @@ public sealed class FinishingBoxingWorkflowManager : MonoBehaviour
 
     private void BeginCleaning()
     {
+        session?.RecordEvent("FinishingShoeReceived", "The shoe is positioned at the finishing station.");
         stage = Stage.Cleaning;
         activeSectionIndex = 0;
         hasLastToolPosition = false;
@@ -457,6 +458,7 @@ public sealed class FinishingBoxingWorkflowManager : MonoBehaviour
             return;
         }
 
+        session?.RecordEvent("FinishingCleaningComplete", "Every shoe section has reached its cleaning target.");
         stage = Stage.RemovePolishLid;
         activeSectionIndex = 0;
         if (polishLidGrab != null)
@@ -482,6 +484,7 @@ public sealed class FinishingBoxingWorkflowManager : MonoBehaviour
 
     private void BeginCreamApplication()
     {
+        session?.RecordEvent("FinishingPolishOpened", "The polish container is ready for cream application.");
         stage = Stage.ApplyCream;
         activeSectionIndex = 0;
         HighlightActiveSection();
@@ -575,6 +578,7 @@ public sealed class FinishingBoxingWorkflowManager : MonoBehaviour
             return;
         }
 
+        session?.RecordEvent("FinishingPolishingComplete", "Every shoe section is polished.");
         stage = Stage.DispenseInsole;
         SetInsolePlacementHighlight(true);
         Show("POLISHING COMPLETE", "The shoe is clean and polished.", "Grip/select the InsoleContainer to receive one insole automatically.");
@@ -657,6 +661,7 @@ public sealed class FinishingBoxingWorkflowManager : MonoBehaviour
         installedInsole.gameObject.SetActive(true);
         SetInsolePlacementHighlight(false);
         stage = Stage.InsoleComplete;
+        session?.RecordEvent("FinishingInsoleAttached", "The insole snapped into its installed position.");
         Show(
             "INSOLE ATTACHED",
             "Cleaning, polishing, and insole attachment are complete. Shoelacing is deferred.",

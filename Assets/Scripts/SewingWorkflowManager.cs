@@ -904,18 +904,21 @@ public sealed class SewingWorkflowManager : MonoBehaviour
         activePath.MarkWholeSeamComplete();
         if (activePath == leftPath)
         {
+            session?.RecordEvent("StitchingFirstSeamCompleted", activePath.SeamDisplayName);
             firstSeamTime = elapsed;
             panel?.ShowHandoff("LEFT SEAM PASSED", $"Coverage: {leftPath.CoveragePercent:0}% | Off-path: {seamOffPath} | Time: {elapsed:0.0}s", "The right seam guide is now active.");
             BeginSeam(rightPath, Stage.SewingRight);
         }
         else if (activePath == rightPath)
         {
+            session?.RecordEvent("StitchingSecondSeamCompleted", activePath.SeamDisplayName);
             secondSeamTime = elapsed;
             panel?.ShowHandoff("RIGHT SEAM PASSED", $"Coverage: {rightPath.CoveragePercent:0}% | Off-path: {seamOffPath} | Time: {elapsed:0.0}s", "The vertical seam guide is now active.");
             BeginSeam(verticalPath, Stage.SewingVertical);
         }
         else
         {
+            session?.RecordEvent("StitchingVerticalSeamCompleted", activePath.SeamDisplayName);
             verticalSeamTime = elapsed;
             stage = Stage.Assessment;
             machineController?.SetOperating(false);

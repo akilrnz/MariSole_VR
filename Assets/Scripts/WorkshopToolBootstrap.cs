@@ -723,6 +723,7 @@ public sealed class LastingPlierController : MonoBehaviour
     private XRNode heldNode;
     private bool isHeld;
     private bool isTriggerPressed;
+    private bool activationHeld;
     private bool closeEventSent;
     private float closeAmount;
 
@@ -769,6 +770,7 @@ public sealed class LastingPlierController : MonoBehaviour
         Unsubscribe();
         isHeld = false;
         isTriggerPressed = false;
+        activationHeld = false;
         closeEventSent = false;
         heldController = default;
     }
@@ -875,12 +877,18 @@ public sealed class LastingPlierController : MonoBehaviour
         grabInteractable.selectExited.RemoveListener(OnReleased);
         grabInteractable.selectEntered.AddListener(OnGrabbed);
         grabInteractable.selectExited.AddListener(OnReleased);
+        grabInteractable.activated.RemoveListener(OnActivated);
+        grabInteractable.deactivated.RemoveListener(OnDeactivated);
+        grabInteractable.activated.AddListener(OnActivated);
+        grabInteractable.deactivated.AddListener(OnDeactivated);
     }
 
     private void Unsubscribe()
     {
         if (grabInteractable == null)
             return;
+        grabInteractable.activated.RemoveListener(OnActivated);
+        grabInteractable.deactivated.RemoveListener(OnDeactivated);
         grabInteractable.selectEntered.RemoveListener(OnGrabbed);
         grabInteractable.selectExited.RemoveListener(OnReleased);
     }
@@ -893,6 +901,7 @@ public sealed class LastingPlierController : MonoBehaviour
             : XRNode.RightHand;
         heldController = InputDevices.GetDeviceAtXRNode(heldNode);
         isTriggerPressed = false;
+        activationHeld = false;
         closeEventSent = false;
         closeAmount = 0f;
         ApplyPose();
@@ -903,19 +912,23 @@ public sealed class LastingPlierController : MonoBehaviour
         bool wasClosed = isTriggerPressed || closeAmount > 0.1f;
         isHeld = false;
         isTriggerPressed = false;
+        activationHeld = false;
         closeEventSent = false;
         heldController = default;
         if (wasClosed)
             Opened?.Invoke(this);
     }
 
+    private void OnActivated(ActivateEventArgs args) => activationHeld = true;
+    private void OnDeactivated(DeactivateEventArgs args) => activationHeld = false;
+
     private bool ReadIndexTrigger()
     {
         if (!heldController.isValid)
             heldController = InputDevices.GetDeviceAtXRNode(heldNode);
-        return heldController.TryGetFeatureValue(
-            CommonUsages.triggerButton,
-            out bool pressed) && pressed;
+        bool digital = heldController.TryGetFeatureValue(CommonUsages.triggerButton, out bool pressed) && pressed;
+        bool analog = heldController.TryGetFeatureValue(CommonUsages.trigger, out float value) && value >= 0.55f;
+        return activationHeld || digital || analog;
     }
 }
 

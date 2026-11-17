@@ -13,7 +13,7 @@ public class TraceLineManager : MonoBehaviour
 
     [Header("Line Appearance")]
     [SerializeField] private Material lineMaterial;
-    [SerializeField] private Color lineColor = Color.white;
+    [SerializeField] private Color lineColor = new(0.15f, 1f, 0.35f, 1f);
     [SerializeField, Min(0.0001f)] private float lineWidth = 0.004f;
     [Tooltip("Small offset along each trace point's Up direction. Use a negative value if the line appears on the wrong side of the leather.")]
     [SerializeField] private float surfaceOffset = 0.001f;
@@ -162,26 +162,29 @@ public class TraceLineManager : MonoBehaviour
 
     private Material GetLineMaterial()
     {
-        if (lineMaterial != null)
+        if (runtimeMaterial != null)
+            return runtimeMaterial;
+
+        // Ordinary URP/Unlit ignores LineRenderer vertex colours, turning the
+        // green tracing and accepted cuts white. Particle Unlit supports them.
+        Shader shader = Shader.Find("Universal Render Pipeline/Particles/Unlit");
+        if (shader == null || !shader.isSupported)
+            shader = Shader.Find("Sprites/Default");
+        if (shader == null || !shader.isSupported)
         {
+            Debug.LogError("No supported vertex-colour shader is available for tracing.", this);
             return lineMaterial;
         }
-
-        if (runtimeMaterial == null)
-        {
-            Shader shader = Shader.Find("Universal Render Pipeline/Unlit");
-            if (shader == null)
-                shader = Shader.Find("Sprites/Default");
-
-            if (shader != null)
-            {
-                runtimeMaterial = new Material(shader)
-                {
-                    name = "Runtime Trace Line Material"
-                };
-            }
-        }
-
+        runtimeMaterial = lineMaterial != null ? new Material(lineMaterial) : new Material(shader);
+        runtimeMaterial.name = "Runtime Trace Line Material";
+        runtimeMaterial.shader = shader;
+        // Keep the material neutral: per-segment colours come from the line.
+        if (runtimeMaterial.HasProperty("_BaseColor"))
+            runtimeMaterial.SetColor("_BaseColor", Color.white);
+        if (runtimeMaterial.HasProperty("_Color"))
+            runtimeMaterial.SetColor("_Color", Color.white);
+        if (runtimeMaterial.HasProperty("_Cull"))
+            runtimeMaterial.SetFloat("_Cull", 0f);
         return runtimeMaterial;
     }
 

@@ -39,9 +39,9 @@ public sealed class CuttingManager : MonoBehaviour
     [SerializeField, Range(0f, 1f)] private float acceptedCutPulseStrength = 0.80f;
 
     [Header("Guide Colors")]
-    [SerializeField] private Color waitingColor = Color.white;
-    [SerializeField] private Color activeColor = new(1f, 0.78f, 0.1f, 1f);
-    [SerializeField] private Color cutColor = new(0.15f, 1f, 0.35f, 1f);
+    [SerializeField] private Color waitingColor = new(0.15f, 1f, 0.35f, 1f);
+    [SerializeField] private Color activeColor = new(0.15f, 1f, 0.35f, 1f);
+    [SerializeField] private Color cutColor = new(1f, 0.85f, 0.05f, 1f);
     [SerializeField, Min(0.001f)] private float normalGuideWidth = 0.005f;
     [SerializeField, Min(0.001f)] private float activeGuideWidth = 0.012f;
 
@@ -72,6 +72,7 @@ public sealed class CuttingManager : MonoBehaviour
     private PatternTray handoffTray;
     private GluingTableTrayZone gluingTrayZone;
     private bool handoffActive;
+    private bool scissorsHeldReported;
 
     public CuttingAssessmentResult LatestResult => latestResult;
     public bool AwaitingDecision => awaitingDecision;
@@ -120,6 +121,11 @@ public sealed class CuttingManager : MonoBehaviour
             return;
         }
 
+        if (!scissorsHeldReported)
+        {
+            scissorsHeldReported = true;
+            session?.RecordEvent("CuttingScissorsHeld", "The cutting scissors are held and ready.");
+        }
         bool triggerPressed = scissors.IsTriggerPressed;
         Vector3 cutPosition = scissors.CutPoint.position;
 
@@ -520,6 +526,8 @@ public sealed class CuttingManager : MonoBehaviour
 
     private void RetryCutting()
     {
+        if (!awaitingDecision || handoffActive)
+            return;
         session?.RegisterStageRetry(
             WorkshopProcess.Cutting,
             "The user restarted the cutting assessment.");
@@ -568,7 +576,8 @@ public sealed class CuttingManager : MonoBehaviour
             else
                 color = waitingColor;
 
-            float width = color == activeColor ? activeGuideWidth : normalGuideWidth;
+            bool isNextCut = !pattern.CutIndices.Contains(i) && IsAllowedNextSegment(pattern, i);
+            float width = isNextCut ? activeGuideWidth : normalGuideWidth;
             SetSegmentVisual(pattern.Segments[i], color, width);
         }
     }
@@ -607,7 +616,7 @@ public sealed class CuttingManager : MonoBehaviour
 
     private void ContinueAfterAssessment()
     {
-        if (latestResult == null)
+        if (!awaitingDecision || handoffActive || latestResult == null)
             return;
 
         WorkshopRuleResult result = WorkshopRuleValidator.ValidateCutting(

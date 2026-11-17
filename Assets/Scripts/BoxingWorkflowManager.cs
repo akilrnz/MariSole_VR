@@ -193,6 +193,7 @@ public sealed class BoxingWorkflowManager : MonoBehaviour
         if (!leftShoeParked || !rightShoeParked)
             return;
 
+        session?.RecordEvent("BoxingShoesParked", "All required shoes are on their parking guides.");
         PrepareBoxingStation();
     }
 
@@ -342,6 +343,7 @@ public sealed class BoxingWorkflowManager : MonoBehaviour
         tissueRoot.gameObject.SetActive(true);
         ApplyOpenTissuePose();
         SetHighlight(tissuePlacementHighlight, false);
+        session?.RecordEvent("BoxingTissuePlaced", "The paper base and sides are fixed inside the box.");
         BeginShoePlacement();
     }
 
@@ -483,6 +485,7 @@ public sealed class BoxingWorkflowManager : MonoBehaviour
 
     private void BeginTissueFold()
     {
+        session?.RecordEvent("BoxingShoesPlaced", "All required shoes are positioned inside the box.");
         MakeRenderersDoubleSided(tissueTop);
         tissueTopGrab = ConfigureGrab(tissueTop.gameObject);
         tissueTopGrab.trackPosition = false;
@@ -541,6 +544,7 @@ public sealed class BoxingWorkflowManager : MonoBehaviour
         tissueTopGrab.enabled = false;
         SetBodyStationary(tissueTop.gameObject);
         SetHighlight(tissueTopHighlight, false);
+        session?.RecordEvent("BoxingTissueFolded", "The paper cover reached its final folded position.");
         BeginLidPlacement();
     }
 
@@ -599,6 +603,7 @@ public sealed class BoxingWorkflowManager : MonoBehaviour
         lidGrab.enabled = false;
         SetHighlight(lidPlacementHighlight, false);
         stage = Stage.Complete;
+        session?.RecordEvent("BoxingLidClosed", "The lid snapped onto the box.");
         session?.ReportStageScore(
             WorkshopProcess.FinishingAndBoxing,
             100f,

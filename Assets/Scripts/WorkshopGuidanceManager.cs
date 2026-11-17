@@ -443,7 +443,10 @@ public sealed class WorkshopGuidanceManager : MonoBehaviour
             return;
 
         tracingPanel ??= FindFirstObjectByType<TracingAssessmentPanel>(FindObjectsInactive.Include);
-        tracingPanel?.SetGuidancePrompt(instruction);
+        if (WorkshopEditablePanels.TryShowGuide("WORKSHOP GUIDE", session?.SelectedShoe?.DisplayName ?? "", instruction))
+            tracingPanel?.SetGuidancePrompt("");
+        else
+            tracingPanel?.SetGuidancePrompt(instruction);
     }
 
     private void PlayVoice(AudioClip clip)

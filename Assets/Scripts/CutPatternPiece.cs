@@ -420,7 +420,14 @@ public sealed class CutPatternPiece : MonoBehaviour
             if (!IsPatternRenderer(renderer))
                 continue;
 
-            renderer.sharedMaterial = material;
+            // Every submesh came from this leather sheet. Leaving extra slots
+            // on imported built-in materials can leave part of the piece pink.
+            Material[] slots = renderer.sharedMaterials;
+            if (slots.Length == 0)
+                slots = new Material[1];
+            for (int i = 0; i < slots.Length; i++)
+                slots[i] = material;
+            renderer.sharedMaterials = slots;
         }
     }
 

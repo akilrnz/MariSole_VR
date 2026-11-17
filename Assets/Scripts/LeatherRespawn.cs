@@ -143,9 +143,9 @@ public class LeatherRespawn : MonoBehaviour
 
     public void FadeOutExcess(float duration, Action onComplete)
     {
+        // A second Continue must never interrupt an in-progress material handoff.
         if (fadeRoutine != null)
-            StopCoroutine(fadeRoutine);
-
+            return;
         fadeRoutine = StartCoroutine(FadeOutRoutine(duration, onComplete));
     }
 
@@ -156,41 +156,58 @@ public class LeatherRespawn : MonoBehaviour
         var startingColors = new List<Color>();
         var originalMaterials = new List<Material[]>(renderers.Length);
 
-        foreach (Renderer renderer in renderers)
+        try
         {
-            originalMaterials.Add(renderer.sharedMaterials);
-            Material[] instances = renderer.materials;
-            foreach (Material material in instances)
+            foreach (Renderer renderer in renderers)
             {
-                ConfigureTransparent(material);
-                Color color = GetMaterialColor(material);
-                materials.Add(material);
-                startingColors.Add(color);
+                Material[] originals = renderer.sharedMaterials;
+                originalMaterials.Add(originals);
+                Material[] fading = new Material[originals.Length];
+                for (int slot = 0; slot < originals.Length; slot++)
+                {
+                    if (originals[slot] == null)
+                        continue;
+                    // Explicitly own each fade clone. renderer.materials can
+                    // return an existing instance also used by the cut pieces.
+                    Material material = new(originals[slot])
+                    {
+                        name = originals[slot].name + " (Excess Fade)"
+                    };
+                    ConfigureTransparent(material);
+                    fading[slot] = material;
+                    materials.Add(material);
+                    startingColors.Add(GetMaterialColor(material));
+                }
+                renderer.sharedMaterials = fading;
             }
-        }
 
-        float elapsed = 0f;
-        float safeDuration = Mathf.Max(0.05f, duration);
-        while (elapsed < safeDuration)
+            float elapsed = 0f;
+            float safeDuration = Mathf.Max(0.05f, duration);
+            while (elapsed < safeDuration)
+            {
+                elapsed += Time.deltaTime;
+                float alpha = 1f - Mathf.Clamp01(elapsed / safeDuration);
+                for (int i = 0; i < materials.Count; i++)
+                {
+                    Color color = startingColors[i];
+                    color.a *= alpha;
+                    SetMaterialColor(materials[i], color);
+                }
+                yield return null;
+            }
+            HideExcessAfterCutting();
+        }
+        finally
         {
-            elapsed += Time.deltaTime;
-            float alpha = 1f - Mathf.Clamp01(elapsed / safeDuration);
-            for (int i = 0; i < materials.Count; i++)
-            {
-                Color color = startingColors[i];
-                color.a *= alpha;
-                SetMaterialColor(materials[i], color);
-            }
-            yield return null;
+            // Restore before the completion callback resolves the leather material.
+            for (int i = 0; i < originalMaterials.Count; i++)
+                if (renderers[i] != null)
+                    renderers[i].sharedMaterials = originalMaterials[i];
+            foreach (Material material in materials)
+                if (material != null)
+                    Destroy(material);
+            fadeRoutine = null;
         }
-
-        HideExcessAfterCutting();
-        for (int i = 0; i < renderers.Length; i++)
-            renderers[i].sharedMaterials = originalMaterials[i];
-        foreach (Material material in materials)
-            Destroy(material);
-
-        fadeRoutine = null;
         onComplete?.Invoke();
     }
 

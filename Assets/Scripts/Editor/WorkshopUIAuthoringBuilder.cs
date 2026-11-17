@@ -48,8 +48,12 @@ public static class WorkshopUIAuthoringBuilder
         Scene scene = SceneManager.GetActiveScene();
         if (!scene.IsValid() || scene.name != "Workshop Module")
             return;
-        if (GameObject.Find(RootName) != null)
+        GameObject existing = GameObject.Find(RootName);
+        if (existing != null)
+        {
+            WorkshopStationChecklistSet.EnsureIn(existing.transform);
             return;
+        }
         BuildInActiveScene(false);
     }
 
@@ -131,7 +135,7 @@ public static class WorkshopUIAuthoringBuilder
 
         GameObject stage = CreateCanvasPanel(
             root.transform, "Stage Assessment Panel", galleryOrigin + new Vector3(2.45f, 0f, 0f),
-            new Vector2(720f, 650f));
+            new Vector2(720f, 650f), true);
         TMP_Text stageTitle = CreateText(stage.transform, "Assessment Title", "STAGE ASSESSMENT", 42f,
             new Vector2(0f, 260f), new Vector2(650f, 70f), TextAlignmentOptions.Center,
             new Color(0.96f, 0.81f, 0.34f));
@@ -166,6 +170,12 @@ public static class WorkshopUIAuthoringBuilder
             stage, stageTitle, stageResult, stageFeedback, retryButton, continueButton,
             overall, overallTitle, overallBody, overallFooter);
 
+        WorkshopStationChecklistSet.EnsureIn(root.transform);
+        stage.SetActive(false);
+        overall.SetActive(false);
+        wrist.SetActive(false);
+        toast.SetActive(false);
+        ApplyMariSoleSkin(root.transform);
         EditorUtility.SetDirty(controller);
         EditorSceneManager.MarkSceneDirty(scene);
         EditorSceneManager.SaveScene(scene);
@@ -213,7 +223,7 @@ public static class WorkshopUIAuthoringBuilder
         gallery.transform.SetParent(root, false);
 
         List<GuideCopy> copies = ExtractGuideCopy();
-        Vector3 origin = new(-14f, 1.7f, -22.5f);
+        Vector3 origin = new(1000f, 5f, 1000f);
         const int columns = 6;
         for (int i = 0; i < copies.Count; i++)
         {
@@ -385,10 +395,10 @@ public static class WorkshopUIAuthoringBuilder
         Transform parent,
         string name,
         Vector3 worldPosition,
-        Vector2 size)
+        Vector2 size, bool interactive = false)
     {
-        GameObject canvasObject = new(name, typeof(RectTransform), typeof(Canvas),
-            typeof(CanvasScaler), typeof(TrackedDeviceGraphicRaycaster));
+        GameObject canvasObject = new(name, typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler));
+        if (interactive) canvasObject.AddComponent<TrackedDeviceGraphicRaycaster>();
         canvasObject.transform.SetParent(parent, true);
         canvasObject.transform.position = worldPosition;
         canvasObject.transform.rotation = Quaternion.identity;
@@ -491,36 +501,46 @@ public static class WorkshopUIAuthoringBuilder
 
     private static void ApplyMariSoleSkin(Transform authoringRoot)
     {
-        Sprite panelSprite = AssetDatabase.LoadAssetAtPath<Sprite>(PanelSpritePath);
-        Sprite buttonSprite = AssetDatabase.LoadAssetAtPath<Sprite>(ButtonSpritePath);
-        List<Transform> roots = new() { authoringRoot };
-        ShoeSelectionPanel shoeSelection = UnityEngine.Object.FindFirstObjectByType<ShoeSelectionPanel>(FindObjectsInactive.Include);
-        if (shoeSelection != null) roots.Add(shoeSelection.transform);
-
-        foreach (Transform skinRoot in roots)
+        foreach (Canvas canvas in authoringRoot.GetComponentsInChildren<Canvas>(true))
         {
-            foreach (Image image in skinRoot.GetComponentsInChildren<Image>(true))
-            {
-                if (image.name.Contains("Panel Background", StringComparison.OrdinalIgnoreCase) && panelSprite != null)
-                {
-                    image.sprite = panelSprite;
-                    image.type = Image.Type.Sliced;
-                    image.color = Color.white;
-                }
-                else if (image.GetComponent<Button>() != null && buttonSprite != null)
-                {
-                    image.sprite = buttonSprite;
-                    image.type = Image.Type.Sliced;
-                    image.color = Color.white;
-                }
-            }
-
-            foreach (TMP_Text text in skinRoot.GetComponentsInChildren<TMP_Text>(true))
-                text.color = new Color(0.20f, 0.09f, 0.035f, 1f);
+            WorkshopFlexiblePanel flexible = canvas.GetComponent<WorkshopFlexiblePanel>() ??
+                canvas.gameObject.AddComponent<WorkshopFlexiblePanel>();
+            flexible.Configure(((RectTransform)canvas.transform).rect.width,
+                canvas.name == "Left Wrist Guiding Panel");
+            EditorUtility.SetDirty(flexible);
         }
-
+        Transform gallery = authoringRoot.Find("All Guide Panels - Edit Here");
+        if (gallery != null)
+        {
+            gallery.position = new Vector3(1000f, 5f, 1000f);
+            float y = 0f;
+            for (int first = 0; first < gallery.childCount; first += 6)
+            {
+                float rowHeight = 0f;
+                for (int column = 0; column < 6 && first + column < gallery.childCount; column++)
+                {
+                    RectTransform card = gallery.GetChild(first + column) as RectTransform;
+                    if (card == null) continue;
+                    card.pivot = new Vector2(0.5f, 1f);
+                    card.localPosition = new Vector3(column * 0.72f, y, 0f);
+                    rowHeight = Mathf.Max(rowHeight, card.rect.height * Mathf.Abs(card.lossyScale.y));
+                }
+                y -= rowHeight + 0.08f;
+            }
+        }
         EditorUtility.SetDirty(authoringRoot.gameObject);
         EditorSceneManager.MarkSceneDirty(SceneManager.GetActiveScene());
+    }
+
+
+[MenuItem("MariSole/UI/Refresh Flexible Panel Design")]
+    public static void RefreshFlexibleDesign()
+    {
+        GameObject root = GameObject.Find(RootName);
+        if (root == null) return;
+        Undo.RegisterFullObjectHierarchyUndo(root, "Refresh Flexible Panel Design");
+        ApplyMariSoleSkin(root.transform);
+        EditorSceneManager.SaveScene(SceneManager.GetActiveScene());
     }
 }
 #endif

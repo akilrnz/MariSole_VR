@@ -305,9 +305,10 @@ public class PatternManager : MonoBehaviour
         LeatherRespawn leather = FindFirstObjectByType<LeatherRespawn>(
             FindObjectsInactive.Include
         );
-        Renderer leatherRenderer = leather != null
-            ? leather.GetComponentInChildren<Renderer>(true)
-            : null;
+        LeatherSwitcher visuals = leather != null ? leather.GetComponent<LeatherSwitcher>() : null;
+        Renderer leatherRenderer = visuals != null && visuals.leatherStatic != null
+            ? visuals.leatherStatic.GetComponentInChildren<Renderer>(true)
+            : leather != null ? leather.GetComponentInChildren<Renderer>(true) : null;
         return leatherRenderer != null ? leatherRenderer.sharedMaterial : null;
     }
 
