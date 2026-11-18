@@ -11,6 +11,7 @@ public sealed class PatternTray : MonoBehaviour
     public event Action<int, int> PieceCountChanged;
     public event Action AllPiecesCollected;
     public event Action<PatternTray> Released;
+    public event Action<WorkshopTrayItemIdentity> ProductionItemAccepted;
 
     [SerializeField] private int expectedPieceCount;
     private readonly HashSet<CutPatternPiece> pieces = new();
@@ -24,6 +25,43 @@ public sealed class PatternTray : MonoBehaviour
     public bool AllCollected => expectedPieceCount > 0 && pieces.Count >= expectedPieceCount;
     public bool IsHeld => grab != null && grab.isSelected;
     public bool HasBeenPickedUpForDelivery { get; private set; }
+
+    public bool ContainsItem(
+        WorkshopTrayItemStage stage,
+        WorkshopShoeSide side = WorkshopShoeSide.Unspecified)
+    {
+        foreach (WorkshopTrayItemIdentity item in
+                 GetComponentsInChildren<WorkshopTrayItemIdentity>(true))
+        {
+            if (item == null || item.Stage != stage)
+                continue;
+            if (side != WorkshopShoeSide.Unspecified && item.ShoeSide != side)
+                continue;
+
+            WorkshopTrayAccessory accessory =
+                item.GetComponent<WorkshopTrayAccessory>();
+            if (accessory != null && accessory.IsInTray)
+                return true;
+        }
+
+        return false;
+    }
+
+    public int CountItems(WorkshopTrayItemStage stage)
+    {
+        int count = 0;
+        foreach (WorkshopTrayItemIdentity item in
+                 GetComponentsInChildren<WorkshopTrayItemIdentity>(true))
+        {
+            if (item == null || item.Stage != stage)
+                continue;
+            WorkshopTrayAccessory accessory =
+                item.GetComponent<WorkshopTrayAccessory>();
+            if (accessory != null && accessory.IsInTray)
+                count++;
+        }
+        return count;
+    }
 
     private void Awake()
     {
@@ -67,11 +105,30 @@ public sealed class PatternTray : MonoBehaviour
 
     public void AcceptAccessory(WorkshopTrayAccessory accessory)
     {
-        if (accessory == null || accessory.IsInTray || accessories.Contains(accessory))
+        if (accessory == null || accessory.IsInTray)
             return;
 
-        accessories.Add(accessory);
+        if (!accessories.Contains(accessory))
+            accessories.Add(accessory);
         accessory.PlaceInTray(transform, CalculateAccessoryPosition(accessories.Count - 1));
+
+        WorkshopTrayItemIdentity identity =
+            accessory.GetComponent<WorkshopTrayItemIdentity>();
+        if (identity != null && identity.Stage == WorkshopTrayItemStage.GluedUpper)
+        {
+            WorkshopSessionManager.Instance?.RecordEvent(
+                "BondedUpperPlacedInTray",
+                $"The {identity.ShoeSide} glued upper was placed in the PatternTray.");
+        }
+        if (identity != null)
+            ProductionItemAccepted?.Invoke(identity);
+    }
+
+    public void PrepareForNextDelivery()
+    {
+        HasBeenPickedUpForDelivery = false;
+        if (grab != null)
+            grab.enabled = true;
     }
 
     private void EnsureInteractable()

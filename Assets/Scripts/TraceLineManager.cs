@@ -13,7 +13,8 @@ public class TraceLineManager : MonoBehaviour
 
     [Header("Line Appearance")]
     [SerializeField] private Material lineMaterial;
-    [SerializeField] private Color lineColor = new(0.15f, 1f, 0.35f, 1f);
+    [Tooltip("Completed tracing stays white. CuttingManager changes only the cutting guidance state.")]
+    [SerializeField] private Color lineColor = Color.white;
     [SerializeField, Min(0.0001f)] private float lineWidth = 0.004f;
     [Tooltip("Small offset along each trace point's Up direction. Use a negative value if the line appears on the wrong side of the leather.")]
     [SerializeField] private float surfaceOffset = 0.001f;
@@ -35,10 +36,16 @@ public class TraceLineManager : MonoBehaviour
 
     private void Awake()
     {
+        lineColor = Color.white;
         if (tracingContainer == null)
         {
             tracingContainer = transform;
         }
+    }
+
+    private void OnValidate()
+    {
+        lineColor = Color.white;
     }
 
     public void BeginPattern(string patternId)

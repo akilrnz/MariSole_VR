@@ -39,9 +39,12 @@ public sealed class CuttingManager : MonoBehaviour
     [SerializeField, Range(0f, 1f)] private float acceptedCutPulseStrength = 0.80f;
 
     [Header("Guide Colors")]
-    [SerializeField] private Color waitingColor = new(0.15f, 1f, 0.35f, 1f);
-    [SerializeField] private Color activeColor = new(0.15f, 1f, 0.35f, 1f);
-    [SerializeField] private Color cutColor = new(1f, 0.85f, 0.05f, 1f);
+    [Tooltip("Uncut outline that is not currently available remains white.")]
+    [SerializeField] private Color waitingColor = Color.white;
+    [Tooltip("The next valid section to cut is yellow.")]
+    [SerializeField] private Color activeColor = new(1f, 0.85f, 0.05f, 1f);
+    [Tooltip("A successfully cut section becomes green.")]
+    [SerializeField] private Color cutColor = new(0.15f, 1f, 0.35f, 1f);
     [SerializeField, Min(0.001f)] private float normalGuideWidth = 0.005f;
     [SerializeField, Min(0.001f)] private float activeGuideWidth = 0.012f;
 
@@ -76,6 +79,23 @@ public sealed class CuttingManager : MonoBehaviour
 
     public CuttingAssessmentResult LatestResult => latestResult;
     public bool AwaitingDecision => awaitingDecision;
+
+    private void Awake()
+    {
+        ApplyStandardGuidePalette();
+    }
+
+    private void OnValidate()
+    {
+        ApplyStandardGuidePalette();
+    }
+
+    private void ApplyStandardGuidePalette()
+    {
+        waitingColor = Color.white;
+        activeColor = new Color(1f, 0.85f, 0.05f, 1f);
+        cutColor = new Color(0.15f, 1f, 0.35f, 1f);
+    }
 
     public void Configure(WorkshopSessionManager owner)
     {
@@ -187,11 +207,10 @@ public sealed class CuttingManager : MonoBehaviour
 
     private void BeginCutting()
     {
-        TracingAssessmentPanel tracingPanel =
-            FindFirstObjectByType<TracingAssessmentPanel>(FindObjectsInactive.Include);
-        if (tracingPanel != null)
-            tracingPanel.gameObject.SetActive(false);
-
+        ApplyStandardGuidePalette();
+        PatternManager patternManager = FindFirstObjectByType<PatternManager>(
+            FindObjectsInactive.Include);
+        patternManager?.PrepareVisualsForCutting();
         traceLineManager = FindFirstObjectByType<TraceLineManager>();
         scissors = FindHeldScissors();
 
@@ -659,9 +678,7 @@ public sealed class CuttingManager : MonoBehaviour
         patternManager?.PrepareCutPiecesForHandoff();
 
         handoffTray = FindFirstObjectByType<PatternTray>(FindObjectsInactive.Include);
-        gluingTrayZone = FindFirstObjectByType<GluingTableTrayZone>(
-            FindObjectsInactive.Include
-        );
+        gluingTrayZone = FindActualGluingTrayZone();
 
         if (handoffTray == null || gluingTrayZone == null)
         {
@@ -691,6 +708,30 @@ public sealed class CuttingManager : MonoBehaviour
             "CutPiecesReady",
             $"Created {patterns.Count} grabbable cut pattern piece(s) for tray handoff."
         );
+    }
+
+    private static GluingTableTrayZone FindActualGluingTrayZone()
+    {
+        foreach (GluingTableTrayZone zone in
+                 FindObjectsByType<GluingTableTrayZone>(
+                     FindObjectsInactive.Include,
+                     FindObjectsSortMode.None))
+        {
+            if (zone == null || !zone.enabled ||
+                zone.GetComponent<StitchingTableTrayZone>() != null)
+            {
+                continue;
+            }
+
+            if (zone.gameObject.name.Equals(
+                    "GluingTableTrayZone",
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                return zone;
+            }
+        }
+
+        return null;
     }
 
     private void SetTraceOutlinesVisible(bool visible)

@@ -12,7 +12,7 @@ using UnityEngine.XR.Interaction.Toolkit.Interactors;
 [DisallowMultipleComponent]
 public sealed class SewingWorkflowManager : MonoBehaviour
 {
-    private enum Stage { WaitingForPlayer, WaitingForPlacement, WaitingForSpool, SewingLeft, SewingRight, SewingVertical, Assessment, Complete }
+    private enum Stage { WaitingForPlayer, WaitingForPlacement, WaitingForSpool, SewingLeft, SewingRight, SewingVertical, Assessment, WaitingForTray, Complete }
 
     private const int PointsPerSeam = 12;
     private const float RequiredCoverage = 1.00f;
@@ -71,6 +71,12 @@ public sealed class SewingWorkflowManager : MonoBehaviour
     private bool waitingForNeedleExit;
     private bool standaloneMode;
     private GameObject standaloneUpper;
+    private readonly List<GameObject> pairUppers = new();
+    private PatternTray handoffTray;
+    private int activePairUpperIndex;
+    private bool spoolInstalledForPair;
+    private float accumulatedStitchingScore;
+    private int completedStitchedUpperCount;
 
     private bool IsStitchingProcessActive =>
         standaloneMode ||
@@ -105,6 +111,8 @@ public sealed class SewingWorkflowManager : MonoBehaviour
     {
         if (session != null) session.ProcessChanged -= OnProcessChanged;
         RemoveUpperListener();
+        if (handoffTray != null)
+            handoffTray.ProductionItemAccepted -= OnProductionItemAccepted;
         if (stationPreparation != null) stationPreparation.SpoolInstalled -= OnSpoolInstalled;
         machineController?.Shutdown();
         UnlockPlayer();
@@ -287,7 +295,13 @@ public sealed class SewingWorkflowManager : MonoBehaviour
         panel = CuttingAssessmentPanel.Create();
         machine = FindByName("StitchingTable") ?? FindByName("sewingmachineModule");
         playerMark = FindByName("SewingMarkPlane") ?? FindByName("SewingMarkplane");
-        upper = standaloneUpper != null ? standaloneUpper : FindStitchingUpper();
+        pairUppers.Clear();
+        if (standaloneUpper != null)
+            pairUppers.Add(standaloneUpper);
+        else
+            pairUppers.AddRange(FindStitchingUppers());
+        activePairUpperIndex = 0;
+        upper = pairUppers.Count > 0 ? pairUppers[0] : null;
         if (machine == null || playerMark == null || upper == null)
         {
             string missing = machine == null ? "StitchingTable" : playerMark == null ? "SewingMarkPlane" : "Oxford_StitchUpper";
@@ -297,9 +311,7 @@ public sealed class SewingWorkflowManager : MonoBehaviour
         }
 
         needle = FindChildContaining(machine, "needle");
-        ConfigureUpper(upper.name.Equals("Oxford_StitchUpper", StringComparison.OrdinalIgnoreCase)
-            ? "Oxford_StitchUpper"
-            : "Oxford_GluedUpper");
+        ConfigureUpper(GetWorkingUpperName(upper));
         HideAuthoredStitchVisuals();
         CreatePlayerZone();
         CreateSnapZone();
@@ -334,6 +346,15 @@ public sealed class SewingWorkflowManager : MonoBehaviour
             stationPreparation.SpoolInstalled += OnSpoolInstalled;
             stationPreparation.ResetStation();
         }
+        handoffTray = FindFirstObjectByType<PatternTray>(FindObjectsInactive.Include);
+        if (handoffTray != null)
+        {
+            handoffTray.ProductionItemAccepted -= OnProductionItemAccepted;
+            handoffTray.ProductionItemAccepted += OnProductionItemAccepted;
+        }
+        spoolInstalledForPair = false;
+        accumulatedStitchingScore = 0f;
+        completedStitchedUpperCount = 0;
         started = true;
         stage = Stage.WaitingForPlayer;
         SetSnapGuide(false, false);
@@ -537,9 +558,10 @@ public sealed class SewingWorkflowManager : MonoBehaviour
         leftPath.SetActiveGuidance(true);
         rightPath.SetActiveGuidance(false);
         verticalPath.SetActiveGuidance(false);
-        if (stationPreparation == null)
+        if (stationPreparation == null || spoolInstalledForPair)
         {
-            Debug.LogWarning("Sewing Station Preparation was not found; skipping the spool step.", this);
+            if (stationPreparation == null)
+                Debug.LogWarning("Sewing Station Preparation was not found; skipping the spool step.", this);
             BeginSeam(leftPath, Stage.SewingLeft);
             return;
         }
@@ -556,6 +578,7 @@ public sealed class SewingWorkflowManager : MonoBehaviour
     private void OnSpoolInstalled()
     {
         if (stage != Stage.WaitingForSpool) return;
+        spoolInstalledForPair = true;
         SetUpperInteractionEnabled(true);
         panel?.ShowHandoff(
             "MACHINE THREADED",
@@ -946,6 +969,13 @@ public sealed class SewingWorkflowManager : MonoBehaviour
     {
         if (stage != Stage.Assessment) return;
         RemoveUpperListener();
+        WorkshopTrayItemIdentity sourceIdentity =
+            upper.GetComponent<WorkshopTrayItemIdentity>();
+        WorkshopShoeSide completedSide = sourceIdentity != null
+            ? sourceIdentity.ShoeSide
+            : activePairUpperIndex == 0
+                ? WorkshopShoeSide.Left
+                : WorkshopShoeSide.Right;
         GameObject stitched = usingImportedStitchingPrefab
             ? upper
             : Instantiate(upper, upper.transform.position, upper.transform.rotation, upper.transform.parent);
@@ -956,7 +986,7 @@ public sealed class SewingWorkflowManager : MonoBehaviour
             foreach (Renderer stitchedRenderer in stitchedModelRenderers)
                 if (stitchedRenderer != null) stitchedRenderer.enabled = true;
         }
-        stitched.name = "Oxford_StitchUpper";
+        stitched.name = $"Oxford_StitchUpper_{completedSide}";
         Transform copiedPaths = stitched.transform.Find("Stitching Paths");
         if (copiedPaths != null && !usingImportedStitchingPrefab) copiedPaths.gameObject.SetActive(false);
         if (stitched != upper) upper.SetActive(false);
@@ -965,7 +995,18 @@ public sealed class SewingWorkflowManager : MonoBehaviour
         upperBody = stitched.GetComponent<Rigidbody>();
         if (upperBody != null) { upperBody.isKinematic = true; upperBody.useGravity = false; upperBody.detectCollisions = true; }
         if (upperGrab != null) { RefreshGrabColliders(upperGrab, stitched); upperGrab.enabled = true; }
-        stage = Stage.Complete;
+        WorkshopTrayItemIdentity stitchedIdentity =
+            stitched.GetComponent<WorkshopTrayItemIdentity>() ??
+            stitched.AddComponent<WorkshopTrayItemIdentity>();
+        stitchedIdentity.Configure(
+            session?.SelectedShoe?.ShoeId,
+            completedSide,
+            WorkshopTrayItemStage.StitchedUpper);
+        WorkshopTrayAccessory trayAccessory =
+            stitched.GetComponent<WorkshopTrayAccessory>() ??
+            stitched.AddComponent<WorkshopTrayAccessory>();
+        trayAccessory.Configure(upperGrab);
+        stage = Stage.WaitingForTray;
         constrainWorkpieceToMatte = false;
         leftPath?.FinalizeStitches();
         rightPath?.FinalizeStitches();
@@ -975,17 +1016,147 @@ public sealed class SewingWorkflowManager : MonoBehaviour
         if (leftHandGuide != null) leftHandGuide.enabled = false;
         if (rightHandGuide != null) rightHandGuide.enabled = false;
         SetSnapGuide(false, false);
-        panel?.ShowHandoff("STITCHING COMPLETE", "The <b>Oxford Stitch Upper</b> is ready.", "Movement is unlocked. Proceed to Lasting.");
-        session?.RecordEvent("StitchingWorkflowCompleted", "Spawned Oxford_StitchUpper after assessment.");
+        panel?.ShowHandoff(
+            $"{completedSide.ToString().ToUpperInvariant()} UPPER STITCHING COMPLETE",
+            "The stitched upper is ready for handoff.",
+            "Place it inside the PatternTray. The next upper will unlock after it is collected.");
+        session?.RecordEvent(
+            activePairUpperIndex == 0
+                ? "FirstStitchedUpperReady"
+                : "SecondStitchedUpperReady",
+            $"Completed stitching for the {completedSide} upper.");
         float averageCoverage = (leftPath.Coverage + rightPath.Coverage + verticalPath.Coverage) / 3f * 100f;
         float offPathScore = Mathf.Clamp(100f - totalOffPath * 2.5f, 0f, 100f);
         float stitchingScore = averageCoverage * 0.80f + offPathScore * 0.20f;
+        accumulatedStitchingScore += stitchingScore;
+        completedStitchedUpperCount++;
+        UnlockPlayer();
+    }
+
+    private void OnProductionItemAccepted(WorkshopTrayItemIdentity item)
+    {
+        if (stage != Stage.WaitingForTray || item == null ||
+            item.Stage != WorkshopTrayItemStage.StitchedUpper ||
+            item.gameObject != upper)
+        {
+            return;
+        }
+
+        session?.RecordEvent(
+            activePairUpperIndex == 0
+                ? "FirstStitchedUpperPlacedInTray"
+                : "SecondStitchedUpperPlacedInTray",
+            $"The {item.ShoeSide} stitched upper was placed in the PatternTray.");
+
+        if (activePairUpperIndex + 1 < pairUppers.Count)
+        {
+            activePairUpperIndex++;
+            PrepareNextPairUpper();
+            return;
+        }
+
+        FinishPairStitchingHandoff();
+    }
+
+    private void PrepareNextPairUpper()
+    {
+        if (activePairUpperIndex < 0 || activePairUpperIndex >= pairUppers.Count)
+            return;
+
+        upper = pairUppers[activePairUpperIndex];
+        if (upper == null)
+            return;
+
+        usingImportedStitchingPrefab = false;
+        gluedUpperRenderers.Clear();
+        stitchedModelRenderers.Clear();
+        leftPath = null;
+        rightPath = null;
+        verticalPath = null;
+        activePath = null;
+        firstSeamTime = 0f;
+        secondSeamTime = 0f;
+        verticalSeamTime = 0f;
+        seamOffPath = 0;
+        totalOffPath = 0;
+        pointIsRed = false;
+        waitingForNeedleExit = false;
+        constrainWorkpieceToMatte = false;
+        hasSewingHomePose = false;
+
+        if (snapGuideRoot != null)
+            Destroy(snapGuideRoot);
+        snapGuideRoot = null;
+        snapGuideRenderers.Clear();
+
+        ConfigureUpper(GetWorkingUpperName(upper));
+        HideAuthoredStitchVisuals();
+        CreateUpperMeshPlacementGuide();
+        machineController?.Configure(machine, needle, snapAnchor, upper);
+        // The user is already at the sewing station after upper one. Do not
+        // require leaving and re-entering SewingMarkplane for the second upper.
+        stage = Stage.WaitingForPlacement;
+        SetPlayerMarkVisible(false);
+        SetSnapGuide(true, false);
+        panel?.ShowHandoff(
+            "STITCH THE SECOND UPPER",
+            "The first stitched upper is secured in the PatternTray.",
+            "Take the remaining glued upper from the tray and place it on the sewing Matte.");
+        session?.RecordEvent(
+            "SecondUpperStitchingReady",
+            "Unlocked the second glued upper for stitching.");
+    }
+
+    private void FinishPairStitchingHandoff()
+    {
+        stage = Stage.Complete;
+        float finalScore = completedStitchedUpperCount > 0
+            ? accumulatedStitchingScore / completedStitchedUpperCount
+            : 100f;
         session?.ReportStageScore(
             WorkshopProcess.Stitching,
-            stitchingScore,
-            $"Average seam coverage {averageCoverage:0.0}%, off-path actions {totalOffPath}.");
-        UnlockPlayer();
-        session?.TryCompleteCurrentProcess(true, "Both Oxford seams passed stitching assessment.");
+            finalScore,
+            $"Completed {completedStitchedUpperCount} stitched upper(s); combined score {finalScore:0.0}%.");
+        session?.RecordEvent(
+            "StitchingWorkflowCompleted",
+            $"Both Oxford stitched uppers were returned to the PatternTray.");
+
+        LastingTableTrayZone lastingZone =
+            FindFirstObjectByType<LastingTableTrayZone>(FindObjectsInactive.Include);
+        if (handoffTray == null || lastingZone == null)
+        {
+            Debug.LogError(
+                "Stitching handoff requires PatternTray and LastingTableTrayZone.",
+                this);
+            panel?.ShowHandoff(
+                "LASTING HANDOFF SETUP INCOMPLETE",
+                "PatternTray or LastingTableTrayZone is missing.",
+                "Check the Lasting Table handoff zone in the Workshop Module scene.");
+            return;
+        }
+
+        handoffTray.PrepareForNextDelivery();
+        lastingZone.SetRequiredStitchedUpperCount(
+            Mathf.Max(1, completedStitchedUpperCount));
+        lastingZone.SetReady(true);
+        panel?.ShowHandoff(
+            "MOVE BOTH UPPERS TO LASTING",
+            "Both stitched uppers are inside the PatternTray.",
+            "Pick up the tray and place it in the highlighted zone on the Lasting Table.");
+    }
+
+    private static string GetWorkingUpperName(GameObject candidate)
+    {
+        WorkshopTrayItemIdentity identity =
+            candidate != null
+                ? candidate.GetComponent<WorkshopTrayItemIdentity>()
+                : null;
+        WorkshopShoeSide side = identity != null
+            ? identity.ShoeSide
+            : WorkshopShoeSide.Unspecified;
+        bool stitched = candidate != null &&
+            candidate.name.Contains("StitchUpper", StringComparison.OrdinalIgnoreCase);
+        return $"Oxford_{(stitched ? "StitchUpper" : "GluedUpper")}_{side}";
     }
 
     private bool IsUpperInsideZone()
@@ -1091,13 +1262,45 @@ public sealed class SewingWorkflowManager : MonoBehaviour
 
     private static GameObject FindStitchingUpper()
     {
+        List<GameObject> candidates = FindStitchingUppers();
+        if (candidates.Count > 0)
+            return candidates[0];
+
         foreach (Transform t in FindObjectsByType<Transform>(FindObjectsInactive.Include, FindObjectsSortMode.None))
             if (t != null && t.gameObject.activeInHierarchy &&
                 (t.name.Equals("Oxford_StitchUpper", StringComparison.OrdinalIgnoreCase) ||
-                 t.name.Equals("Oxford_GluedUpper", StringComparison.OrdinalIgnoreCase) ||
+                 t.name.StartsWith("Oxford_GluedUpper", StringComparison.OrdinalIgnoreCase) ||
                  t.name.Contains("Glued Upper Shoe", StringComparison.OrdinalIgnoreCase)))
                 return t.gameObject;
         return null;
+    }
+
+    private static List<GameObject> FindStitchingUppers()
+    {
+        List<GameObject> results = new();
+        foreach (WorkshopTrayItemIdentity identity in
+                 FindObjectsByType<WorkshopTrayItemIdentity>(
+                     FindObjectsInactive.Include,
+                     FindObjectsSortMode.None))
+        {
+            if (identity == null ||
+                identity.Stage != WorkshopTrayItemStage.GluedUpper ||
+                !identity.gameObject.activeInHierarchy)
+            {
+                continue;
+            }
+            results.Add(identity.gameObject);
+        }
+
+        results.Sort((a, b) =>
+        {
+            WorkshopTrayItemIdentity first =
+                a.GetComponent<WorkshopTrayItemIdentity>();
+            WorkshopTrayItemIdentity second =
+                b.GetComponent<WorkshopTrayItemIdentity>();
+            return first.ShoeSide.CompareTo(second.ShoeSide);
+        });
+        return results;
     }
 
     private static Transform FindByName(string name)

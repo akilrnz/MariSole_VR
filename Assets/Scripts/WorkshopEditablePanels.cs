@@ -466,9 +466,6 @@ public sealed class WorkshopEditablePanels : MonoBehaviour
             overallAssessmentPanel.SetActive(false);
         SetWristGuideVisible(false);
         if (feedbackToastPanel != null) feedbackToastPanel.SetActive(false);
-        // Legacy canvases otherwise occupy the same view as the results.
-        foreach (TracingAssessmentPanel legacy in FindObjectsByType<TracingAssessmentPanel>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
-            legacy.gameObject.SetActive(false);
         foreach (CuttingAssessmentPanel legacy in FindObjectsByType<CuttingAssessmentPanel>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
             legacy.gameObject.SetActive(false);
 

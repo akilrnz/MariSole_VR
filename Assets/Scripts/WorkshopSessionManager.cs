@@ -27,7 +27,6 @@ public class WorkshopSessionManager : MonoBehaviour
     private LastingWorkflowManager lastingWorkflowManager;
     private FinishingBoxingWorkflowManager finishingBoxingWorkflowManager;
     private LeatherRespawn leather;
-    private GameObject assessmentPanel;
 
     public IReadOnlyList<ShoeDefinition> AvailableShoes => availableShoes;
     public ShoeDefinition SelectedShoe { get; private set; }
@@ -117,12 +116,14 @@ public class WorkshopSessionManager : MonoBehaviour
         leather = FindFirstObjectByType<LeatherRespawn>(FindObjectsInactive.Include);
         leather?.SetInteractionEnabled(false);
 
-        TracingAssessmentPanel panel =
-            FindFirstObjectByType<TracingAssessmentPanel>(FindObjectsInactive.Include);
-        assessmentPanel = panel != null
-            ? panel.gameObject
-            : TracingAssessmentPanel.CreateDefaultPanel();
-        assessmentPanel?.SetActive(false);
+        // The authored Workshop UI now owns tracing guidance. Remove any old
+        // scene copy that survived an older save or merge so it can never
+        // overlap the new guide panel in Play Mode.
+        foreach (TracingAssessmentPanel legacy in FindObjectsByType<TracingAssessmentPanel>(
+                     FindObjectsInactive.Include,
+                     FindObjectsSortMode.None))
+            if (legacy != null)
+                Destroy(legacy.gameObject);
 
         if (availableShoes.Count == 0)
         {
@@ -187,7 +188,6 @@ public class WorkshopSessionManager : MonoBehaviour
         completedProcesses.Add(WorkshopProcess.Cutting);
         completedProcesses.Add(WorkshopProcess.BondingAndGluing);
         leather?.SetInteractionEnabled(false);
-        assessmentPanel?.SetActive(false);
         eventLogger.Record(
             "StitchingTestStarted",
             $"Started after bonding with {bondedUpper.name} already available.",
@@ -221,9 +221,6 @@ public class WorkshopSessionManager : MonoBehaviour
 
         SelectedShoe = shoe;
         leather?.SetInteractionEnabled(true);
-        assessmentPanel?.SetActive(true);
-        assessmentPanel?.GetComponent<TracingAssessmentPanel>()
-            ?.RefreshForShoe(shoe);
         eventLogger.Record("ShoeSelected", shoe.DisplayName, CurrentProcess);
         ShoeSelected?.Invoke(shoe);
         ChangeProcess(WorkshopProcess.PatternMaking);

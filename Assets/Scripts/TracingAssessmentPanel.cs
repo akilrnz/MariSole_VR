@@ -58,20 +58,8 @@ public class TracingAssessmentPanel : MonoBehaviour
     [Header("Checklist (same order as PatternManager)")]
     [SerializeField] private PatternChecklistEntry[] patternChecklist;
 
-    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
-    private static void EnsurePanelExistsAtRuntime()
-    {
-        if (FindFirstObjectByType<TracingAssessmentPanel>(
-                FindObjectsInactive.Include
-            ) == null &&
-            FindFirstObjectByType<LeatherWorkflow>(
-                FindObjectsInactive.Include
-            ) != null)
-        {
-            CreateDefaultPanel();
-        }
-    }
-
+    // Kept only as a manual legacy factory for old scenes. The Workshop Module
+    // now uses WorkshopEditablePanels and must never auto-create this canvas.
     public static GameObject CreateDefaultPanel()
     {
         TracingAssessmentPanel existing =

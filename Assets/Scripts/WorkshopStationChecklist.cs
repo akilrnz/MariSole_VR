@@ -15,6 +15,7 @@ public sealed class WorkshopStationChecklist : MonoBehaviour
     private readonly TMP_Text[] labels = new TMP_Text[10];
     private readonly Image[] states = new Image[10];
     private WorkshopChecklistBoardMount mount;
+    private Canvas stationCanvas;
     private float nextRefresh;
     private bool cached;
 
@@ -48,6 +49,7 @@ public sealed class WorkshopStationChecklist : MonoBehaviour
             states[i] = rows[i].Find("State")?.GetComponent<Image>();
         }
         mount = GetComponent<WorkshopChecklistBoardMount>() ?? gameObject.AddComponent<WorkshopChecklistBoardMount>();
+        stationCanvas = GetComponent<Canvas>();
         cached = true;
     }
 
@@ -65,6 +67,16 @@ public sealed class WorkshopStationChecklist : MonoBehaviour
             ? WorkshopEditablePanels.Instance.ChecklistProgress : null;
         WorkshopProcess current = Application.isPlaying && WorkshopSessionManager.Instance != null
             ? WorkshopSessionManager.Instance.CurrentProcess : WorkshopProcess.ShoeSelection;
+        bool isCurrentModule = false;
+        foreach (WorkshopProcess process in processes)
+            if (process == current) { isCurrentModule = true; break; }
+        // In Edit Mode every authored checklist stays visible so its layout,
+        // wording, colors, and images can be edited directly in the scene.
+        // At runtime each physical board still shows only the current module.
+        if (stationCanvas != null)
+            stationCanvas.enabled = Application.isPlaying
+                ? isCurrentModule
+                : true;
         int rowIndex = 0, completedCount = 0;
         bool changed = false;
         foreach (WorkshopProcess process in processes)

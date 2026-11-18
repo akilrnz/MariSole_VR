@@ -3,21 +3,37 @@ using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
-[InitializeOnLoad]
 public static class TracingAssessmentPanelSceneBuilder
 {
-    static TracingAssessmentPanelSceneBuilder()
+    [InitializeOnLoadMethod]
+    private static void ScheduleWorkshopCleanup()
     {
-        EditorApplication.delayCall += BuildPanelWhenSceneIsReady;
-        EditorSceneManager.sceneOpened += OnSceneOpened;
+        EditorApplication.delayCall += RemoveLegacyPanelFromWorkshopScene;
     }
 
-    private static void OnSceneOpened(Scene scene, OpenSceneMode mode)
+    private static void RemoveLegacyPanelFromWorkshopScene()
     {
-        EditorApplication.delayCall += BuildPanelWhenSceneIsReady;
+        if (EditorApplication.isPlayingOrWillChangePlaymode)
+            return;
+        Scene scene = SceneManager.GetActiveScene();
+        if (!scene.IsValid() ||
+            !scene.name.Equals("Workshop Module", System.StringComparison.OrdinalIgnoreCase))
+            return;
+        TracingAssessmentPanel[] panels = Object.FindObjectsByType<TracingAssessmentPanel>(
+            FindObjectsInactive.Include,
+            FindObjectsSortMode.None);
+        if (panels.Length == 0)
+            return;
+        foreach (TracingAssessmentPanel panel in panels)
+            if (panel != null)
+                Object.DestroyImmediate(panel.gameObject);
+        EditorSceneManager.MarkSceneDirty(scene);
+        EditorSceneManager.SaveScene(scene);
+        Debug.Log($"Removed {panels.Length} legacy Tracing Assessment Canvas object(s) from Workshop Module.");
     }
 
-    private static void BuildPanelWhenSceneIsReady()
+    [MenuItem("MariSole/UI/Remove Legacy Tracing Assessment Canvas")]
+    public static void RemoveLegacyPanel()
     {
         if (EditorApplication.isPlayingOrWillChangePlaymode)
         {
@@ -25,29 +41,19 @@ public static class TracingAssessmentPanelSceneBuilder
         }
 
         Scene scene = SceneManager.GetActiveScene();
-        if (!scene.IsValid() || scene.name != "WorkShop SImulation Module")
+        if (!scene.IsValid())
         {
             return;
         }
 
-        if (Object.FindFirstObjectByType<TracingAssessmentPanel>(
-                FindObjectsInactive.Include
-            ) != null ||
-            Object.FindFirstObjectByType<LeatherWorkflow>(
-                FindObjectsInactive.Include
-            ) == null)
-        {
-            return;
-        }
-
-        GameObject panel = TracingAssessmentPanel.CreateDefaultPanel();
-        Undo.RegisterCreatedObjectUndo(panel, "Create tracing assessment panel");
+        TracingAssessmentPanel[] panels = Object.FindObjectsByType<TracingAssessmentPanel>(
+            FindObjectsInactive.Include,
+            FindObjectsSortMode.None);
+        foreach (TracingAssessmentPanel panel in panels)
+            if (panel != null)
+                Undo.DestroyObjectImmediate(panel.gameObject);
         EditorSceneManager.MarkSceneDirty(scene);
-        Selection.activeGameObject = panel;
-
-        Debug.Log(
-            "Created Tracing Assessment Canvas in WorkShop SImulation Module. " +
-            "Save the scene to keep it."
-        );
+        Debug.Log($"Removed {panels.Length} legacy Tracing Assessment Canvas object(s). " +
+                  "Workshop UI Authoring now owns guidance and assessment display.");
     }
 }

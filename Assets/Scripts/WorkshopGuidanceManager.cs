@@ -53,7 +53,6 @@ public sealed class WorkshopGuidanceManager : MonoBehaviour
 
     private WorkshopSessionManager session;
     private WorkshopAssistantAnchor assistantAnchor;
-    private TracingAssessmentPanel tracingPanel;
     private LeatherRespawn leather;
     private LeatherWorkflow leatherWorkflow;
     private AudioSource voiceSource;
@@ -74,7 +73,6 @@ public sealed class WorkshopGuidanceManager : MonoBehaviour
 
         session = WorkshopSessionManager.Instance ??
                   FindFirstObjectByType<WorkshopSessionManager>(FindObjectsInactive.Include);
-        tracingPanel = FindFirstObjectByType<TracingAssessmentPanel>(FindObjectsInactive.Include);
         leatherWorkflow = FindFirstObjectByType<LeatherWorkflow>(FindObjectsInactive.Include);
         leather = leatherWorkflow != null ? leatherWorkflow.leather :
             FindFirstObjectByType<LeatherRespawn>(FindObjectsInactive.Include);
@@ -93,7 +91,6 @@ public sealed class WorkshopGuidanceManager : MonoBehaviour
     {
         session ??= WorkshopSessionManager.Instance ??
                     FindFirstObjectByType<WorkshopSessionManager>(FindObjectsInactive.Include);
-        tracingPanel ??= FindFirstObjectByType<TracingAssessmentPanel>(FindObjectsInactive.Include);
         leatherWorkflow ??= FindFirstObjectByType<LeatherWorkflow>(FindObjectsInactive.Include);
         leather ??= leatherWorkflow != null ? leatherWorkflow.leather :
             FindFirstObjectByType<LeatherRespawn>(FindObjectsInactive.Include);
@@ -409,10 +406,6 @@ public sealed class WorkshopGuidanceManager : MonoBehaviour
 
     private void AttachAssistantPanels()
     {
-        tracingPanel ??= FindFirstObjectByType<TracingAssessmentPanel>(FindObjectsInactive.Include);
-        if (tracingPanel != null)
-            assistantAnchor.AttachPanel(tracingPanel.transform);
-
         CuttingAssessmentPanel cuttingPanel =
             FindFirstObjectByType<CuttingAssessmentPanel>(FindObjectsInactive.Include);
         if (cuttingPanel != null)
@@ -442,11 +435,10 @@ public sealed class WorkshopGuidanceManager : MonoBehaviour
         if (!guidedMode)
             return;
 
-        tracingPanel ??= FindFirstObjectByType<TracingAssessmentPanel>(FindObjectsInactive.Include);
-        if (WorkshopEditablePanels.TryShowGuide("WORKSHOP GUIDE", session?.SelectedShoe?.DisplayName ?? "", instruction))
-            tracingPanel?.SetGuidancePrompt("");
-        else
-            tracingPanel?.SetGuidancePrompt(instruction);
+        WorkshopEditablePanels.TryShowGuide(
+            "WORKSHOP GUIDE",
+            session?.SelectedShoe?.DisplayName ?? "",
+            instruction);
     }
 
     private void PlayVoice(AudioClip clip)

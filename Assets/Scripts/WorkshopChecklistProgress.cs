@@ -43,14 +43,16 @@ public sealed class WorkshopChecklistProgress
         },
         WorkshopProcess.BondingAndGluing => new[]
         {
-            "Place the pattern pieces in order", "Apply Rugby to all required glue zones",
-            "Assemble the glued upper"
+            "Place the first upper's pieces in order", "Glue and assemble the first upper",
+            "Set the first upper aside", "Glue and assemble the second upper",
+            "Place both glued uppers in the PatternTray",
+            "Deliver the tray to the stitching table"
         },
         WorkshopProcess.Stitching => new[]
         {
-            "Place the upper at the sewing station", "Install the thread spool",
-            "Pass the first seam", "Pass the second seam", "Pass the vertical seam",
-            "Release the completed stitched upper"
+            "Stitch the first upper", "Place the first stitched upper in the tray",
+            "Stitch the second upper", "Place the second stitched upper in the tray",
+            "Deliver the tray to the lasting table"
         },
         WorkshopProcess.Lasting => new[]
         {
@@ -113,14 +115,20 @@ public sealed class WorkshopChecklistProgress
                 },
                 WorkshopProcess.BondingAndGluing => eventType switch
                 {
-                    "GlueZoneActivated" => 1, "GlueApplicationCompleted" => 2,
-                    "BondingFlowCompleted" => 3, _ => previous
+                    "GlueZoneActivated" => 1,
+                    "FirstGluedUpperCompleted" => 2,
+                    "FirstGluedUpperSetAside" => 3,
+                    "BondedUpperReadyForTray" => 4,
+                    "BondedUpperPlacedInTray" => 5,
+                    "StitchingTrayDelivered" => 6, _ => previous
                 },
                 WorkshopProcess.Stitching => eventType switch
                 {
-                    "SewingUpperPlaced" => 1, "SewingSpoolInstalled" => 2,
-                    "StitchingFirstSeamCompleted" => 3, "StitchingSecondSeamCompleted" => 4,
-                    "StitchingVerticalSeamCompleted" => 5, "StitchingWorkflowCompleted" => 6, _ => previous
+                    "FirstStitchedUpperReady" => 1,
+                    "FirstStitchedUpperPlacedInTray" => 2,
+                    "SecondStitchedUpperReady" => 3,
+                    "SecondStitchedUpperPlacedInTray" => 4,
+                    "LastingTrayDelivered" => 5, _ => previous
                 },
                 WorkshopProcess.Lasting => eventType switch
                 {
@@ -162,8 +170,12 @@ public sealed class WorkshopStationChecklistDefinition
 
     public static IReadOnlyList<WorkshopStationChecklistDefinition> Stations { get; } = Array.AsReadOnly(new[]
     {
-        new WorkshopStationChecklistDefinition("PATTERN & CUTTING CHECKBOARD", "PATTERN & CUTTING",
-            WorkshopProcess.PatternMaking, WorkshopProcess.Cutting),
+        // Both views use the existing physical board, but they are separate
+        // canvases. WorkshopStationChecklist displays only the current module.
+        new WorkshopStationChecklistDefinition("PATTERN & CUTTING CHECKBOARD", "TRACING",
+            WorkshopProcess.PatternMaking),
+        new WorkshopStationChecklistDefinition("PATTERN & CUTTING CHECKBOARD", "CUTTING",
+            WorkshopProcess.Cutting),
         new WorkshopStationChecklistDefinition("BONDING AND GLUING CHECKBOARD", "BONDING & GLUING",
             WorkshopProcess.BondingAndGluing),
         new WorkshopStationChecklistDefinition("STITCHING CHECKBOARD", "STITCHING", WorkshopProcess.Stitching),

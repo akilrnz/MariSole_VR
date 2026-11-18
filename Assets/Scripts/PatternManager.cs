@@ -150,6 +150,7 @@ public class PatternManager : MonoBehaviour
         tracingStarted = false;
         ConfigureCompletionManagers(shoe);
         InitializePatternSet();
+        // Keep the configured pattern set hidden until the leather is snapped.
         SetPatternMeshRenderersVisible(false);
         Debug.Log(
             $"Loaded {patternGroups.Length} tracing pattern(s) for " +
@@ -259,6 +260,17 @@ public class PatternManager : MonoBehaviour
         return true;
     }
 
+    public void PrepareVisualsForCutting()
+    {
+        // Cutting uses only the completed traced lines. Hide the authored
+        // pattern meshes and every remaining trace point so they do not cover
+        // the white/yellow/green cutting guidance.
+        foreach (GameObject tracePointGroup in patternGroups)
+            if (tracePointGroup != null)
+                tracePointGroup.SetActive(false);
+        SetPatternMeshRenderersVisible(false);
+    }
+
     public void PrepareCutPiecesForHandoff()
     {
         if (configuredShoe == null)
@@ -294,7 +306,27 @@ public class PatternManager : MonoBehaviour
                 $"{configuredShoe.ShoeId}_{patternId}",
                 cutPieceMaterial
             );
+
+            WorkshopTrayItemIdentity identity =
+                manager.GetComponent<WorkshopTrayItemIdentity>() ??
+                manager.gameObject.AddComponent<WorkshopTrayItemIdentity>();
+            identity.Configure(
+                configuredShoe.ShoeId,
+                ResolvePatternSide(manager.gameObject.name),
+                WorkshopTrayItemStage.CutPiece);
         }
+    }
+
+    private static WorkshopShoeSide ResolvePatternSide(string objectName)
+    {
+        if (!string.IsNullOrWhiteSpace(objectName) &&
+            (objectName.Contains("(1)", StringComparison.OrdinalIgnoreCase) ||
+             objectName.Contains("right", StringComparison.OrdinalIgnoreCase)))
+        {
+            return WorkshopShoeSide.Right;
+        }
+
+        return WorkshopShoeSide.Left;
     }
 
     private Material ResolveCutPieceMaterial()
@@ -676,4 +708,5 @@ public class PatternManager : MonoBehaviour
 
         return true;
     }
+
 }

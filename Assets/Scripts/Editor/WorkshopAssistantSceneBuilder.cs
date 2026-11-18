@@ -55,19 +55,6 @@ public static class WorkshopAssistantSceneBuilder
         Transform panelMount = anchor.PanelMount;
         panelMount.localPosition = new Vector3(0.65f, -0.10f, 1.10f);
 
-        TracingAssessmentPanel tracingPanel =
-            Object.FindFirstObjectByType<TracingAssessmentPanel>(
-                FindObjectsInactive.Include);
-        if (tracingPanel != null)
-        {
-            Undo.SetTransformParent(
-                tracingPanel.transform,
-                panelMount,
-                "Attach tracing panel to assistant");
-            tracingPanel.transform.localPosition = Vector3.zero;
-            tracingPanel.transform.localRotation = Quaternion.identity;
-        }
-
         EditorSceneManager.MarkSceneDirty(scene);
         Selection.activeGameObject = root;
         EditorGUIUtility.PingObject(root);

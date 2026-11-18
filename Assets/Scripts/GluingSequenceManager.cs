@@ -8,12 +8,21 @@ using UnityEngine.XR.Interaction.Toolkit.Interactables;
 [DisallowMultipleComponent]
 public sealed class GluingSequenceManager : MonoBehaviour
 {
+    private sealed class UpperBatch
+    {
+        public WorkshopShoeSide Side;
+        public readonly List<CutPatternPiece> Pieces = new();
+        public readonly List<string> Names = new();
+    }
+
     private const string EditableGuideRootName =
         "Editable Pattern Placement Guides";
 
     private readonly List<CutPatternPiece> orderedPieces = new();
     private readonly List<string> orderedNames = new();
     private readonly List<GluingPatternSlot> slots = new();
+    private readonly List<UpperBatch> upperBatches = new();
+    private readonly List<GameObject> completedGluedUppers = new();
 
     private WorkshopSessionManager session;
     private CuttingAssessmentPanel assistantPanel;
@@ -32,6 +41,10 @@ public sealed class GluingSequenceManager : MonoBehaviour
     private Renderer assemblyGuide;
     private float completedGlueCoverageTotal;
     private int completedGlueZoneCount;
+    private int activeUpperBatchIndex;
+    private BoxCollider upperSetAsideZone;
+    private Renderer upperSetAsideGuide;
+    private WorkshopTrayAccessory pendingSetAsideUpper;
 
     public void Configure(WorkshopSessionManager owner)
     {
@@ -59,6 +72,7 @@ public sealed class GluingSequenceManager : MonoBehaviour
             session.ProcessChanged -= OnProcessChanged;
         UnsubscribeActiveGlueZone();
         ClearAssemblyTarget();
+        ClearUpperSetAsideZone();
     }
 
     private void OnProcessChanged(WorkshopProcess process)
@@ -118,39 +132,92 @@ public sealed class GluingSequenceManager : MonoBehaviour
     {
         orderedPieces.Clear();
         orderedNames.Clear();
+        upperBatches.Clear();
+        completedGluedUppers.Clear();
+        activeUpperBatchIndex = 0;
 
-        Dictionary<string, CutPatternPiece> piecesById =
-            new(StringComparer.OrdinalIgnoreCase);
-        foreach (CutPatternPiece piece in tray.GetComponentsInChildren<CutPatternPiece>(true))
+        CutPatternPiece[] trayPieces =
+            tray.GetComponentsInChildren<CutPatternPiece>(true);
+        foreach (CutPatternPiece piece in trayPieces)
+            piece?.SetGluingSelectionEnabled(false);
+
+        foreach (WorkshopShoeSide side in new[]
+                 { WorkshopShoeSide.Left, WorkshopShoeSide.Right })
         {
-            if (piece != null && !string.IsNullOrWhiteSpace(piece.PatternId))
-                piecesById[piece.PatternId] = piece;
-        }
-
-        foreach (ShoePatternDefinition pattern in shoe.Patterns)
-        {
-            if (pattern == null)
-                continue;
-
-            string stableId = $"{shoe.ShoeId}_{pattern.PatternId}";
-            if (!piecesById.TryGetValue(stableId, out CutPatternPiece piece))
+            List<CutPatternPiece> sidePieces = new();
+            foreach (CutPatternPiece piece in trayPieces)
             {
-                Debug.LogError(
-                    $"Gluing placement is missing cut piece '{stableId}'.",
-                    this);
-                assistantPanel ??= CuttingAssessmentPanel.Create();
-                assistantPanel.ShowHandoff(
-                    "GLUING SETUP INCOMPLETE",
-                    $"Missing pattern: <b>{pattern.DisplayName}</b>",
-                    "Check that every selected-shoe pattern was traced, cut, and placed in the tray.");
-                return false;
+                if (piece == null)
+                    continue;
+                WorkshopTrayItemIdentity identity =
+                    piece.GetComponent<WorkshopTrayItemIdentity>();
+                WorkshopShoeSide pieceSide = identity != null
+                    ? identity.ShoeSide
+                    : InferSideFromName(piece.name);
+                if (pieceSide == side)
+                    sidePieces.Add(piece);
             }
 
-            orderedPieces.Add(piece);
-            orderedNames.Add(pattern.DisplayName);
+            if (sidePieces.Count == 0)
+                continue;
+
+            UpperBatch batch = new() { Side = side };
+            HashSet<CutPatternPiece> used = new();
+            foreach (ShoePatternDefinition pattern in shoe.Patterns)
+            {
+                if (pattern == null)
+                    continue;
+                string stableId = $"{shoe.ShoeId}_{pattern.PatternId}";
+                CutPatternPiece match = sidePieces.Find(piece =>
+                    !used.Contains(piece) &&
+                    string.Equals(
+                        piece.PatternId,
+                        stableId,
+                        StringComparison.OrdinalIgnoreCase));
+                if (match == null)
+                {
+                    Debug.LogError(
+                        $"The {side} upper is missing cut piece '{stableId}'.",
+                        this);
+                    assistantPanel ??= CuttingAssessmentPanel.Create();
+                    assistantPanel.ShowHandoff(
+                        "GLUING SETUP INCOMPLETE",
+                        $"The {side} set is missing <b>{pattern.DisplayName}</b>.",
+                        "Trace, cut, and collect every Left and Right pattern before bonding.");
+                    return false;
+                }
+
+                used.Add(match);
+                batch.Pieces.Add(match);
+                batch.Names.Add(pattern.DisplayName);
+            }
+            upperBatches.Add(batch);
         }
 
+        if (upperBatches.Count == 0)
+            return false;
+
+        LoadUpperBatch(0);
         return orderedPieces.Count > 0;
+    }
+
+    private void LoadUpperBatch(int index)
+    {
+        orderedPieces.Clear();
+        orderedNames.Clear();
+        if (index < 0 || index >= upperBatches.Count)
+            return;
+        orderedPieces.AddRange(upperBatches[index].Pieces);
+        orderedNames.AddRange(upperBatches[index].Names);
+    }
+
+    private static WorkshopShoeSide InferSideFromName(string objectName)
+    {
+        return !string.IsNullOrWhiteSpace(objectName) &&
+               (objectName.Contains("(1)", StringComparison.OrdinalIgnoreCase) ||
+                objectName.Contains("right", StringComparison.OrdinalIgnoreCase))
+            ? WorkshopShoeSide.Right
+            : WorkshopShoeSide.Left;
     }
 
     private Transform FindOrCreateWorkSurface(Transform tray)
@@ -161,8 +228,9 @@ public sealed class GluingSequenceManager : MonoBehaviour
 
         GameObject surfaceObject = new("Gluing Work Surface");
         Transform surface = surfaceObject.transform;
-        GluingTableTrayZone zone = FindFirstObjectByType<GluingTableTrayZone>(
-            FindObjectsInactive.Include);
+        GluingTableTrayZone zone =
+            GameObject.Find("GluingTableTrayZone")?
+                .GetComponent<GluingTableTrayZone>();
         Transform reference = zone != null ? zone.transform : tray;
         surface.SetPositionAndRotation(
             reference.position + reference.right * 0.75f,
@@ -1021,13 +1089,52 @@ public sealed class GluingSequenceManager : MonoBehaviour
 
     private void CompleteBondingSequence()
     {
+        if (activeAssemblyOutput == null ||
+            activeUpperBatchIndex >= upperBatches.Count)
+        {
+            FailAssemblyStep("The completed glued upper could not be found.");
+            return;
+        }
+
+        WorkshopShoeSide completedSide =
+            upperBatches[activeUpperBatchIndex].Side;
+        WorkshopTrayAccessory completedAccessory =
+            ConfigureCompletedUpper(activeAssemblyOutput, completedSide);
+        if (!completedGluedUppers.Contains(activeAssemblyOutput))
+            completedGluedUppers.Add(activeAssemblyOutput);
+
+        bool hasAnotherUpper =
+            activeUpperBatchIndex + 1 < upperBatches.Count;
+        if (hasAnotherUpper)
+        {
+            session?.RecordEvent(
+                "FirstGluedUpperCompleted",
+                $"Completed the {completedSide} glued upper.");
+            BeginUpperSetAside(activeAssemblyOutput, completedAccessory);
+            return;
+        }
+
+        PatternTray tray = FindFirstObjectByType<PatternTray>(
+            FindObjectsInactive.Include);
+        StitchingTableTrayZone stitchingZone =
+            FindFirstObjectByType<StitchingTableTrayZone>(
+                FindObjectsInactive.Include);
+
+        foreach (GameObject upper in completedGluedUppers)
+        {
+            XRGrabInteractable grab =
+                upper != null ? upper.GetComponent<XRGrabInteractable>() : null;
+            if (grab != null)
+                grab.enabled = true;
+        }
+
         assistantPanel?.ShowHandoff(
-            "STEP 8 OF 8 - GLUED UPPER COMPLETE",
-            "The Oxford Glued Upper is ready.",
-            "Grab the Oxford Glued Upper and bring it to the sewing machine.");
+            "BOTH GLUED UPPERS COMPLETE",
+            "The Left and Right Oxford Glued Uppers are ready.",
+            "Place both uppers in the PatternTray, then carry the tray to the highlighted zone on the Stitching Table.");
         session?.RecordEvent(
-            "BondingFlowCompleted",
-            "Completed Oxford bonding Steps 4-8 and produced the Glued Upper.");
+            "BondedUpperReadyForTray",
+            $"Completed {completedGluedUppers.Count} Oxford glued upper(s) for tray transfer.");
         float bondingScore = completedGlueZoneCount > 0
             ? completedGlueCoverageTotal / completedGlueZoneCount
             : 100f;
@@ -1035,9 +1142,177 @@ public sealed class GluingSequenceManager : MonoBehaviour
             WorkshopProcess.BondingAndGluing,
             bondingScore,
             $"Average required glue-zone coverage {bondingScore:0.0}% across {completedGlueZoneCount} zone(s).");
-        session?.TryCompleteCurrentProcess(
-            true,
-            "All Oxford bonding and gluing steps were completed.");
+        if (tray == null || stitchingZone == null)
+        {
+            Debug.LogError(
+                "Bonding handoff requires PatternTray and StitchingTableTrayZone.",
+                this);
+            assistantPanel?.ShowHandoff(
+                "TRAY HANDOFF SETUP INCOMPLETE",
+                "PatternTray or StitchingTableTrayZone is missing.",
+                "Check both objects in the Workshop Module hierarchy.");
+            return;
+        }
+
+        tray.PrepareForNextDelivery();
+        stitchingZone.SetRequiredGluedUpperCount(completedGluedUppers.Count);
+        stitchingZone.SetReady(true);
+    }
+
+    private WorkshopTrayAccessory ConfigureCompletedUpper(
+        GameObject upper,
+        WorkshopShoeSide side)
+    {
+        upper.name = $"Oxford_GluedUpper_{side}";
+        WorkshopTrayItemIdentity identity =
+            upper.GetComponent<WorkshopTrayItemIdentity>() ??
+            upper.AddComponent<WorkshopTrayItemIdentity>();
+        identity.Configure(
+            session?.SelectedShoe?.ShoeId,
+            side,
+            WorkshopTrayItemStage.GluedUpper);
+
+        XRGrabInteractable grab = upper.GetComponent<XRGrabInteractable>();
+        WorkshopTrayAccessory accessory =
+            upper.GetComponent<WorkshopTrayAccessory>() ??
+            upper.AddComponent<WorkshopTrayAccessory>();
+        accessory.Configure(grab);
+        return accessory;
+    }
+
+    private void BeginUpperSetAside(
+        GameObject completedUpper,
+        WorkshopTrayAccessory accessory)
+    {
+        ClearUpperSetAsideZone();
+        if (completedUpper == null || accessory == null || assemblySurface == null)
+        {
+            FailAssemblyStep("The first upper cannot be prepared for set-aside.");
+            return;
+        }
+
+        GameObject zoneObject = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        zoneObject.name = "First Glued Upper Set Aside Zone";
+        zoneObject.transform.SetPositionAndRotation(
+            assemblySurface.position + assemblySurface.right * 0.48f +
+                assemblySurface.up * 0.08f,
+            assemblySurface.rotation);
+        zoneObject.transform.localScale = new Vector3(0.42f, 0.16f, 0.34f);
+        upperSetAsideZone = zoneObject.GetComponent<BoxCollider>();
+        upperSetAsideZone.isTrigger = true;
+        upperSetAsideGuide = zoneObject.GetComponent<Renderer>();
+        GluingPatternSlot.SetGuideColor(
+            upperSetAsideGuide,
+            new Color(0.10f, 1f, 0.28f, 0.45f));
+
+        pendingSetAsideUpper = accessory;
+        pendingSetAsideUpper.Released -= OnSetAsideUpperReleased;
+        pendingSetAsideUpper.Released += OnSetAsideUpperReleased;
+        assistantPanel?.ShowHandoff(
+            "FIRST GLUED UPPER COMPLETE",
+            "Set the completed upper aside before assembling the second shoe.",
+            "Grab the upper and release it inside the highlighted green set-aside zone.");
+    }
+
+    private void OnSetAsideUpperReleased(WorkshopTrayAccessory accessory)
+    {
+        if (accessory != pendingSetAsideUpper || pendingAssemblyAdvance != null)
+            return;
+        pendingAssemblyAdvance = StartCoroutine(
+            EvaluateUpperSetAsideAfterRelease(accessory));
+    }
+
+    private IEnumerator EvaluateUpperSetAsideAfterRelease(
+        WorkshopTrayAccessory accessory)
+    {
+        yield return null;
+        if (accessory == null || accessory.IsHeld || upperSetAsideZone == null)
+        {
+            pendingAssemblyAdvance = null;
+            yield break;
+        }
+
+        bool inside = false;
+        foreach (Renderer renderer in accessory.GetComponentsInChildren<Renderer>(true))
+        {
+            if (renderer != null && renderer.enabled &&
+                upperSetAsideZone.bounds.Intersects(renderer.bounds))
+            {
+                inside = true;
+                break;
+            }
+        }
+
+        if (!inside)
+        {
+            GluingPatternSlot.SetGuideColor(
+                upperSetAsideGuide,
+                new Color(1f, 0.18f, 0.12f, 0.55f));
+            assistantPanel?.ShowHandoff(
+                "PLACE THE UPPER IN THE GREEN ZONE",
+                "The first upper is not yet in its set-aside area.",
+                "Move it inside the highlighted zone and release Grip.");
+            yield return new WaitForSeconds(0.45f);
+            if (upperSetAsideGuide != null)
+                GluingPatternSlot.SetGuideColor(
+                    upperSetAsideGuide,
+                    new Color(0.10f, 1f, 0.28f, 0.45f));
+            pendingAssemblyAdvance = null;
+            yield break;
+        }
+
+        GameObject firstUpper = accessory.gameObject;
+        SnapUpperToSetAside(firstUpper);
+        XRGrabInteractable grab = firstUpper.GetComponent<XRGrabInteractable>();
+        if (grab != null)
+            grab.enabled = false;
+
+        session?.RecordEvent(
+            "FirstGluedUpperSetAside",
+            "The first glued upper was placed in the set-aside zone.");
+        ClearUpperSetAsideZone();
+        activeAssemblyOutput = null;
+        activeUpperBatchIndex++;
+        LoadUpperBatch(activeUpperBatchIndex);
+        activeIndex = 0;
+        assemblyStepIndex = 0;
+        BuildSlots();
+        pendingAssemblyAdvance = null;
+        ActivateCurrentStep();
+        assistantPanel?.ShowHandoff(
+            "START THE SECOND UPPER",
+            "The first upper is safely set aside.",
+            "Take the highlighted pieces for the second upper from the tray and repeat the bonding sequence.");
+    }
+
+    private void SnapUpperToSetAside(GameObject upper)
+    {
+        if (upper == null || upperSetAsideZone == null)
+            return;
+        upper.transform.SetPositionAndRotation(
+            upperSetAsideZone.bounds.center,
+            assemblySurface.rotation);
+        if (!TryGetRendererBounds(upper.transform, out Bounds bounds))
+            return;
+        upper.transform.position += assemblySurface.up *
+            (Vector3.Dot(upperSetAsideZone.bounds.min, assemblySurface.up) -
+             Vector3.Dot(bounds.min, assemblySurface.up) + 0.004f);
+    }
+
+    private void ClearUpperSetAsideZone()
+    {
+        if (pendingSetAsideUpper != null)
+            pendingSetAsideUpper.Released -= OnSetAsideUpperReleased;
+        pendingSetAsideUpper = null;
+        upperSetAsideGuide = null;
+        if (upperSetAsideZone == null)
+            return;
+        GameObject zoneObject = upperSetAsideZone.gameObject;
+        upperSetAsideZone = null;
+        if (Application.isPlaying)
+            Destroy(zoneObject);
+        else
+            DestroyImmediate(zoneObject);
     }
 
     private void FailAssemblyStep(string reason)
