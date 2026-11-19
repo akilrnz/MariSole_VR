@@ -1121,17 +1121,17 @@ public sealed class SewingWorkflowManager : MonoBehaviour
             "StitchingWorkflowCompleted",
             $"Both Oxford stitched uppers were returned to the PatternTray.");
 
-        LastingTableTrayZone lastingZone =
-            FindFirstObjectByType<LastingTableTrayZone>(FindObjectsInactive.Include);
+        LastingTrayPlacement lastingZone =
+            FindFirstObjectByType<LastingTrayPlacement>(FindObjectsInactive.Include);
         if (handoffTray == null || lastingZone == null)
         {
             Debug.LogError(
-                "Stitching handoff requires PatternTray and LastingTableTrayZone.",
+                "Stitching handoff requires PatternTray and the GreenGuide (1) lasting placement.",
                 this);
             panel?.ShowHandoff(
                 "LASTING HANDOFF SETUP INCOMPLETE",
-                "PatternTray or LastingTableTrayZone is missing.",
-                "Check the Lasting Table handoff zone in the Workshop Module scene.");
+                "PatternTray or its GreenGuide (1) placement is missing.",
+                "Check GreenGuide (1) under StitchingTableTrayZone in the Workshop Module scene.");
             return;
         }
 
@@ -1142,7 +1142,7 @@ public sealed class SewingWorkflowManager : MonoBehaviour
         panel?.ShowHandoff(
             "MOVE BOTH UPPERS TO LASTING",
             "Both stitched uppers are inside the PatternTray.",
-            "Pick up the tray and place it in the highlighted zone on the Lasting Table.");
+            "Pick up the tray, place it at GreenGuide (1) in the stitching area, and release it to start lasting.");
     }
 
     private static string GetWorkingUpperName(GameObject candidate)

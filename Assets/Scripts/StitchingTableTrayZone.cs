@@ -35,7 +35,8 @@ public sealed class StitchingTableTrayZone : MonoBehaviour
 
         foreach (Renderer guideRenderer in guideRenderers)
             if (guideRenderer != null)
-                guideRenderer.enabled = value;
+                // Keep the authored outline visible; readiness controls tray acceptance.
+                guideRenderer.enabled = value || guideRenderer.transform != transform;
     }
 
     public void SetRequiredGluedUpperCount(int requiredCount)

@@ -52,7 +52,7 @@ public sealed class WorkshopChecklistProgress
         {
             "Stitch the first upper", "Place the first stitched upper in the tray",
             "Stitch the second upper", "Place the second stitched upper in the tray",
-            "Deliver the tray to the lasting table"
+            "Place the tray at GreenGuide (1)"
         },
         WorkshopProcess.Lasting => new[]
         {

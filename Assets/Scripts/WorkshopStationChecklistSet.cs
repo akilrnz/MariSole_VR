@@ -33,7 +33,7 @@ public sealed class WorkshopStationChecklistSet : MonoBehaviour
         set.EnsurePanels();
         UnityEditor.EditorUtility.SetDirty(set);
         UnityEditor.SceneManagement.EditorSceneManager.MarkSceneDirty(scene);
-        UnityEditor.SceneManagement.EditorSceneManager.SaveScene(scene);
+        // Leave saving to the user; script reloads must not save unrelated scene edits.
     }
 #endif
 

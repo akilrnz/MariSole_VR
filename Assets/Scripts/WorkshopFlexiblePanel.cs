@@ -191,6 +191,7 @@ public sealed class WorkshopFlexiblePanel : MonoBehaviour
             Image image = background.GetComponent<Image>();
             if (image != null) { image.sprite = null; image.color = Brown; image.raycastTarget = false; }
             var rect = (RectTransform)background;
+            ResetLayoutTransform(rect);
             rect.anchorMin = Vector2.zero; rect.anchorMax = Vector2.one;
             rect.offsetMin = Vector2.zero; rect.offsetMax = Vector2.zero;
             ThinOutline(background.gameObject);
@@ -230,11 +231,23 @@ public sealed class WorkshopFlexiblePanel : MonoBehaviour
 
     private static void Place(RectTransform rect, float x, float y, float width, float height)
     {
+        ResetLayoutTransform(rect);
         rect.anchorMin = rect.anchorMax = new Vector2(0f, 1f);
         rect.pivot = new Vector2(0f, 1f);
         rect.anchoredPosition = new Vector2(x, -y);
         rect.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, width);
         rect.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, height);
+    }
+
+    // Child flips move top-left anchored content outside its card. The board
+    // mount owns facing; layout elements share the canvas coordinate system.
+    private static void ResetLayoutTransform(RectTransform rect)
+    {
+        rect.localRotation = Quaternion.identity;
+        rect.localScale = Vector3.one;
+        Vector3 position = rect.localPosition;
+        position.z = 0f;
+        rect.localPosition = position;
     }
 
     private static void ThinOutline(GameObject target)

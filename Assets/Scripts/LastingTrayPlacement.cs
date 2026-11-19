@@ -4,13 +4,14 @@ using UnityEngine;
 
 [DisallowMultipleComponent]
 [RequireComponent(typeof(Collider))]
-public sealed class LastingTableTrayZone : MonoBehaviour
+public sealed class LastingTrayPlacement : MonoBehaviour
 {
     [SerializeField] private Transform snapPoint;
     [SerializeField] private Renderer greenGuide;
 
     private readonly List<Renderer> guideRenderers = new();
     private PatternTray trayInside;
+    private readonly HashSet<Collider> trayColliders = new();
     private int requiredStitchedUpperCount = 2;
     private bool ready;
     private bool completed;
@@ -19,6 +20,7 @@ public sealed class LastingTableTrayZone : MonoBehaviour
     {
         Collider zone = GetComponent<Collider>();
         zone.isTrigger = true;
+        ConfigureGuideArea();
         EnsureSnapPoint(zone);
         CacheGuides();
         if (Application.isPlaying)
@@ -32,6 +34,43 @@ public sealed class LastingTableTrayZone : MonoBehaviour
         SetReady(false);
     }
 
+    // The authored rectangle owns the target, so moving it moves the handoff too.
+    public void ConfigureGuideArea()
+    {
+        BoxCollider zone = GetComponent<BoxCollider>();
+        if (zone == null) return;
+        Bounds area = default;
+        bool found = false;
+        foreach (Transform child in transform)
+        {
+            if (!child.name.StartsWith("GreenGuide")) continue;
+            Renderer outline = child.GetComponent<Renderer>();
+            if (outline == null) continue;
+            if (greenGuide == null) greenGuide = outline;
+            Bounds mesh = outline.localBounds;
+            for (int i = 0; i < 8; i++)
+            {
+                Vector3 corner = mesh.center + Vector3.Scale(mesh.extents,
+                    new Vector3((i & 1) == 0 ? -1f : 1f,
+                        (i & 2) == 0 ? -1f : 1f, (i & 4) == 0 ? -1f : 1f));
+                Vector3 point = transform.InverseTransformPoint(outline.transform.TransformPoint(corner));
+                if (!found) { area = new Bounds(point, Vector3.zero); found = true; }
+                else area.Encapsulate(point);
+            }
+        }
+        if (!found) return;
+        Vector3 lift = transform.InverseTransformVector(Vector3.up * 0.06f);
+        zone.center = area.center + lift;
+        zone.size = area.size + new Vector3(Mathf.Abs(lift.x), Mathf.Abs(lift.y), Mathf.Abs(lift.z)) * 2f;
+        zone.isTrigger = true;
+        EnsureSnapPoint(zone);
+        snapPoint.position = transform.TransformPoint(area.center);
+        Vector3 forward = Vector3.ProjectOnPlane(transform.forward, Vector3.up);
+        if (forward.sqrMagnitude < 0.001f)
+            forward = Vector3.ProjectOnPlane(transform.right, Vector3.up);
+        snapPoint.rotation = Quaternion.LookRotation(forward.normalized, Vector3.up);
+    }
+
     public void SetRequiredStitchedUpperCount(int requiredCount) =>
         requiredStitchedUpperCount = Mathf.Max(1, requiredCount);
 
@@ -42,7 +81,8 @@ public sealed class LastingTableTrayZone : MonoBehaviour
             completed = false;
         foreach (Renderer guide in guideRenderers)
             if (guide != null)
-                guide.enabled = value;
+                // Keep the authored outline visible; readiness controls tray acceptance.
+                guide.enabled = value || guide.transform != transform;
     }
 
     private void OnTriggerEnter(Collider other)
@@ -50,7 +90,13 @@ public sealed class LastingTableTrayZone : MonoBehaviour
         PatternTray tray = other.GetComponentInParent<PatternTray>();
         if (tray == null)
             return;
+        if (trayInside != null && trayInside != tray)
+        {
+            trayInside.Released -= OnTrayReleased;
+            trayColliders.Clear();
+        }
         trayInside = tray;
+        trayColliders.Add(other);
         trayInside.Released -= OnTrayReleased;
         trayInside.Released += OnTrayReleased;
         TryComplete();
@@ -59,8 +105,10 @@ public sealed class LastingTableTrayZone : MonoBehaviour
     private void OnTriggerExit(Collider other)
     {
         PatternTray tray = other.GetComponentInParent<PatternTray>();
-        if (tray != trayInside)
+        if (tray == null || tray != trayInside)
             return;
+        trayColliders.Remove(other);
+        if (trayColliders.Count > 0) return;
         trayInside.Released -= OnTrayReleased;
         trayInside = null;
     }
@@ -73,7 +121,9 @@ public sealed class LastingTableTrayZone : MonoBehaviour
 
     private void TryComplete()
     {
-        if (!ready || completed || trayInside == null || trayInside.IsHeld ||
+        WorkshopSessionManager session = WorkshopSessionManager.Instance;
+        if (session == null || session.CurrentProcess != WorkshopProcess.Stitching ||
+            !ready || completed || trayInside == null || trayInside.IsHeld ||
             !trayInside.HasBeenPickedUpForDelivery ||
             trayInside.CountItems(WorkshopTrayItemStage.StitchedUpper) <
                 requiredStitchedUpperCount)
@@ -85,15 +135,14 @@ public sealed class LastingTableTrayZone : MonoBehaviour
         trayInside.Released -= OnTrayReleased;
         trayInside.SnapTo(snapPoint, FindSurface(trayInside));
         SetReady(false);
-        WorkshopSessionManager session = WorkshopSessionManager.Instance;
-        session?.RecordEvent(
+        session.RecordEvent(
             "LastingTrayDelivered",
-            "Both stitched uppers reached the Lasting Table in the PatternTray.");
+            "Both stitched uppers were returned to GreenGuide (1), ready for lasting.");
         if (session != null && session.CurrentProcess == WorkshopProcess.Stitching)
         {
             session.TryCompleteCurrentProcess(
                 true,
-                "Both stitched uppers were returned to the tray and delivered to the Lasting Table.");
+                "Both stitched uppers were returned to the tray at GreenGuide (1); lasting is unlocked.");
         }
     }
 
