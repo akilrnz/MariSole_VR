@@ -146,7 +146,15 @@ public sealed class HistoryTourSystem : MonoBehaviour
         ResetTourVisuals();
     }
 
-    private void Start() => BeginTour();
+    private void Start()
+    {
+        HistoryActivityFlowController revisedFlow =
+            GetComponent<HistoryActivityFlowController>();
+        if (revisedFlow != null && revisedFlow.AutoStart)
+            return;
+
+        BeginTour();
+    }
 
     private void LateUpdate()
     {
