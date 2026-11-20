@@ -14,6 +14,8 @@ public class ShoeSelectionPanel : MonoBehaviour
     [SerializeField] private float buttonSpacing = 82f;
     [SerializeField] private float minimumButtonGap = 36f;
     [SerializeField] private bool faceCamera = false;
+    [Tooltip("Keep the cards arranged and assigned exactly as they appear in the saved scene.")]
+    [SerializeField] private bool useSceneAuthoredCards = true;
 
     private void Awake()
     {
@@ -107,7 +109,14 @@ public class ShoeSelectionPanel : MonoBehaviour
             return;
 
         session = owner;
-        RefreshButtons(owner.AvailableShoes);
+        if (!useSceneAuthoredCards)
+            RefreshButtons(owner.AvailableShoes);
+    }
+
+    public void ShowFeedback(string message)
+    {
+        if (feedbackText != null)
+            feedbackText.text = message;
     }
 
     public void SelectShoe(ShoeDefinition shoe)

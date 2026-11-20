@@ -9,6 +9,8 @@ public class ShoeSelectionButton : MonoBehaviour
     private Button uiButton;
     private ShoeSelectionPanel panel;
     [SerializeField] private ShoeDefinition shoe;
+    [SerializeField] private bool available = true;
+    [SerializeField, TextArea] private string unavailableMessage = "This shoe is coming soon.";
     [Tooltip("Enable only when this label should always copy the Shoe Definition name. Leave off to keep your scene-authored button wording.")]
     [SerializeField] private bool useShoeDefinitionName;
 
@@ -49,10 +51,24 @@ public class ShoeSelectionButton : MonoBehaviour
             label.text = shoe.DisplayName;
     }
 
+    public void ConfigureAvailability(bool isAvailable, string message = null)
+    {
+        available = isAvailable;
+        if (!string.IsNullOrWhiteSpace(message))
+            unavailableMessage = message;
+    }
+
     private void OnSelected()
     {
         ButtonClickSound.Play();
         panel ??= GetComponentInParent<ShoeSelectionPanel>();
+
+        if (!available || shoe == null)
+        {
+            panel?.ShowFeedback(unavailableMessage);
+            return;
+        }
+
         panel?.SelectShoe(shoe);
     }
 

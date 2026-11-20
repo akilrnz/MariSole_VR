@@ -97,11 +97,61 @@ public sealed class GluingPatternSlot : MonoBehaviour
             return;
 
         CutPatternPiece piece = other.GetComponentInParent<CutPatternPiece>();
-        if (piece == null || !piecesInside.Add(piece))
+        if (piece == null)
             return;
 
-        piece.Released -= OnPieceReleased;
-        piece.Released += OnPieceReleased;
+        TrackPiece(piece);
+        if (!piece.IsHeld)
+            QueueEvaluation(piece);
+    }
+
+    private void OnTriggerStay(Collider other)
+    {
+        if (!accepting)
+            return;
+
+        CutPatternPiece piece = other.GetComponentInParent<CutPatternPiece>();
+        if (piece == null)
+            return;
+
+        TrackPiece(piece);
+        if (!piece.IsHeld)
+            QueueEvaluation(piece);
+    }
+
+    private void LateUpdate()
+    {
+        if (!accepting)
+            return;
+
+        trigger ??= GetComponent<BoxCollider>();
+        if (trigger == null || !trigger.enabled)
+            return;
+
+        // XR interaction and physics callbacks can arrive in a different
+        // order for kinematic objects. Check the small active-piece set
+        // geometrically as a fallback so a visibly released piece always
+        // snaps, even when its layer does not report OnTriggerStay.
+        foreach (CutPatternPiece piece in FindObjectsByType<CutPatternPiece>(
+                     FindObjectsInactive.Exclude,
+                     FindObjectsSortMode.None))
+        {
+            if (piece == null || piece.IsHeld)
+                continue;
+
+            var grab = piece.GetComponent<
+                UnityEngine.XR.Interaction.Toolkit.Interactables.XRGrabInteractable>();
+            Collider pieceCollider = piece.GetComponent<Collider>();
+            if (grab == null || !grab.enabled || pieceCollider == null ||
+                !pieceCollider.enabled ||
+                !trigger.bounds.Intersects(pieceCollider.bounds))
+            {
+                continue;
+            }
+
+            TrackPiece(piece);
+            QueueEvaluation(piece);
+        }
     }
 
     private void OnTriggerExit(Collider other)
@@ -117,7 +167,22 @@ public sealed class GluingPatternSlot : MonoBehaviour
 
     private void OnPieceReleased(CutPatternPiece piece)
     {
-        if (!accepting || !piecesInside.Contains(piece) || !pending.Add(piece))
+        QueueEvaluation(piece);
+    }
+
+    private void TrackPiece(CutPatternPiece piece)
+    {
+        if (!piecesInside.Add(piece))
+            return;
+
+        piece.Released -= OnPieceReleased;
+        piece.Released += OnPieceReleased;
+    }
+
+    private void QueueEvaluation(CutPatternPiece piece)
+    {
+        if (!accepting || piece == null || !piecesInside.Contains(piece) ||
+            !pending.Add(piece))
             return;
 
         StartCoroutine(EvaluateAfterInteractionUpdate(piece));

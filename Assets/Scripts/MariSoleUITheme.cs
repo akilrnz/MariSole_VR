@@ -45,6 +45,9 @@ public sealed class MariSoleUITheme : MonoBehaviour
     public static void Apply(Canvas canvas)
     {
         if (canvas == null) return;
+        // This board is curated directly in the scene. Do not replace its
+        // colors, card surfaces, or text styling at runtime.
+        if (canvas.GetComponent<ShoeSelectionPanel>() != null) return;
         // Flexible workshop cards own their surface and readable text colors.
         if (canvas.GetComponent<WorkshopFlexiblePanel>() != null) return;
         bool isStartMenu = IsStartMenuCanvas(canvas);

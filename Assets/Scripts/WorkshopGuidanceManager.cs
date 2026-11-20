@@ -169,7 +169,7 @@ public sealed class WorkshopGuidanceManager : MonoBehaviour
         SetOptionalObject(navigationArrow, guidedMode);
         ShowOnlyStepArrow(leatherArrow);
         SetInstruction(
-            $"Nice! You selected {shoe.DisplayName}. Proceed to the materials table and grab the leather.");
+            $"Nice! You selected {shoe.DisplayName}. Proceed to the Leather Material Table, choose Black, Brown, or Tan leather, then grab your choice.");
         PlayVoice(shoeSelectedVoice != null ? shoeSelectedVoice : grabLeatherVoice);
     }
 
