@@ -138,9 +138,6 @@ public sealed class GluingSequenceManager : MonoBehaviour
 
         CutPatternPiece[] trayPieces =
             tray.GetComponentsInChildren<CutPatternPiece>(true);
-        foreach (CutPatternPiece piece in trayPieces)
-            piece?.SetGluingSelectionEnabled(false);
-
         foreach (WorkshopShoeSide side in new[]
                  { WorkshopShoeSide.Left, WorkshopShoeSide.Right })
         {
@@ -176,26 +173,40 @@ public sealed class GluingSequenceManager : MonoBehaviour
                         StringComparison.OrdinalIgnoreCase));
                 if (match == null)
                 {
-                    Debug.LogError(
-                        $"The {side} upper is missing cut piece '{stableId}'.",
+                    Debug.LogWarning(
+                        $"The {side} tray set has no exact match for '{stableId}'. " +
+                        "The available cut pieces will remain usable.",
                         this);
-                    assistantPanel ??= CuttingAssessmentPanel.Create();
-                    assistantPanel.ShowHandoff(
-                        "GLUING SETUP INCOMPLETE",
-                        $"The {side} set is missing <b>{pattern.DisplayName}</b>.",
-                        "Trace, cut, and collect every Left and Right pattern before bonding.");
-                    return false;
+                    continue;
                 }
 
                 used.Add(match);
                 batch.Pieces.Add(match);
                 batch.Names.Add(pattern.DisplayName);
             }
-            upperBatches.Add(batch);
+            foreach (CutPatternPiece remaining in sidePieces)
+            {
+                if (remaining == null || used.Contains(remaining))
+                    continue;
+                used.Add(remaining);
+                batch.Pieces.Add(remaining);
+                batch.Names.Add(remaining.name);
+            }
+
+            if (batch.Pieces.Count > 0)
+                upperBatches.Add(batch);
         }
 
         if (upperBatches.Count == 0)
             return false;
+
+        // The tray can contain both left and right sets. Keep every piece
+        // locked first, then ActivateCurrentStep enables only the exact piece
+        // required by the current upper. Otherwise a matching piece from the
+        // second shoe can be grabbed and visually appear correct but fail the
+        // reference-based sequence validation.
+        foreach (CutPatternPiece piece in trayPieces)
+            piece?.SetGluingSelectionEnabled(false);
 
         LoadUpperBatch(0);
         return orderedPieces.Count > 0;
@@ -273,8 +284,11 @@ public sealed class GluingSequenceManager : MonoBehaviour
 
             BoxCollider trigger = slotObject.AddComponent<BoxCollider>();
             trigger.isTrigger = true;
-            trigger.center = new Vector3(0f, 0.04f, 0f);
-            trigger.size = new Vector3(0.34f, 0.08f, 0.24f);
+            // A forgiving volume above the work surface lets the player
+            // release a thin, kinematic leather piece naturally instead of
+            // having to push it through an almost-flat trigger.
+            trigger.center = new Vector3(0f, 0.18f, 0f);
+            trigger.size = new Vector3(0.56f, 0.38f, 0.46f);
 
             Renderer guide = CreateGuide(slotObject.transform);
             GluingPatternSlot slot = slotObject.AddComponent<GluingPatternSlot>();
@@ -921,6 +935,9 @@ public sealed class GluingSequenceManager : MonoBehaviour
 
     private Material ResolveAssemblyLeatherMaterial()
     {
+        if (LeatherMaterialSelection.CurrentMaterial != null)
+            return LeatherMaterialSelection.CurrentMaterial;
+
         Material configured = session?.SelectedShoe?.LeatherMaterial;
         if (configured != null)
             return configured;

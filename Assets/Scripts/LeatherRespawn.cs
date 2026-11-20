@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.XR.Interaction.Toolkit;
 using UnityEngine.XR.Interaction.Toolkit.Interactables;
+using UnityEngine.XR.Interaction.Toolkit.Interactors;
 
 [RequireComponent(typeof(Rigidbody))]
 [RequireComponent(typeof(XRGrabInteractable))]
@@ -27,12 +28,24 @@ public class LeatherRespawn : MonoBehaviour
     private float dropTime;
     private bool interactionAllowed = true;
     private Coroutine fadeRoutine;
+    private Transform originalParent;
+    private Vector3 originalLocalPosition;
+    private Quaternion originalLocalRotation;
+    private Vector3 originalLocalScale;
 
     [SerializeField] private bool isPlaced;
 
     public bool IsHeld => isHeld;
     public bool IsPlaced => isPlaced;
     public bool IsConfirmed => isConfirmed;
+
+    private void Awake()
+    {
+        originalParent = transform.parent;
+        originalLocalPosition = transform.localPosition;
+        originalLocalRotation = transform.localRotation;
+        originalLocalScale = transform.localScale;
+    }
 
     private void Start()
     {
@@ -65,8 +78,27 @@ public class LeatherRespawn : MonoBehaviour
         hasBeenGrabbed = true;
         waitingForRespawn = false;
 
+        Collider selectedCollider = null;
+        if (args.interactorObject is XRRayInteractor rayInteractor &&
+            rayInteractor.TryGetCurrent3DRaycastHit(out RaycastHit hit))
+        {
+            selectedCollider = hit.collider;
+        }
+
+        if (switcher != null &&
+            !switcher.SelectMaterial(
+                selectedCollider,
+                args.interactorObject.transform.position))
+        {
+            Debug.LogWarning("No leather material choice could be resolved.", this);
+        }
+
         switcher?.SetHanging();
         snapZone?.SetGuideVisible(true);
+        WorkshopSessionManager.Instance?.RecordEvent(
+            "LeatherMaterialSelected",
+            $"Selected {LeatherMaterialSelection.CurrentChoiceId}."
+        );
         LeatherGrabbed?.Invoke();
     }
 
@@ -77,6 +109,7 @@ public class LeatherRespawn : MonoBehaviour
         if (isPlaced || isConfirmed)
             return;
 
+        snapZone?.SetGuideVisible(false);
         dropTime = Time.time;
         waitingForRespawn = true;
         SetDroppedPhysics();
@@ -92,7 +125,7 @@ public class LeatherRespawn : MonoBehaviour
 
         SetRestingPhysics();
         transform.SetPositionAndRotation(snapPoint.position, snapPoint.rotation);
-        switcher?.SetStatic();
+        switcher?.SetPlaced();
         snapZone?.SetGuideVisible(false);
         grabInteractable.enabled = false;
 
@@ -259,13 +292,22 @@ public class LeatherRespawn : MonoBehaviour
 
         if (moveToRespawnPoint && respawnPoint != null)
         {
+            transform.SetParent(originalParent, true);
             transform.SetPositionAndRotation(
                 respawnPoint.position,
                 respawnPoint.rotation
             );
         }
+        else if (moveToRespawnPoint)
+        {
+            transform.SetParent(originalParent, false);
+            transform.localPosition = originalLocalPosition;
+            transform.localRotation = originalLocalRotation;
+            transform.localScale = originalLocalScale;
+        }
 
-        switcher?.SetStatic();
+        switcher?.ClearSelection();
+        switcher?.SetChoices();
         snapZone?.SetGuideVisible(false);
         grabInteractable.enabled = interactionAllowed;
     }

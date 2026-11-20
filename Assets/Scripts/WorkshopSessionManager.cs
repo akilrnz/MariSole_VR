@@ -172,6 +172,13 @@ public class WorkshopSessionManager : MonoBehaviour
         }
 #endif
 
+#if UNITY_EDITOR
+        WorkshopBondingTestMode bondingTest =
+            FindFirstObjectByType<WorkshopBondingTestMode>(FindObjectsInactive.Include);
+        if (bondingTest != null && bondingTest.TryBegin(this))
+            return;
+#endif
+
         WorkshopStitchingTestMode stitchingTest =
             FindFirstObjectByType<WorkshopStitchingTestMode>(FindObjectsInactive.Include);
         if (stitchingTest != null && stitchingTest.TryBegin(this))
@@ -195,6 +202,26 @@ public class WorkshopSessionManager : MonoBehaviour
         ShoeSelected?.Invoke(shoe);
         ChangeProcess(WorkshopProcess.Stitching);
     }
+
+#if UNITY_EDITOR
+    public void BeginBondingTestMode(ShoeDefinition shoe)
+    {
+        if (shoe == null)
+            return;
+
+        SelectedShoe = shoe;
+        completedProcesses.Add(WorkshopProcess.ShoeSelection);
+        completedProcesses.Add(WorkshopProcess.PatternMaking);
+        completedProcesses.Add(WorkshopProcess.Cutting);
+        leather?.SetInteractionEnabled(false);
+        eventLogger.Record(
+            "BondingTestStarted",
+            "Started with the cut pattern pieces already collected on the gluing table.",
+            WorkshopProcess.BondingAndGluing);
+        ShoeSelected?.Invoke(shoe);
+        ChangeProcess(WorkshopProcess.BondingAndGluing);
+    }
+#endif
 
     public bool SelectShoe(ShoeDefinition shoe)
     {
@@ -672,7 +699,10 @@ public sealed class LastingWorkflowManager : MonoBehaviour
         if (lastingRight != null)
             lastingRight.gameObject.SetActive(false);
 
-        plainLast = FindRootStartingWith("SHOELAST_DIRECT");
+        // The authored left last now uses the clearer ShoeLastLeft name.
+        // Keep the legacy lookup as a fallback for older scene/prefab copies.
+        plainLast = FindTransformByNormalizedName("ShoeLastLeft") ??
+                    FindRootStartingWith("SHOELAST_DIRECT");
         Transform lastingTableRoot = FindNearestNamedTransform(
             plainLast != null ? plainLast.position : Vector3.zero,
             "LastingTable");
@@ -824,6 +854,7 @@ public sealed class LastingWorkflowManager : MonoBehaviour
         lastingLeft.gameObject.SetActive(true);
         LockNestedLastingPhysics(lastingLeft);
         HideFinishedStretchPoints();
+        ApplySelectedLeatherToLastingAssembly(stitchedUpper);
         lastingLeft.localScale = authoredStandScale;
         lastingLeft.rotation = ResolveFittedAssemblyRotation();
         lastingLeft.position = plainLastBounds.center;
@@ -845,6 +876,79 @@ public sealed class LastingWorkflowManager : MonoBehaviour
             "The stitched upper and left Shoe Last are now one lasting assembly.",
             "Grab the assembly, bring it to the green Shoe Last Stand guide, then release Grip.");
         session?.RecordEvent("LastingUpperFitted", "Stitched upper fitted to the left Shoe Last.");
+    }
+
+    private void ApplySelectedLeatherToLastingAssembly(Transform sourceUpper)
+    {
+        if (lastingLeft == null)
+            return;
+
+        Material leather = LeatherMaterialSelection.CurrentMaterial;
+        if (leather == null && session?.SelectedShoe != null)
+            leather = session.SelectedShoe.LeatherMaterial;
+
+        // Test starts may not have passed through leather selection. In that
+        // case, inherit the visible material from the incoming stitched upper.
+        if (leather == null && sourceUpper != null)
+        {
+            foreach (Renderer sourceRenderer in
+                     sourceUpper.GetComponentsInChildren<Renderer>(true))
+            {
+                foreach (Material candidate in sourceRenderer.sharedMaterials)
+                {
+                    if (candidate == null)
+                        continue;
+                    string candidateName = NormalizeObjectName(candidate.name);
+                    if (!candidateName.Contains("leather") &&
+                        !candidateName.Contains("black") &&
+                        !candidateName.Contains("brown") &&
+                        !candidateName.Contains("tan"))
+                        continue;
+                    leather = candidate;
+                    break;
+                }
+                if (leather != null)
+                    break;
+            }
+        }
+
+        if (leather == null)
+            return;
+
+        foreach (Renderer renderer in lastingLeft.GetComponentsInChildren<Renderer>(true))
+        {
+            string path = NormalizeObjectName(GetRelativeTransformPath(renderer.transform, lastingLeft));
+            bool entirelyLeather =
+                path.Contains("unstretcheduppermesh") ||
+                path.Contains("stretchpointsfinished") ||
+                path.Contains("unstretchpoints");
+            Material[] materials = renderer.sharedMaterials;
+            bool changed = false;
+            for (int i = 0; i < materials.Length; i++)
+            {
+                string materialName = materials[i] != null
+                    ? NormalizeObjectName(materials[i].name)
+                    : string.Empty;
+                if (!entirelyLeather && !materialName.Contains("leather"))
+                    continue;
+                materials[i] = leather;
+                changed = true;
+            }
+            if (changed)
+                renderer.sharedMaterials = materials;
+        }
+    }
+
+    private static string GetRelativeTransformPath(Transform target, Transform root)
+    {
+        string result = target != null ? target.name : string.Empty;
+        for (Transform current = target != null ? target.parent : null;
+             current != null && current != root;
+             current = current.parent)
+        {
+            result = current.name + "/" + result;
+        }
+        return result;
     }
 
     private Quaternion ResolveFittedAssemblyRotation()
@@ -1460,7 +1564,7 @@ public sealed class LastingWorkflowManager : MonoBehaviour
             return;
 
         stage = Stage.DryingComplete;
-        SetGuideColor(dryingBarFill, new Color(0.1f, 1f, 0.28f, 0.9f));
+        HideDryingProgressBar();
         if (lastingGrab != null)
             lastingGrab.enabled = true;
         ShowStandGuide();
@@ -2821,6 +2925,7 @@ public sealed class LastingWorkflowManager : MonoBehaviour
 
     private void CreateDryingProgressBar()
     {
+        HideDryingProgressBar();
         dryingBarCenter = dryingZone.position + Vector3.up * 0.32f;
         dryingBarBackground = CreateGuide(
             "Drying Progress Background",
@@ -2830,6 +2935,22 @@ public sealed class LastingWorkflowManager : MonoBehaviour
             "Drying Progress Fill",
             new Bounds(dryingBarCenter - Vector3.right * 0.165f, new Vector3(0.01f, 0.032f, 0.03f)),
             new Color(0.1f, 0.75f, 1f, 0.9f));
+    }
+
+    private void HideDryingProgressBar()
+    {
+        if (dryingBarBackground != null)
+        {
+            dryingBarBackground.SetActive(false);
+            Destroy(dryingBarBackground);
+            dryingBarBackground = null;
+        }
+        if (dryingBarFill != null)
+        {
+            dryingBarFill.SetActive(false);
+            Destroy(dryingBarFill);
+            dryingBarFill = null;
+        }
     }
 
     private void UpdateDryingProgressBar(float progress)

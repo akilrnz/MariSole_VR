@@ -331,6 +331,9 @@ public class PatternManager : MonoBehaviour
 
     private Material ResolveCutPieceMaterial()
     {
+        if (LeatherMaterialSelection.CurrentMaterial != null)
+            return LeatherMaterialSelection.CurrentMaterial;
+
         if (configuredShoe.LeatherMaterial != null)
             return configuredShoe.LeatherMaterial;
 

@@ -94,6 +94,12 @@ public sealed class WorkshopEditablePanels : MonoBehaviour
         EnsureWristToggleInput();
         foreach (Canvas canvas in GetComponentsInChildren<Canvas>(true))
         {
+            // The shoe-selection board is a manually authored, fixed-layout
+            // canvas. Its saved RectTransforms, fonts, and artwork must remain
+            // identical in Play Mode.
+            if (canvas.GetComponent<ShoeSelectionPanel>() != null)
+                continue;
+
             WorkshopFlexiblePanel flexible = canvas.GetComponent<WorkshopFlexiblePanel>() ??
                 canvas.gameObject.AddComponent<WorkshopFlexiblePanel>();
             flexible.Configure(((RectTransform)canvas.transform).rect.width,
