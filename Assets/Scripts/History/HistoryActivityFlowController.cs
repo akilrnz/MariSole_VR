@@ -55,6 +55,13 @@ public sealed class HistoryActivityFlowController : MonoBehaviour
     [SerializeField] private float panelVerticalOffset = -0.05f;
     [SerializeField, Min(0.0005f)] private float panelScale = 0.00145f;
 
+    [Header("History Wrist-Mounted UI")]
+    [SerializeField] private bool wristMounted = true;
+    [SerializeField] private Vector3 wristWorldOffset = new(-0.09f, 0.025f, 0.025f);
+    [SerializeField, Min(1f)] private float wristFollowSpeed = 12f;
+    [SerializeField, Range(0.08f, 0.25f)] private float wristMaximumWidth = 0.16f;
+    [SerializeField, Range(0.06f, 0.20f)] private float wristMaximumHeight = 0.12f;
+
     private Canvas canvas;
     private GameObject readyPanel;
     private GameObject hudPanel;
@@ -71,6 +78,8 @@ public sealed class HistoryActivityFlowController : MonoBehaviour
     private TMP_Text narrationGuide;
     private AudioSource narrationSource;
     private Camera playerCamera;
+    private Transform leftWrist;
+    private float nextWristReferenceSearch;
     private float remainingSeconds;
     private bool timerRunning;
 
@@ -126,6 +135,12 @@ public sealed class HistoryActivityFlowController : MonoBehaviour
         if (playerCamera == null)
             return;
 
+        if (wristMounted)
+        {
+            UpdateWristCanvas();
+            return;
+        }
+
         Transform panel = canvas.transform;
         Vector3 forward = playerCamera.transform.forward;
         forward.y = 0f;
@@ -135,6 +150,65 @@ public sealed class HistoryActivityFlowController : MonoBehaviour
         panel.position = playerCamera.transform.position + forward * panelDistance;
         panel.position += Vector3.up * panelVerticalOffset;
         panel.rotation = Quaternion.LookRotation(panel.position - playerCamera.transform.position, Vector3.up);
+    }
+
+    private void UpdateWristCanvas()
+    {
+        if (leftWrist == null || Time.unscaledTime >= nextWristReferenceSearch)
+        {
+            nextWristReferenceSearch = Time.unscaledTime + 0.5f;
+            leftWrist = FindTransform("hands:b_l_hand") ??
+                        FindTransform("Left Controller") ??
+                        FindTransform("LeftHand Controller");
+        }
+
+        if (leftWrist == null || playerCamera == null)
+            return;
+
+        FitWristCanvasSize();
+        RectTransform rect = canvas.GetComponent<RectTransform>();
+        Vector3 scale = rect.lossyScale;
+        float height = rect.rect.height * Mathf.Abs(scale.y);
+        Vector3 center = leftWrist.position +
+                         Vector3.up * (wristWorldOffset.y + height * 0.5f) +
+                         playerCamera.transform.right * wristWorldOffset.x +
+                         playerCamera.transform.forward * wristWorldOffset.z;
+        Quaternion rotation = Quaternion.LookRotation(
+            center - playerCamera.transform.position,
+            Vector3.up);
+        Vector2 visualCenter = rect.rect.center;
+        Vector3 position = center - rotation * new Vector3(
+            visualCenter.x * Mathf.Abs(scale.x),
+            visualCenter.y * Mathf.Abs(scale.y),
+            0f);
+        float blend = 1f - Mathf.Exp(-wristFollowSpeed * Time.unscaledDeltaTime);
+        canvas.transform.position = Vector3.Lerp(canvas.transform.position, position, blend);
+        canvas.transform.rotation = Quaternion.Slerp(canvas.transform.rotation, rotation, blend);
+    }
+
+    private void FitWristCanvasSize()
+    {
+        if (canvas == null)
+            return;
+
+        RectTransform rect = canvas.GetComponent<RectTransform>();
+        float scale = Mathf.Min(
+            wristMaximumWidth / Mathf.Max(1f, rect.rect.width),
+            wristMaximumHeight / Mathf.Max(1f, rect.rect.height));
+        rect.localScale = Vector3.one * scale;
+    }
+
+    private static Transform FindTransform(string exactName)
+    {
+        foreach (Transform candidate in FindObjectsByType<Transform>(
+                     FindObjectsInactive.Include,
+                     FindObjectsSortMode.None))
+        {
+            if (string.Equals(candidate.name, exactName, StringComparison.OrdinalIgnoreCase))
+                return candidate;
+        }
+
+        return null;
     }
 
     public void BeginRevisedFlow()

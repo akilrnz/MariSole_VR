@@ -65,6 +65,8 @@ public sealed class HistoryTourSystem : MonoBehaviour
     [SerializeField] private string completionMessage = "History Tour Complete";
     [SerializeField] private AudioClip completionNarration;
     [SerializeField] private GameObject simulationEntranceGuidance;
+    [Tooltip("Keep the legacy completion and simulation transition hidden while the revised History activities are being built.")]
+    [SerializeField] private bool enableSimulationTransition;
     [SerializeField] private string workshopSceneName = "Workshop Module";
     [SerializeField] private UnityEvent onTourCompleted;
 
@@ -334,7 +336,7 @@ public sealed class HistoryTourSystem : MonoBehaviour
 
     public void StartSimulationJourney()
     {
-        if (CurrentState != HistoryTourState.Complete)
+        if (!enableSimulationTransition || CurrentState != HistoryTourState.Complete)
             return;
 
         StopCurrentSequence(true);
@@ -607,7 +609,7 @@ public sealed class HistoryTourSystem : MonoBehaviour
 
         if (completionText != null)
             completionText.text = completionMessage;
-        if (completionPanel != null)
+        if (enableSimulationTransition && completionPanel != null)
         {
             PositionCompletionPanel(true);
             completionPanel.SetActive(true);

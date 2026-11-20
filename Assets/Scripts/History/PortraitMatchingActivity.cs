@@ -19,6 +19,9 @@ public sealed class PortraitMatchingActivity : MonoBehaviour
         public Transform placementPoint;
         public XRGrabInteractable interactable;
         public PortraitHighlight highlight;
+        public Rigidbody body;
+        public Renderer[] renderers;
+        public PortraitPlacementGuide guide;
         public Vector3 displayLocalPosition;
         public Quaternion displayLocalRotation;
         public Vector3 displayLocalScale;
@@ -39,6 +42,12 @@ public sealed class PortraitMatchingActivity : MonoBehaviour
     [SerializeField] private PortraitPlacementPoint ambrocioStaInesPoint;
     [SerializeField] private PortraitPlacementPoint tiburcioEustaquioPoint;
     [SerializeField] private PortraitPlacementPoint laureanoGuevaraPoint;
+
+    [Header("Visible Green Placement Guides")]
+    [SerializeField] private PortraitPlacementGuide gervacioCarlosGuide;
+    [SerializeField] private PortraitPlacementGuide ambrocioStaInesGuide;
+    [SerializeField] private PortraitPlacementGuide tiburcioEustaquioGuide;
+    [SerializeField] private PortraitPlacementGuide laureanoGuevaraGuide;
 
     [Header("Optional Big Shoe Puzzle Gate")]
     [SerializeField] private GameObject bigShoePuzzleRoot;
@@ -85,23 +94,28 @@ public sealed class PortraitMatchingActivity : MonoBehaviour
     private void BuildEntries()
     {
         portraits.Clear();
-        AddEntry("CARLOSV2", gervacioCarlos, gervacioCarlosPoint);
-        AddEntry("INESV2", ambrocioStaInes, ambrocioStaInesPoint);
-        AddEntry("TIBURCIOV2", tiburcioEustaquio, tiburcioEustaquioPoint);
-        AddEntry("GUEVARRAV2", laureanoGuevara, laureanoGuevaraPoint);
+        AddEntry("CARLOSV2", gervacioCarlos, gervacioCarlosPoint, gervacioCarlosGuide);
+        AddEntry("INESV2", ambrocioStaInes, ambrocioStaInesPoint, ambrocioStaInesGuide);
+        AddEntry("TIBURCIOV2", tiburcioEustaquio, tiburcioEustaquioPoint, tiburcioEustaquioGuide);
+        AddEntry("GUEVARRAV2", laureanoGuevara, laureanoGuevaraPoint, laureanoGuevaraGuide);
         configured = portraits.Count == 4;
     }
 
-    private void AddEntry(string portraitId, Transform portrait, PortraitPlacementPoint point)
+    private void AddEntry(
+        string portraitId,
+        Transform portrait,
+        PortraitPlacementPoint point,
+        PortraitPlacementGuide guide)
     {
-        if (portrait == null || point == null)
+        if (portrait == null || point == null || guide == null)
         {
-            Debug.LogError($"Portrait activity is missing '{portraitId}' or its placement point.", this);
+            Debug.LogError($"Portrait activity is missing '{portraitId}', its placement point, or its green guide.", this);
             return;
         }
 
         XRGrabInteractable interactable = portrait.GetComponent<XRGrabInteractable>();
         PortraitHighlight highlight = portrait.GetComponent<PortraitHighlight>();
+        Rigidbody body = portrait.GetComponent<Rigidbody>();
         if (interactable == null || highlight == null)
         {
             Debug.LogError($"Portrait '{portraitId}' needs XRGrabInteractable and PortraitHighlight.", this);
@@ -115,11 +129,24 @@ public sealed class PortraitMatchingActivity : MonoBehaviour
             placementPoint = point.transform,
             interactable = interactable,
             highlight = highlight,
+            body = body,
+            renderers = portrait.GetComponentsInChildren<Renderer>(true),
+            guide = guide,
             displayLocalPosition = portrait.localPosition,
             displayLocalRotation = portrait.localRotation,
             displayLocalScale = portrait.localScale
         };
         portraits.Add(entry);
+        if (entry.body != null)
+        {
+            if (!entry.body.isKinematic)
+            {
+                entry.body.linearVelocity = Vector3.zero;
+                entry.body.angularVelocity = Vector3.zero;
+            }
+            entry.body.useGravity = false;
+            entry.body.isKinematic = true;
+        }
         interactable.selectExited.AddListener(OnPortraitSelectExited);
     }
 
@@ -130,6 +157,7 @@ public sealed class PortraitMatchingActivity : MonoBehaviour
 
         SetPortraitsInteractable(false);
         ClearHighlights();
+        ClearGuides();
     }
 
     private void OnActivityStarted(HistoryActivityId activity)
@@ -145,6 +173,7 @@ public sealed class PortraitMatchingActivity : MonoBehaviour
         SetPortraitsInteractable(true);
         UpdateObjective();
         HighlightCurrentPortrait();
+        ShowCurrentGuide();
     }
 
     private void OnActivityTimedOut(HistoryActivityId activity)
@@ -177,6 +206,7 @@ public sealed class PortraitMatchingActivity : MonoBehaviour
 
         SetPortraitsInteractable(false);
         ClearHighlights();
+        ClearGuides();
     }
 
     private void OnActivityContinued(HistoryActivityId activity)
@@ -205,7 +235,7 @@ public sealed class PortraitMatchingActivity : MonoBehaviour
             return;
         }
 
-        float distance = Vector3.Distance(entry.portrait.position, entry.placementPoint.position);
+        float distance = Vector3.Distance(GetVisualCenter(entry), entry.placementPoint.position);
         if (distance > 0.65f)
         {
             RestoreDisplayPose(entry);
@@ -230,12 +260,27 @@ public sealed class PortraitMatchingActivity : MonoBehaviour
             return;
 
         PortraitEntry entry = portraits[currentIndex];
+        if (entry.body != null)
+        {
+            entry.body.useGravity = false;
+            if (!entry.body.isKinematic)
+            {
+                entry.body.linearVelocity = Vector3.zero;
+                entry.body.angularVelocity = Vector3.zero;
+                entry.body.isKinematic = true;
+            }
+        }
         entry.portrait.SetPositionAndRotation(
             entry.placementPoint.position,
             entry.placementPoint.rotation);
+        Physics.SyncTransforms();
+
+        Vector3 visualCorrection = entry.placementPoint.position - GetVisualCenter(entry);
+        entry.portrait.position += visualCorrection;
         entry.placed = true;
         entry.interactable.enabled = false;
         entry.highlight.SetHighlighted(false);
+        entry.guide.SetVisible(false);
         CompletedCount++;
         currentIndex++;
     }
@@ -276,6 +321,19 @@ public sealed class PortraitMatchingActivity : MonoBehaviour
             portraits[currentIndex].highlight.SetHighlighted(true);
     }
 
+    private void ShowCurrentGuide()
+    {
+        ClearGuides();
+        if (IsCurrentPortraitAvailable())
+            portraits[currentIndex].guide.SetVisible(true);
+    }
+
+    private void ClearGuides()
+    {
+        foreach (PortraitEntry entry in portraits)
+            entry.guide.SetVisible(false);
+    }
+
     private void ClearHighlights()
     {
         foreach (PortraitEntry entry in portraits)
@@ -290,8 +348,41 @@ public sealed class PortraitMatchingActivity : MonoBehaviour
 
     private static void RestoreDisplayPose(PortraitEntry entry)
     {
+        if (entry.body != null)
+        {
+            entry.body.useGravity = false;
+            if (!entry.body.isKinematic)
+            {
+                entry.body.linearVelocity = Vector3.zero;
+                entry.body.angularVelocity = Vector3.zero;
+                entry.body.isKinematic = true;
+            }
+        }
         entry.portrait.localPosition = entry.displayLocalPosition;
         entry.portrait.localRotation = entry.displayLocalRotation;
         entry.portrait.localScale = entry.displayLocalScale;
+    }
+
+    private static Vector3 GetVisualCenter(PortraitEntry entry)
+    {
+        bool hasBounds = false;
+        Bounds bounds = default;
+        foreach (Renderer renderer in entry.renderers)
+        {
+            if (renderer == null || !renderer.enabled)
+                continue;
+
+            if (!hasBounds)
+            {
+                bounds = renderer.bounds;
+                hasBounds = true;
+            }
+            else
+            {
+                bounds.Encapsulate(renderer.bounds);
+            }
+        }
+
+        return hasBounds ? bounds.center : entry.portrait.position;
     }
 }

@@ -51,8 +51,23 @@ internal static class HistoryVrUiFactory
         RectTransform rect = panelObject.GetComponent<RectTransform>();
         rect.anchorMin = rect.anchorMax = new Vector2(0.5f, 0.5f);
         rect.sizeDelta = size;
-        panelObject.GetComponent<Image>().color = PanelColor;
-        return panelObject.GetComponent<Image>();
+        Image surface = panelObject.GetComponent<Image>();
+        surface.color = PanelColor;
+        surface.raycastTarget = false;
+
+        GameObject backgroundObject = new("Panel Background", typeof(RectTransform), typeof(Image));
+        backgroundObject.transform.SetParent(panelObject.transform, false);
+        RectTransform backgroundRect = backgroundObject.GetComponent<RectTransform>();
+        backgroundRect.anchorMin = Vector2.zero;
+        backgroundRect.anchorMax = Vector2.one;
+        backgroundRect.offsetMin = Vector2.zero;
+        backgroundRect.offsetMax = Vector2.zero;
+        backgroundObject.GetComponent<Image>().raycastTarget = false;
+        backgroundObject.transform.SetAsFirstSibling();
+
+        WorkshopFlexiblePanel flexiblePanel = panelObject.AddComponent<WorkshopFlexiblePanel>();
+        flexiblePanel.Configure(size.x, false);
+        return surface;
     }
 
     public static TMP_Text CreateText(
