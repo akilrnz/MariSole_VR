@@ -8,7 +8,10 @@ using UnityEngine;
 public sealed class PortraitPlacementPoint : MonoBehaviour
 {
     [SerializeField] private string expectedPortraitId;
+    [SerializeField] private Transform snapTransform;
+    [SerializeField] private Vector3 snapLocalScale = Vector3.one;
 
     public string ExpectedPortraitId => expectedPortraitId;
-    public Transform SnapTransform => transform;
+    public Transform SnapTransform => snapTransform != null ? snapTransform : transform;
+    public Vector3 SnapLocalScale => snapTransform != null ? snapLocalScale : Vector3.one;
 }

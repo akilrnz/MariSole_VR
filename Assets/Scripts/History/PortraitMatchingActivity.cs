@@ -17,6 +17,8 @@ public sealed class PortraitMatchingActivity : MonoBehaviour
         public string portraitId;
         public Transform portrait;
         public Transform placementPoint;
+        public Transform snapTransform;
+        public Vector3 snapLocalScale;
         public XRGrabInteractable interactable;
         public PortraitHighlight highlight;
         public Rigidbody body;
@@ -127,6 +129,8 @@ public sealed class PortraitMatchingActivity : MonoBehaviour
             portraitId = portraitId,
             portrait = portrait,
             placementPoint = point.transform,
+            snapTransform = point.SnapTransform,
+            snapLocalScale = point.SnapLocalScale,
             interactable = interactable,
             highlight = highlight,
             body = body,
@@ -139,15 +143,25 @@ public sealed class PortraitMatchingActivity : MonoBehaviour
         portraits.Add(entry);
         if (entry.body != null)
         {
-            if (!entry.body.isKinematic)
-            {
-                entry.body.linearVelocity = Vector3.zero;
-                entry.body.angularVelocity = Vector3.zero;
-            }
-            entry.body.useGravity = false;
-            entry.body.isKinematic = true;
+            StabilizeBody(entry.body);
         }
+        interactable.movementType = XRBaseInteractable.MovementType.Kinematic;
+        interactable.throwOnDetach = false;
+        interactable.forceGravityOnDetach = false;
+        interactable.retainTransformParent = true;
         interactable.selectExited.AddListener(OnPortraitSelectExited);
+    }
+
+    private void LateUpdate()
+    {
+        // XR Grab may restore the Rigidbody's serialized state after detach.
+        // Portraits use kinematic tracking, so keep them gravity-free and remove
+        // any release velocity without interfering with controller tracking.
+        foreach (PortraitEntry entry in portraits)
+        {
+            if (entry.body != null)
+                StabilizeBody(entry.body);
+        }
     }
 
     private void OnActivityReady(HistoryActivityId activity)
@@ -192,6 +206,7 @@ public sealed class PortraitMatchingActivity : MonoBehaviour
         flowController.ResetTimerForCurrentActivity();
         UpdateObjective();
         HighlightCurrentPortrait();
+        ShowCurrentGuide();
     }
 
     private void OnActivityNarrationStarted(
@@ -252,6 +267,7 @@ public sealed class PortraitMatchingActivity : MonoBehaviour
 
         UpdateObjective();
         HighlightCurrentPortrait();
+        ShowCurrentGuide();
     }
 
     private void PlaceCurrentPortrait()
@@ -261,22 +277,12 @@ public sealed class PortraitMatchingActivity : MonoBehaviour
 
         PortraitEntry entry = portraits[currentIndex];
         if (entry.body != null)
-        {
-            entry.body.useGravity = false;
-            if (!entry.body.isKinematic)
-            {
-                entry.body.linearVelocity = Vector3.zero;
-                entry.body.angularVelocity = Vector3.zero;
-                entry.body.isKinematic = true;
-            }
-        }
+            StabilizeBody(entry.body);
         entry.portrait.SetPositionAndRotation(
-            entry.placementPoint.position,
-            entry.placementPoint.rotation);
+            entry.snapTransform.position,
+            entry.snapTransform.rotation);
+        entry.portrait.localScale = entry.snapLocalScale;
         Physics.SyncTransforms();
-
-        Vector3 visualCorrection = entry.placementPoint.position - GetVisualCenter(entry);
-        entry.portrait.position += visualCorrection;
         entry.placed = true;
         entry.interactable.enabled = false;
         entry.highlight.SetHighlighted(false);
@@ -349,18 +355,20 @@ public sealed class PortraitMatchingActivity : MonoBehaviour
     private static void RestoreDisplayPose(PortraitEntry entry)
     {
         if (entry.body != null)
-        {
-            entry.body.useGravity = false;
-            if (!entry.body.isKinematic)
-            {
-                entry.body.linearVelocity = Vector3.zero;
-                entry.body.angularVelocity = Vector3.zero;
-                entry.body.isKinematic = true;
-            }
-        }
+            StabilizeBody(entry.body);
         entry.portrait.localPosition = entry.displayLocalPosition;
         entry.portrait.localRotation = entry.displayLocalRotation;
         entry.portrait.localScale = entry.displayLocalScale;
+    }
+
+    private static void StabilizeBody(Rigidbody body)
+    {
+        body.useGravity = false;
+        body.linearVelocity = Vector3.zero;
+        body.angularVelocity = Vector3.zero;
+        body.isKinematic = true;
+        body.interpolation = RigidbodyInterpolation.Interpolate;
+        body.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative;
     }
 
     private static Vector3 GetVisualCenter(PortraitEntry entry)

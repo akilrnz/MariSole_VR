@@ -59,8 +59,8 @@ public sealed class PortraitHighlight : MonoBehaviour
         if (!highlighted)
             return;
 
-        float pulse = 1f + Mathf.Sin(Time.unscaledTime * pulseSpeed) * pulseAmount;
-        transform.localScale = baseScale * pulse;
+        float pulse = 1f + (Mathf.Sin(Time.unscaledTime * pulseSpeed) * 0.5f + 0.5f) * pulseAmount * 8f;
+        ApplyEmission(highlightColor * pulse);
     }
 
     public void SetHighlighted(bool value)
@@ -74,6 +74,12 @@ public sealed class PortraitHighlight : MonoBehaviour
         if (renderers == null)
             return;
 
+        transform.localScale = baseScale;
+        ApplyEmission(highlighted ? highlightColor : Color.black);
+    }
+
+    private void ApplyEmission(Color color)
+    {
         foreach (Renderer renderer in renderers)
         {
             if (renderer == null)
@@ -81,11 +87,8 @@ public sealed class PortraitHighlight : MonoBehaviour
 
             MaterialPropertyBlock block = new();
             renderer.GetPropertyBlock(block);
-            block.SetColor("_EmissionColor", highlighted ? highlightColor : Color.black);
+            block.SetColor("_EmissionColor", color);
             renderer.SetPropertyBlock(block);
         }
-
-        if (!highlighted)
-            transform.localScale = baseScale;
     }
 }
