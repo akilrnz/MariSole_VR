@@ -68,11 +68,13 @@ public sealed class HistoryActivityFlowController : MonoBehaviour
     private GameObject narrationPanel;
     private TMP_Text readyTitle;
     private TMP_Text readyBody;
+    private TMP_Text readyControls;
     private TMP_Text hudTitle;
     private TMP_Text hudTimer;
     private TMP_Text hudObjective;
     private TMP_Text hudProgress;
     private TMP_Text hudMotivation;
+    private TMP_Text hudControls;
     private TMP_Text narrationTitle;
     private TMP_Text narrationBody;
     private TMP_Text narrationGuide;
@@ -234,10 +236,12 @@ public sealed class HistoryActivityFlowController : MonoBehaviour
 
         readyTitle.text = GetActivityTitle(activity);
         readyBody.text = GetReadyInstructions(activity);
+        readyControls.text = GetControllerGuide(activity);
         hudTitle.text = GetActivityTitle(activity);
         hudObjective.text = GetInitialObjective(activity);
         hudProgress.text = activity == HistoryActivityId.PortraitMatching ? "Progress: 0/4" : "Progress: 0/6";
         hudMotivation.text = "Marisole is ready to guide you.";
+        hudControls.text = GetControllerGuide(activity);
         UpdateTimerText();
 
         ShowOnly(readyPanel);
@@ -351,6 +355,7 @@ public sealed class HistoryActivityFlowController : MonoBehaviour
         readyPanel = CreatePanel("Ready Prompt", new Vector2(900f, 620f));
         readyTitle = HistoryVrUiFactory.CreateText(readyPanel.transform, "Activity Title", "Activity", 42f, new Vector2(0f, 205f), new Vector2(820f, 70f));
         readyBody = HistoryVrUiFactory.CreateText(readyPanel.transform, "Instructions", "Instructions", 27f, new Vector2(0f, 75f), new Vector2(780f, 150f));
+        readyControls = HistoryVrUiFactory.CreateText(readyPanel.transform, "Controller Guide", "Controller Guide", 21f, new Vector2(0f, -105f), new Vector2(800f, 95f));
         HistoryVrUiFactory.CreateButton(readyPanel.transform, "Start Activity", "START ACTIVITY", new Vector2(-205f, -205f), new Vector2(330f, 80f), StartCurrentActivity);
         HistoryVrUiFactory.CreateButton(readyPanel.transform, "Skip Activity", "SKIP ACTIVITY", new Vector2(205f, -205f), new Vector2(330f, 80f), SkipCurrentActivity);
 
@@ -360,7 +365,8 @@ public sealed class HistoryActivityFlowController : MonoBehaviour
         hudObjective = HistoryVrUiFactory.CreateText(hudPanel.transform, "Objective", "Objective", 28f, new Vector2(0f, 65f), new Vector2(780f, 80f));
         hudProgress = HistoryVrUiFactory.CreateText(hudPanel.transform, "Progress", "Progress", 26f, new Vector2(0f, -25f), new Vector2(780f, 60f));
         hudMotivation = HistoryVrUiFactory.CreateText(hudPanel.transform, "Motivation", "Motivation", 25f, new Vector2(0f, -105f), new Vector2(780f, 60f));
-        HistoryVrUiFactory.CreateButton(hudPanel.transform, "Skip Activity", "SKIP ACTIVITY", new Vector2(0f, -220f), new Vector2(360f, 80f), SkipCurrentActivity);
+        hudControls = HistoryVrUiFactory.CreateText(hudPanel.transform, "Controller Guide", "Controller Guide", 18f, new Vector2(0f, -165f), new Vector2(820f, 62f));
+        HistoryVrUiFactory.CreateButton(hudPanel.transform, "Skip Activity", "SKIP ACTIVITY", new Vector2(0f, -245f), new Vector2(360f, 70f), SkipCurrentActivity);
 
         narrationPanel = CreatePanel("Narration Panel", new Vector2(900f, 620f));
         narrationTitle = HistoryVrUiFactory.CreateText(narrationPanel.transform, "Narration Title", "Narration", 40f, new Vector2(0f, 195f), new Vector2(820f, 65f));
@@ -402,6 +408,10 @@ public sealed class HistoryActivityFlowController : MonoBehaviour
     private string GetInitialObjective(HistoryActivityId activity) => activity == HistoryActivityId.PortraitMatching
         ? "Current objective: Awaiting portrait activity setup"
         : "Current objective: Awaiting tool activity setup";
+
+    private string GetControllerGuide(HistoryActivityId activity) => activity == HistoryActivityId.PortraitMatching
+        ? "CONTROLLER GUIDE\nLeft joystick: Move    |    Right grab button: Hold to grab\nBring the portrait to the green guide; it snaps automatically. Release to drop it."
+        : "CONTROLLER GUIDE\nLeft joystick: Move    |    Right grab button: Hold to grab\nPlace the highlighted tool in the matching case. Release to drop it. Press Skip Activity to skip.";
 
     private string GetNarrationSubtitle(HistoryActivityId activity, HistoryActivityCompletionReason reason)
     {
