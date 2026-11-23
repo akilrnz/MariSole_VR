@@ -454,6 +454,9 @@ public sealed class WorkshopTrayAccessory : MonoBehaviour
 
     private XRGrabInteractable grab;
     private Rigidbody body;
+    private bool hasAuthoredPoseReference;
+    private Vector3 authoredFaceNormalLocal;
+    private Vector3 authoredLongAxisLocal;
 
     public bool IsInTray { get; private set; }
     public bool IsHeld => grab != null && grab.isSelected;
@@ -468,6 +471,7 @@ public sealed class WorkshopTrayAccessory : MonoBehaviour
         }
 
         body = GetComponent<Rigidbody>();
+        CaptureAuthoredPoseReference();
     }
 
     private void OnEnable()
@@ -486,7 +490,10 @@ public sealed class WorkshopTrayAccessory : MonoBehaviour
 
         IsInTray = true;
         if (grab != null)
-            grab.enabled = false;
+            // Tools may be transported in the tray, but they must remain
+            // retrievable if the user changes their mind or the tray is
+            // already sitting at a workstation.
+            grab.enabled = true;
         if (body != null)
         {
             body.linearVelocity = Vector3.zero;
@@ -498,7 +505,14 @@ public sealed class WorkshopTrayAccessory : MonoBehaviour
 
         transform.SetParent(tray, true);
         transform.position = targetWorldPosition;
-        RestVisualBottomOn(targetWorldPosition, tray.up);
+        WorkshopTrayItemIdentity identity =
+            GetComponent<WorkshopTrayItemIdentity>();
+        if (identity != null &&
+            (identity.Stage == WorkshopTrayItemStage.GluedUpper ||
+             identity.Stage == WorkshopTrayItemStage.StitchedUpper))
+            LayFlatOnTray(tray, targetWorldPosition);
+        else
+            RestVisualBottomOn(targetWorldPosition, tray.up);
     }
 
     public void EnableRemovalFromTray()
@@ -536,18 +550,144 @@ public sealed class WorkshopTrayAccessory : MonoBehaviour
         }
     }
 
+    private void CaptureAuthoredPoseReference()
+    {
+        if (hasAuthoredPoseReference || !TryGetLocalRendererBounds(out Bounds bounds))
+            return;
+
+        Vector3 size = bounds.size;
+        int thinAxis = size.x <= size.y && size.x <= size.z
+            ? 0 : size.y <= size.z ? 1 : 2;
+        int longAxis = size.x >= size.y && size.x >= size.z
+            ? 0 : size.y >= size.z ? 1 : 2;
+        Vector3 unsignedNormal = Axis(thinAxis);
+        Vector3 worldNormal = transform.TransformDirection(unsignedNormal).normalized;
+        authoredFaceNormalLocal = Vector3.Dot(worldNormal, Vector3.up) >= 0f
+            ? unsignedNormal : -unsignedNormal;
+        authoredLongAxisLocal = Axis(longAxis);
+        hasAuthoredPoseReference = true;
+    }
+
+    private void LayFlatOnTray(Transform tray, Vector3 surfacePoint)
+    {
+        CaptureAuthoredPoseReference();
+        if (!hasAuthoredPoseReference)
+        {
+            RestVisualBottomOn(surfacePoint, tray.up);
+            return;
+        }
+
+        Vector3 currentNormal =
+            transform.TransformDirection(authoredFaceNormalLocal).normalized;
+        transform.rotation = Quaternion.FromToRotation(currentNormal, tray.up) *
+                             transform.rotation;
+
+        Vector3 currentLong = Vector3.ProjectOnPlane(
+            transform.TransformDirection(authoredLongAxisLocal), tray.up).normalized;
+        if (currentLong.sqrMagnitude > 0.0001f)
+        {
+            float angle = Vector3.SignedAngle(currentLong, tray.right, tray.up);
+            transform.rotation = Quaternion.AngleAxis(angle, tray.up) *
+                                 transform.rotation;
+        }
+
+        if (TryGetWorldRendererBounds(out Bounds worldBounds))
+        {
+            Vector3 planarCorrection = Vector3.ProjectOnPlane(
+                surfacePoint - worldBounds.center, tray.up);
+            transform.position += planarCorrection;
+        }
+        RestVisualBottomOn(surfacePoint, tray.up);
+    }
+
+    private bool TryGetLocalRendererBounds(out Bounds result)
+    {
+        result = default;
+        bool found = false;
+        foreach (Renderer renderer in GetComponentsInChildren<Renderer>(true))
+        {
+            if (renderer == null)
+                continue;
+            foreach (Vector3 corner in BoundsCorners(renderer.localBounds))
+            {
+                Vector3 local = transform.InverseTransformPoint(
+                    renderer.transform.TransformPoint(corner));
+                if (!found)
+                {
+                    result = new Bounds(local, Vector3.zero);
+                    found = true;
+                }
+                else result.Encapsulate(local);
+            }
+        }
+        return found;
+    }
+
+    private bool TryGetWorldRendererBounds(out Bounds result)
+    {
+        result = default;
+        bool found = false;
+        foreach (Renderer renderer in GetComponentsInChildren<Renderer>(true))
+        {
+            if (renderer == null)
+                continue;
+            if (!found)
+            {
+                result = renderer.bounds;
+                found = true;
+            }
+            else result.Encapsulate(renderer.bounds);
+        }
+        return found;
+    }
+
+    private static Vector3 Axis(int index) => index switch
+    {
+        0 => Vector3.right,
+        1 => Vector3.up,
+        _ => Vector3.forward
+    };
+
+    private static IEnumerable<Vector3> BoundsCorners(Bounds bounds)
+    {
+        Vector3 min = bounds.min;
+        Vector3 max = bounds.max;
+        yield return new Vector3(min.x, min.y, min.z);
+        yield return new Vector3(min.x, min.y, max.z);
+        yield return new Vector3(min.x, max.y, min.z);
+        yield return new Vector3(min.x, max.y, max.z);
+        yield return new Vector3(max.x, min.y, min.z);
+        yield return new Vector3(max.x, min.y, max.z);
+        yield return new Vector3(max.x, max.y, min.z);
+        yield return new Vector3(max.x, max.y, max.z);
+    }
+
     private void Subscribe()
     {
         if (grab == null)
             return;
+        grab.selectEntered.RemoveListener(OnSelected);
         grab.selectExited.RemoveListener(OnReleased);
+        grab.selectEntered.AddListener(OnSelected);
         grab.selectExited.AddListener(OnReleased);
     }
 
     private void Unsubscribe()
     {
         if (grab != null)
+        {
+            grab.selectEntered.RemoveListener(OnSelected);
             grab.selectExited.RemoveListener(OnReleased);
+        }
+    }
+
+    private void OnSelected(SelectEnterEventArgs args)
+    {
+        if (!IsInTray)
+            return;
+
+        IsInTray = false;
+        transform.SetParent(null, true);
     }
 
     private void OnReleased(SelectExitEventArgs args) => Released?.Invoke(this);

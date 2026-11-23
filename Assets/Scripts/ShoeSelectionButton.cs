@@ -60,7 +60,9 @@ public class ShoeSelectionButton : MonoBehaviour
 
     private void OnSelected()
     {
-        ButtonClickSound.Play();
+        // ButtonClickSound already registers every UI Button globally. Calling
+        // it again here layered the same metallic clip twice and made shoe
+        // selection much harsher than the other UI interactions.
         panel ??= GetComponentInParent<ShoeSelectionPanel>();
 
         if (!available || shoe == null)

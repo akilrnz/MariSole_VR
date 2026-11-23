@@ -412,9 +412,12 @@ public static class WorkshopToolBootstrap
                 }
             }
             grabInteractable.attachTransform = attachPose;
-            grabInteractable.useDynamicAttach = false;
+            // Preserve the user's natural wrist orientation in either hand.
+            // A fixed attach rotation made the plier flip when transferred to the right hand.
+            grabInteractable.useDynamicAttach = true;
             grabInteractable.matchAttachPosition = true;
-            grabInteractable.matchAttachRotation = true;
+            grabInteractable.matchAttachRotation = false;
+            grabInteractable.reinitializeDynamicAttachEverySingleGrab = true;
             grabInteractable.snapToColliderVolume = false;
             grabInteractable.throwOnDetach = false;
         }
@@ -469,9 +472,9 @@ public static class WorkshopToolBootstrap
         if (grabPoint == null)
             return;
 
-        if (grabPoint.name.Equals("GripPoint", StringComparison.OrdinalIgnoreCase))
-            grabPoint = CreateReversedBrushAttachPose(grabPoint);
-
+        // An authored GripPoint is the scene artist's exact pen-like hand
+        // pose. Do not replace its rotation at runtime; that previously made
+        // the WetTip flip or the handle sit sideways in the controller.
         grabInteractable.attachTransform = grabPoint;
         grabInteractable.useDynamicAttach = false;
         grabInteractable.matchAttachPosition = true;
@@ -500,12 +503,18 @@ public static class WorkshopToolBootstrap
         WorkshopToolRecovery recovery)
     {
         Transform workSurface = GameObject.Find("Gluing Work Surface")?.transform;
+        Transform gluingTable = GameObject.Find("GluingTable")?.transform;
         Transform materialTray = GameObject.Find("MaterialTray")?.transform;
+        Transform lastingTable = GameObject.Find("LastingTable")?.transform;
+        Transform lastingTableTwo = GameObject.Find("LastingTable2")?.transform;
         PatternTray patternTray = UnityEngine.Object.FindFirstObjectByType<PatternTray>(
             FindObjectsInactive.Include);
 
-        recovery.Configure(workSurface, 1.5f, 2f, true, true);
+        recovery.Configure(workSurface ?? gluingTable, 1.5f, 2f, true, true);
+        recovery.AddValidSurface(gluingTable);
         recovery.AddValidSurface(materialTray);
+        recovery.AddValidSurface(lastingTable);
+        recovery.AddValidSurface(lastingTableTwo);
         if (patternTray != null)
             recovery.AddValidSurface(patternTray.transform);
     }

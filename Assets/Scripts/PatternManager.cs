@@ -7,6 +7,7 @@ public class PatternManager : MonoBehaviour
 {
     public event Action<float> OverallProgressChanged;
     public event Action<int> PatternChecklistUpdated;
+    public event Action<int, string> CurrentPatternChanged;
     public event Action TracingFinished;
     public event Action<ShoeDefinition> PatternSetConfigured;
 
@@ -35,6 +36,11 @@ public class PatternManager : MonoBehaviour
     public int TotalPatterns => patternGroups?.Length ?? 0;
     public ShoeDefinition ConfiguredShoe => configuredShoe;
     public IReadOnlyList<string> PatternDisplayNames => patternDisplayNames;
+    public int CurrentPatternIndex => currentPattern;
+    public string CurrentPatternDisplayName =>
+        currentPattern >= 0 && currentPattern < patternDisplayNames.Count
+            ? patternDisplayNames[currentPattern]
+            : string.Empty;
 
     private void Awake()
     {
@@ -397,10 +403,16 @@ public class PatternManager : MonoBehaviour
     )
     {
         ShoePatternDefinition definition = FindPatternDefinition(shoe, manager);
-        if (definition != null)
-            return definition.DisplayName;
+        string baseName = definition != null
+            ? definition.DisplayName
+            : NicifyName(manager.gameObject.name);
 
-        return NicifyName(manager.gameObject.name);
+        // Duplicated left/right pattern meshes share one stable definition.
+        // Numbering the display name makes the active part unambiguous in the
+        // guide and assessment panels: Top 1, Top 2, Quarter 1, Quarter 2.
+        int copyNumber = ResolvePatternSide(manager.gameObject.name) ==
+                         WorkshopShoeSide.Right ? 2 : 1;
+        return $"{baseName} {copyNumber}";
     }
 
     private static ShoePatternDefinition FindPatternDefinition(
@@ -501,7 +513,7 @@ public class PatternManager : MonoBehaviour
         {
             string patternId = NormalizeForMatch(definition.PatternId);
             string displayName = NormalizeForMatch(definition.DisplayName);
-            int matchIndex = remaining.FindIndex(manager =>
+            List<PatternCompletionManager> matches = remaining.FindAll(manager =>
             {
                 string sceneName = NormalizeForMatch(manager.gameObject.name);
                 return sceneName.Contains(patternId) ||
@@ -510,11 +522,24 @@ public class PatternManager : MonoBehaviour
                        displayName.Contains(sceneName);
             });
 
-            if (matchIndex < 0)
-                continue;
+            matches.Sort((a, b) =>
+            {
+                int sideA = ResolvePatternSide(a.gameObject.name) ==
+                            WorkshopShoeSide.Right ? 1 : 0;
+                int sideB = ResolvePatternSide(b.gameObject.name) ==
+                            WorkshopShoeSide.Right ? 1 : 0;
+                int sideCompare = sideA.CompareTo(sideB);
+                return sideCompare != 0
+                    ? sideCompare
+                    : string.Compare(a.gameObject.name, b.gameObject.name,
+                        StringComparison.OrdinalIgnoreCase);
+            });
 
-            ordered.Add(remaining[matchIndex]);
-            remaining.RemoveAt(matchIndex);
+            foreach (PatternCompletionManager match in matches)
+            {
+                ordered.Add(match);
+                remaining.Remove(match);
+            }
         }
 
         ordered.AddRange(remaining);
@@ -663,6 +688,7 @@ public class PatternManager : MonoBehaviour
             displayName,
             pattern
         );
+        CurrentPatternChanged?.Invoke(currentPattern, displayName);
 
         // The patternGroups array contains the TracePointsParent objects in the
         // current scene, while PatternCompletionManager lives on their parent

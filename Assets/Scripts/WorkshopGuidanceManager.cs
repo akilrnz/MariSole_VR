@@ -62,6 +62,9 @@ public sealed class WorkshopGuidanceManager : MonoBehaviour
     private XRGrabInteractable rugbyGrab;
     private bool brushCollectedForGluing;
     private bool rugbyCollectedForGluing;
+    private PatternManager patternManager;
+    private GameObject activeStepArrow;
+    private float nextArrowStateRefresh;
 
     private void Awake()
     {
@@ -76,6 +79,7 @@ public sealed class WorkshopGuidanceManager : MonoBehaviour
         leatherWorkflow = FindFirstObjectByType<LeatherWorkflow>(FindObjectsInactive.Include);
         leather = leatherWorkflow != null ? leatherWorkflow.leather :
             FindFirstObjectByType<LeatherRespawn>(FindObjectsInactive.Include);
+        patternManager = FindFirstObjectByType<PatternManager>(FindObjectsInactive.Include);
 
         ResolveShoeSelectionBoard();
         ResolveNavigationArrows();
@@ -140,6 +144,12 @@ public sealed class WorkshopGuidanceManager : MonoBehaviour
             leatherWorkflow.TracingStarted -= OnTracingStarted;
             leatherWorkflow.TracingStarted += OnTracingStarted;
         }
+
+        if (patternManager != null)
+        {
+            patternManager.CurrentPatternChanged -= OnCurrentPatternChanged;
+            patternManager.CurrentPatternChanged += OnCurrentPatternChanged;
+        }
     }
 
     private void Unsubscribe()
@@ -158,6 +168,8 @@ public sealed class WorkshopGuidanceManager : MonoBehaviour
 
         if (leatherWorkflow != null)
             leatherWorkflow.TracingStarted -= OnTracingStarted;
+        if (patternManager != null)
+            patternManager.CurrentPatternChanged -= OnCurrentPatternChanged;
     }
 
     private void OnShoeSelected(ShoeDefinition shoe)
@@ -196,8 +208,27 @@ public sealed class WorkshopGuidanceManager : MonoBehaviour
     private void OnTracingStarted()
     {
         SetOptionalObject(chalkArrow, false);
-        SetInstruction("Follow the active trace points around each shoe pattern.");
+        ShowCurrentTracingPart(
+            patternManager != null ? patternManager.CurrentPatternIndex : 0,
+            patternManager != null ? patternManager.CurrentPatternDisplayName : "Pattern");
         PlayVoice(tracingStartedVoice);
+    }
+
+    private void OnCurrentPatternChanged(int index, string displayName) =>
+        ShowCurrentTracingPart(index, displayName);
+
+    private void ShowCurrentTracingPart(int index, string displayName)
+    {
+        if (session == null || session.CurrentProcess != WorkshopProcess.PatternMaking)
+            return;
+
+        int total = patternManager != null ? patternManager.TotalPatterns : 0;
+        WorkshopEditablePanels.TryShowGuide(
+            "TRACING",
+            $"Current Part: {displayName}",
+            total > 0
+                ? $"Follow the active trace points. Pattern {index + 1} of {total}."
+                : "Follow the active trace points around this shoe pattern.");
     }
 
     private void OnProcessChanged(WorkshopProcess process)
@@ -383,10 +414,24 @@ public sealed class WorkshopGuidanceManager : MonoBehaviour
 
     private void ShowOnlyStepArrow(GameObject arrowToShow)
     {
-        SetOptionalObject(leatherArrow, guidedMode && leatherArrow == arrowToShow);
-        SetOptionalObject(chalkArrow, guidedMode && chalkArrow == arrowToShow);
-        SetOptionalObject(scissorsArrow, guidedMode && scissorsArrow == arrowToShow);
-        SetOptionalObject(gluingArrow, guidedMode && gluingArrow == arrowToShow);
+        activeStepArrow = arrowToShow;
+        ApplyStepArrowVisibility();
+    }
+
+    private void Update()
+    {
+        if (Time.unscaledTime < nextArrowStateRefresh)
+            return;
+        nextArrowStateRefresh = Time.unscaledTime + 0.25f;
+        ApplyStepArrowVisibility();
+    }
+
+    private void ApplyStepArrowVisibility()
+    {
+        SetOptionalObject(leatherArrow, guidedMode && leatherArrow == activeStepArrow);
+        SetOptionalObject(chalkArrow, guidedMode && chalkArrow == activeStepArrow);
+        SetOptionalObject(scissorsArrow, guidedMode && scissorsArrow == activeStepArrow);
+        SetOptionalObject(gluingArrow, guidedMode && gluingArrow == activeStepArrow);
     }
 
     private static GameObject FindSceneObject(string exactName)

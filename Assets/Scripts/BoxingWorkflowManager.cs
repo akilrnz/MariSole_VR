@@ -676,6 +676,7 @@ public sealed class BoxingWorkflowManager : MonoBehaviour
         if (tissuePlacementHighlight != null)
             return;
         tissuePlacementHighlight = CreateGhost(tissueRoot.gameObject, "Tissue Paper Placement Highlight", tissueRoot.parent);
+        SetGhostOpacity(tissuePlacementHighlight, 0.18f);
     }
 
     private void CreateShoePlacementHighlights()
@@ -739,6 +740,7 @@ public sealed class BoxingWorkflowManager : MonoBehaviour
         if (tissueTopHighlight == null)
         {
             tissueTopHighlight = CreateGhost(tissueTop.gameObject, "TissueTop Interaction Guide", tissueTop.parent);
+            SetGhostOpacity(tissueTopHighlight, 0.18f);
             tissueTopHighlight.transform.localPosition = TissueTopOpenLocalPosition;
             tissueTopHighlight.transform.localRotation = TissueTopOpenLocalRotation;
         }
@@ -787,6 +789,23 @@ public sealed class BoxingWorkflowManager : MonoBehaviour
         }
         ghost.SetActive(false);
         return ghost;
+    }
+
+    private static void SetGhostOpacity(GameObject ghost, float alpha)
+    {
+        if (ghost == null)
+            return;
+        foreach (Renderer renderer in ghost.GetComponentsInChildren<Renderer>(true))
+        {
+            foreach (Material material in renderer.materials)
+            {
+                Color color = material.color;
+                color.a = alpha;
+                material.color = color;
+                if (material.HasProperty("_BaseColor"))
+                    material.SetColor("_BaseColor", color);
+            }
+        }
     }
 
     private static Material CreateHighlightMaterial()

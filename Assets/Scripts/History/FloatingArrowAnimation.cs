@@ -13,23 +13,28 @@ public sealed class FloatingArrowAnimation : MonoBehaviour
     [SerializeField] private bool rotate;
     [SerializeField] private float rotationDegreesPerSecond = 20f;
 
-    private Vector3 startingLocalPosition;
+    private Vector3 startingWorldPosition;
 
     public void Configure(float amplitudeMeters, float secondsPerCycle)
     {
         bobAmplitude = Mathf.Max(0f, amplitudeMeters);
         cycleSeconds = Mathf.Max(0.1f, secondsPerCycle);
         rotate = false;
+        if (isActiveAndEnabled)
+            startingWorldPosition = transform.position;
     }
 
-    private void OnEnable() => startingLocalPosition = transform.localPosition;
+    private void OnEnable() => startingWorldPosition = transform.position;
 
     private void LateUpdate()
     {
         float time = useUnscaledTime ? Time.unscaledTime : Time.time;
         float angle = time * Mathf.PI * 2f / cycleSeconds;
-        transform.localPosition = startingLocalPosition +
-                                  Vector3.up * (Mathf.Sin(angle) * bobAmplitude);
+        // Animate in world metres. Several workshop arrows are children of
+        // imported models with very small or non-uniform scales, which made a
+        // local-space bob visually disappear.
+        transform.position = startingWorldPosition +
+                             Vector3.up * (Mathf.Sin(angle) * bobAmplitude);
 
         if (rotate)
         {
@@ -38,5 +43,5 @@ public sealed class FloatingArrowAnimation : MonoBehaviour
         }
     }
 
-    private void OnDisable() => transform.localPosition = startingLocalPosition;
+    private void OnDisable() => transform.position = startingWorldPosition;
 }

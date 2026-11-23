@@ -254,6 +254,7 @@ public sealed class FinishingBoxingWorkflowManager : MonoBehaviour
         installedInsole = FindDirectOrNested(finishingShoe, "Insole");
         laces = FindDirectOrNested(finishingShoe, "Laces");
         CreateInsolePlacementHighlight();
+        ApplySelectedLeatherToFinishingSections();
 
         string[] names = { "Top", "Highmid", "LowMid", "Heel" };
         foreach (string sectionName in names)
@@ -315,6 +316,30 @@ public sealed class FinishingBoxingWorkflowManager : MonoBehaviour
         SetupInsoleDispenser();
         ResetVisualState();
         initialized = true;
+    }
+
+    private void ApplySelectedLeatherToFinishingSections()
+    {
+        Material leather = LeatherMaterialSelection.CurrentMaterial;
+        if (leather == null && session?.SelectedShoe != null)
+            leather = session.SelectedShoe.LeatherMaterial;
+        if (leather == null || finishingShoe == null)
+            return;
+
+        string[] sectionNames = { "Top", "Highmid", "LowMid", "Heel" };
+        foreach (string sectionName in sectionNames)
+        {
+            Transform section = FindDirectOrNested(finishingShoe, sectionName);
+            if (section == null)
+                continue;
+            foreach (Renderer renderer in section.GetComponentsInChildren<Renderer>(true))
+            {
+                Material[] materials = renderer.sharedMaterials;
+                for (int i = 0; i < materials.Length; i++)
+                    materials[i] = leather;
+                renderer.sharedMaterials = materials;
+            }
+        }
     }
 
     private void ResetVisualState()

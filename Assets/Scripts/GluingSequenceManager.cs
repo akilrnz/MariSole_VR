@@ -252,7 +252,7 @@ public sealed class GluingSequenceManager : MonoBehaviour
     private void BuildSlots()
     {
         slots.Clear();
-        Transform editableGuides = workSurface.Find(EditableGuideRootName);
+        Transform editableGuides = ResolveSelectedShoeGuideRoot();
         if (editableGuides != null)
             editableGuides.gameObject.SetActive(false);
 
@@ -296,6 +296,40 @@ public sealed class GluingSequenceManager : MonoBehaviour
             slots.Add(slot);
         }
     }
+
+    private Transform ResolveSelectedShoeGuideRoot()
+    {
+        if (workSurface == null || session?.SelectedShoe == null)
+            return null;
+
+        string shoeId = session.SelectedShoe.ShoeId;
+        Transform layouts = workSurface.Find("Bonding Layouts");
+        if (layouts != null)
+        {
+            foreach (Transform candidate in layouts)
+            {
+                if (NormalizeLayoutName(candidate.name).Contains(
+                        NormalizeLayoutName(shoeId)))
+                    return candidate;
+            }
+        }
+
+        // Preserve the existing authored Oxford layout. Other shoes use their
+        // own child under Bonding Layouts, or receive a safe generated grid;
+        // they can no longer accidentally inherit Oxford's placement poses.
+        if (shoeId.Equals("oxford", StringComparison.OrdinalIgnoreCase))
+            return workSurface.Find(EditableGuideRootName);
+
+        return null;
+    }
+
+    private static string NormalizeLayoutName(string value) =>
+        string.IsNullOrWhiteSpace(value)
+            ? string.Empty
+            : value.Replace("_", string.Empty)
+                .Replace("-", string.Empty)
+                .Replace(" ", string.Empty)
+                .ToLowerInvariant();
 
     private static Renderer CreateGuide(Transform parent)
     {

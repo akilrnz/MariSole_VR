@@ -501,6 +501,7 @@ public sealed class LastingWorkflowManager : MonoBehaviour
     private Vector3 dryingBarCenter;
     private float dryingStartedAt;
     private float nextDryingPanelUpdate;
+    private AudioSource dryingTickSource;
     private int activeRemovalNail;
     private bool clawLatched;
     private Vector3 clawLatchPosition;
@@ -953,21 +954,10 @@ public sealed class LastingWorkflowManager : MonoBehaviour
 
     private Quaternion ResolveFittedAssemblyRotation()
     {
-        if (lastingLeft == null || plainLast == null)
-            return authoredStandRotation;
-
-        Transform assemblyLastVisual = FindDescendant(lastingLeft, "ShoeLastMesh");
-        Renderer plainLastRenderer = plainLast.GetComponentInChildren<Renderer>(true);
-        if (assemblyLastVisual == null || plainLastRenderer == null)
-            return authoredStandRotation;
-
-        // Match the visible Shoe Last mesh rather than copying root rotations.
-        // The standalone last and OxfordLastingLeft use different import/root
-        // axes, which was making the fitted upper face the opposite direction.
-        Quaternion assemblyVisualLocalRotation =
-            Quaternion.Inverse(lastingLeft.rotation) * assemblyLastVisual.rotation;
-        return plainLastRenderer.transform.rotation *
-               Quaternion.Inverse(assemblyVisualLocalRotation);
+        // The saved OxfordLastingLeft pose is the authoritative upright pose.
+        // Imported last meshes use inconsistent model axes, so matching their
+        // renderer rotations made the fitted assembly tilt sideways.
+        return authoredStandRotation;
     }
 
     private void OnLastingReleased(SelectExitEventArgs args)
@@ -1139,7 +1129,7 @@ public sealed class LastingWorkflowManager : MonoBehaviour
         lastingGlueZone.CoverageChanged += OnGlueCoverageChanged;
         lastingGlueZone.Completed -= OnLastingGlueCompleted;
         lastingGlueZone.Completed += OnLastingGlueCompleted;
-        lastingGlueZone.Activate();
+        lastingGlueZone.Activate(1f);
         panel?.ShowHandoff(
             "APPLY RUGBY BEFORE STRETCHING",
             "Midsole installed. Blue points mark the lasting glue margin.",
@@ -1285,6 +1275,10 @@ public sealed class LastingWorkflowManager : MonoBehaviour
         waitingForStretchRelease = true;
         completed.Unstretched.gameObject.SetActive(false);
         completed.Finished.gameObject.SetActive(true);
+        AudioSource.PlayClipAtPoint(
+            WorkshopProceduralSfx.LeatherStretch,
+            completed.Finished.position,
+            0.38f);
         lastingPlier?.SendHapticImpulse(0.72f, 0.13f);
         session?.RecordEvent("LastingPointStretched", $"StretchPoint{completed.Index} completed; requires nail: {LastingPointRules.RequiresNail(completed.Index)}.");
         activeStretchPair++;
@@ -1540,6 +1534,21 @@ public sealed class LastingWorkflowManager : MonoBehaviour
         dryingStartedAt = Time.time;
         nextDryingPanelUpdate = 0f;
         CreateDryingProgressBar();
+        if (dryingTickSource == null)
+        {
+            GameObject sourceObject = new("Drying Clock SFX");
+            sourceObject.transform.SetParent(transform, false);
+            dryingTickSource = sourceObject.AddComponent<AudioSource>();
+            dryingTickSource.playOnAwake = false;
+            dryingTickSource.loop = true;
+            dryingTickSource.spatialBlend = 1f;
+            dryingTickSource.minDistance = 0.25f;
+            dryingTickSource.maxDistance = 4f;
+            dryingTickSource.volume = 0.32f;
+        }
+        dryingTickSource.transform.position = dryingZone != null ? dryingZone.position : lastingLeft.position;
+        dryingTickSource.clip = WorkshopProceduralSfx.ClockTick;
+        dryingTickSource.Play();
         panel?.ShowHandoff(
             "DRYING",
             $"Drying time: <b>{DryingDuration:0} seconds</b>",
@@ -1564,6 +1573,12 @@ public sealed class LastingWorkflowManager : MonoBehaviour
             return;
 
         stage = Stage.DryingComplete;
+        if (dryingTickSource != null)
+            dryingTickSource.Stop();
+        AudioSource.PlayClipAtPoint(
+            WorkshopProceduralSfx.Completion,
+            dryingZone != null ? dryingZone.position : lastingLeft.position,
+            0.48f);
         HideDryingProgressBar();
         if (lastingGrab != null)
             lastingGrab.enabled = true;
@@ -1722,6 +1737,10 @@ public sealed class LastingWorkflowManager : MonoBehaviour
             return;
 
         SetNailVisualVisible(targetNail, false);
+        AudioSource.PlayClipAtPoint(
+            WorkshopProceduralSfx.NailPull,
+            targetNail.position,
+            0.42f);
         hammer.SendHapticImpulse(0.5f, 0.07f);
         activeRemovalNail++;
         clawLatched = false;
@@ -1993,6 +2012,10 @@ public sealed class LastingWorkflowManager : MonoBehaviour
     private IEnumerator AnimatePullFromLasting()
     {
         stage = Stage.PullAwayAnimation;
+        AudioSource.PlayClipAtPoint(
+            WorkshopProceduralSfx.LeatherPull,
+            pullRoot.position,
+            0.48f);
         panel?.ShowHandoff(
             "REMOVING THE SHOE LAST",
             "The heel is loosened.",
@@ -2118,8 +2141,7 @@ public sealed class LastingWorkflowManager : MonoBehaviour
             return;
         }
 
-        Vector3 zoneEuler = outsoleGluingZone.eulerAngles;
-        removedUpperRoot.rotation = Quaternion.Euler(180f, zoneEuler.y, zoneEuler.z);
+        removedUpperRoot.rotation = outsoleGluingZone.rotation * Quaternion.Euler(180f, 0f, 0f);
         Bounds alignedBounds = GetRendererBoundsOrDefault(removedUpperRoot);
         removedUpperRoot.position += zoneBounds.center - alignedBounds.center;
         SetBodyStationary(removedUpperRoot.gameObject);
@@ -2380,7 +2402,8 @@ public sealed class LastingWorkflowManager : MonoBehaviour
             : null;
         if (lastingGlueZone == null && zoneTransform != null)
             lastingGlueZone = zoneTransform.gameObject.AddComponent<PatternGlueZone>();
-        lastingGlueZone ??= CreateFallbackOutsoleGlueZone(removedUpperRoot);
+        if (lastingGlueZone == null || lastingGlueZone.PointCount == 0)
+            lastingGlueZone = CreateFallbackOutsoleGlueZone(removedUpperRoot);
         if (lastingGlueZone == null)
         {
             panel?.ShowHandoff(
@@ -2395,7 +2418,7 @@ public sealed class LastingWorkflowManager : MonoBehaviour
         lastingGlueZone.CoverageChanged += OnOutsoleGlueCoverageChanged;
         lastingGlueZone.Completed -= OnOutsoleGlueCompleted;
         lastingGlueZone.Completed += OnOutsoleGlueCompleted;
-        lastingGlueZone.Activate();
+        lastingGlueZone.Activate(1f);
         panel?.ShowHandoff(
             "APPLY RUGBY FOR THE OUTSOLE",
             "The upper is locked outsole-side-up. Blue points mark the bonding margin.",
@@ -2471,10 +2494,12 @@ public sealed class LastingWorkflowManager : MonoBehaviour
         outsoleGrab.selectExited.RemoveListener(OnOutsoleReleased);
         outsoleGrab.selectExited.AddListener(OnOutsoleReleased);
         Bounds targetBounds = GetFinishedUpperOutsoleTargetBounds();
-        outsoleGuide = CreateGuide(
+        outsoleGuide = CreateMeshGuide(
+            outsoleSource,
             "Outsole Placement Guide",
-            targetBounds,
-            new Color(0.1f, 1f, 0.28f, 0.34f));
+            new Color(0.1f, 1f, 0.28f, 0.30f));
+        if (outsoleGuide != null && TryGetRendererBounds(outsoleGuide.transform, out Bounds guideBounds))
+            outsoleGuide.transform.position += targetBounds.center - guideBounds.center;
         stage = Stage.WaitingForOutsole;
         panel?.ShowHandoff(
             "ATTACH THE OUTSOLE",
@@ -2519,6 +2544,7 @@ public sealed class LastingWorkflowManager : MonoBehaviour
         {
             removedUpperRoot.gameObject.SetActive(false);
             finalShoeAsset.gameObject.SetActive(true);
+            ApplySelectedLeatherToFinishedShoe(finalShoeAsset);
             finalShoeAsset.SetPositionAndRotation(
                 finalShoeAuthoredPosition,
                 finalShoeAuthoredRotation);
@@ -2534,13 +2560,16 @@ public sealed class LastingWorkflowManager : MonoBehaviour
         session?.RecordEvent("LastingCompleted", "Outsole glued; finished left Oxford shoe is ready for finishing and boxing.");
         if (session != null && session.CurrentProcess == WorkshopProcess.Lasting)
         {
-            float lastingScore = lastingNailsScored > 0
+            float hammerScore = lastingNailsScored > 0
                 ? lastingNailAccuracyTotal / lastingNailsScored * 100f
                 : 100f;
+            // Completion of the validated lasting sequence carries the base
+            // score; hammer alignment refines it instead of defining the whole stage.
+            float lastingScore = 70f + Mathf.Clamp01(hammerScore / 100f) * 30f;
             session.ReportStageScore(
                 WorkshopProcess.Lasting,
                 lastingScore,
-                $"Average hammer accuracy {lastingScore:0.0}% across {lastingNailsScored} secured nail(s).");
+                $"Completed lasting workflow; hammer accuracy {hammerScore:0.0}% across {lastingNailsScored} secured nail(s).");
             session.TryCompleteCurrentProcess(true, "Outsole glued and the finished left shoe is ready for finishing and boxing.");
         }
         panel?.ShowHandoff(
@@ -3001,10 +3030,10 @@ public sealed class LastingWorkflowManager : MonoBehaviour
         StretchPair current = stretchPairs[activeStretchPair];
         if (stretchGripGuide != null) Destroy(stretchGripGuide);
         if (stretchTargetGuide != null) Destroy(stretchTargetGuide);
-        stretchGripGuide = CreateFlatSphereGuide("Active Stretch Grip Guide", GetStretchBounds(current.Unstretched).center,
-            Quaternion.identity, new Color(1f, 0.55f, 0.05f, 0.8f));
-        stretchTargetGuide = CreateFlatSphereGuide("Active Stretch Destination Guide", GetStretchBounds(current.Finished).center,
-            Quaternion.identity, new Color(0.1f, 0.65f, 1f, 0.7f));
+        stretchGripGuide = CreateMeshGuide(current.Unstretched, "Active Stretch Grip Guide",
+            new Color(1f, 0.55f, 0.05f, 0.55f));
+        stretchTargetGuide = CreateMeshGuide(current.Finished, "Active Stretch Destination Guide",
+            new Color(0.1f, 0.65f, 1f, 0.48f));
         panel?.ShowHandoff($"STRETCH POINT {current.Index}", $"Point {activeStretchPair + 1}/{stretchPairs.Count}: UnstretchPoint{current.Index}.",
             waitingForStretchRelease ? "Release the Index Trigger, then grip the next orange point and pull to its blue target."
                 : "Grip the orange leather point with the plier, hold the Index Trigger, and pull to the blue target.");
@@ -3108,8 +3137,94 @@ public sealed class LastingWorkflowManager : MonoBehaviour
 
     private void ShowMidsoleGuide()
     {
-        Bounds bounds = GetRendererBoundsOrDefault(installedMidsole);
-        midsoleGuide = CreateGuide("Left Midsole Placement Guide", bounds, new Color(0.10f, 1f, 0.28f, 0.38f));
+        midsoleGuide = CreateMeshGuide(
+            installedMidsole,
+            "Left Midsole Placement Guide",
+            new Color(0.10f, 1f, 0.28f, 0.30f));
+    }
+
+    private static GameObject CreateMeshGuide(
+        Transform sourceRoot,
+        string guideName,
+        Color color)
+    {
+        if (sourceRoot == null)
+            return null;
+
+        GameObject guideRoot = new(guideName);
+        guideRoot.transform.SetPositionAndRotation(sourceRoot.position, sourceRoot.rotation);
+        foreach (Renderer sourceRenderer in sourceRoot.GetComponentsInChildren<Renderer>(true))
+        {
+            if (PatternGlueZone.IsGlueMarker(sourceRenderer.transform))
+                continue;
+            Mesh mesh = sourceRenderer switch
+            {
+                SkinnedMeshRenderer skinned => skinned.sharedMesh,
+                _ => sourceRenderer.GetComponent<MeshFilter>()?.sharedMesh
+            };
+            if (mesh == null)
+                continue;
+
+            GameObject meshObject = new(sourceRenderer.name + " Guide Mesh");
+            meshObject.transform.SetParent(guideRoot.transform, true);
+            meshObject.transform.SetPositionAndRotation(
+                sourceRenderer.transform.position,
+                sourceRenderer.transform.rotation);
+            SetWorldScale(meshObject.transform, sourceRenderer.transform.lossyScale);
+            meshObject.AddComponent<MeshFilter>().sharedMesh = mesh;
+            MeshRenderer guideRenderer = meshObject.AddComponent<MeshRenderer>();
+            int materialCount = Mathf.Max(1, sourceRenderer.sharedMaterials.Length);
+            Material[] materials = new Material[materialCount];
+            for (int i = 0; i < materials.Length; i++)
+            {
+                Shader shader = Shader.Find("Universal Render Pipeline/Unlit") ??
+                                Shader.Find("Unlit/Color") ?? Shader.Find("Standard");
+                materials[i] = new Material(shader);
+            }
+            guideRenderer.sharedMaterials = materials;
+            GluingPatternSlot.SetGuideColor(guideRenderer, color);
+            guideRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            guideRenderer.receiveShadows = false;
+        }
+        return guideRoot;
+    }
+
+    private void ApplySelectedLeatherToFinishedShoe(Transform finishedShoe)
+    {
+        if (finishedShoe == null)
+            return;
+        Material leather = LeatherMaterialSelection.CurrentMaterial;
+        if (leather == null && session?.SelectedShoe != null)
+            leather = session.SelectedShoe.LeatherMaterial;
+        if (leather == null)
+            return;
+
+        foreach (Renderer renderer in finishedShoe.GetComponentsInChildren<Renderer>(true))
+        {
+            string path = NormalizeObjectName(GetRelativeTransformPath(renderer.transform, finishedShoe));
+            if (path.Contains("outsole") || path.Contains("sole") || path.Contains("heel") ||
+                path.Contains("lace") || path.Contains("eyelet") || path.Contains("metal") ||
+                path.Contains("insole"))
+                continue;
+
+            Material[] materials = renderer.sharedMaterials;
+            bool changed = false;
+            for (int i = 0; i < materials.Length; i++)
+            {
+                string materialName = materials[i] != null
+                    ? NormalizeObjectName(materials[i].name)
+                    : string.Empty;
+                if (!materialName.Contains("leather") &&
+                    !materialName.Contains("default") &&
+                    !materialName.Contains("material") &&
+                    materials.Length > 1)
+                    continue;
+                materials[i] = leather;
+                changed = true;
+            }
+            if (changed)
+                renderer.sharedMaterials = materials;
+        }
     }
 
     private static GameObject CreateGuide(string guideName, Bounds bounds, Color color)

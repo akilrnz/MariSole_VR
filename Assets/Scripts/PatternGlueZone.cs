@@ -15,14 +15,15 @@ public sealed class PatternGlueZone : MonoBehaviour
     private float brushDetectionRadius = 0.03f;
 
     [Header("Glue Point Sound")]
-    [Tooltip("Optional override. Defaults to Resources/Audio/GluePointDab.")]
+    [Tooltip("Optional override. Defaults to a soft brush stroke sound.")]
     [SerializeField] private AudioClip gluePointSound;
-    [SerializeField, Range(0f, 1f)] private float gluePointSoundVolume = 0.55f;
+    [SerializeField, Range(0f, 1f)] private float gluePointSoundVolume = 0.16f;
 
     private readonly List<Transform> points = new();
     private readonly List<Renderer> pointRenderers = new();
     private readonly HashSet<int> coveredPoints = new();
     private MaterialPropertyBlock propertyBlock;
+    private AudioSource glueAudioSource;
     private bool active;
 
     public static PatternGlueZone ActiveZone { get; private set; }
@@ -51,6 +52,14 @@ public sealed class PatternGlueZone : MonoBehaviour
     private void Awake()
     {
         propertyBlock = new MaterialPropertyBlock();
+        glueAudioSource = GetComponent<AudioSource>();
+        if (glueAudioSource == null)
+            glueAudioSource = gameObject.AddComponent<AudioSource>();
+        glueAudioSource.playOnAwake = false;
+        glueAudioSource.loop = false;
+        glueAudioSource.spatialBlend = 1f;
+        glueAudioSource.minDistance = 0.15f;
+        glueAudioSource.maxDistance = 3f;
         RefreshPoints();
         SetPointVisualsVisible(false);
         DisablePointColliders();
@@ -132,17 +141,14 @@ public sealed class PatternGlueZone : MonoBehaviour
             return;
 
         if (gluePointSound == null)
-            gluePointSound = Resources.Load<AudioClip>("Audio/GluePointDab");
-        if (gluePointSound == null)
+            gluePointSound = Resources.Load<AudioClip>("Audio/ShoeBrushBristles");
+        if (gluePointSound == null || glueAudioSource == null)
             return;
 
-        // Keep a brush stroke that covers several points from becoming too loud.
-        float volume = gluePointSoundVolume / Mathf.Sqrt(positions.Count);
-        foreach (Vector3 position in positions)
-        {
-            // A separate emitter lets the final dab finish if completion hides the zone.
-            AudioSource.PlayClipAtPoint(gluePointSound, position, volume);
-        }
+        // One quiet stroke per interaction is more natural than triggering a
+        // separate dab for every GluePoint crossed in the same frame.
+        glueAudioSource.pitch = UnityEngine.Random.Range(0.92f, 1.06f);
+        glueAudioSource.PlayOneShot(gluePointSound, gluePointSoundVolume);
     }
 
     public static List<PatternGlueZone> EnsureForPiece(CutPatternPiece piece)
