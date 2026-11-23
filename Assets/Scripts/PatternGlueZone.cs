@@ -14,6 +14,11 @@ public sealed class PatternGlueZone : MonoBehaviour
     [SerializeField, Min(0.003f)]
     private float brushDetectionRadius = 0.03f;
 
+    [Header("Glue Point Sound")]
+    [Tooltip("Optional override. Defaults to Resources/Audio/GluePointDab.")]
+    [SerializeField] private AudioClip gluePointSound;
+    [SerializeField, Range(0f, 1f)] private float gluePointSoundVolume = 0.55f;
+
     private readonly List<Transform> points = new();
     private readonly List<Renderer> pointRenderers = new();
     private readonly HashSet<int> coveredPoints = new();
@@ -90,6 +95,7 @@ public sealed class PatternGlueZone : MonoBehaviour
             return 0;
 
         int newlyCovered = 0;
+        List<Vector3> newlyCoveredPositions = null;
         float radiusSquared = brushDetectionRadius * brushDetectionRadius;
         for (int i = 0; i < points.Count; i++)
         {
@@ -100,6 +106,8 @@ public sealed class PatternGlueZone : MonoBehaviour
             }
 
             coveredPoints.Add(i);
+            newlyCoveredPositions ??= new List<Vector3>();
+            newlyCoveredPositions.Add(points[i].position);
             newlyCovered++;
             SetPointColor(i, new Color(1f, 0.72f, 0.12f, 1f));
         }
@@ -107,6 +115,7 @@ public sealed class PatternGlueZone : MonoBehaviour
         if (newlyCovered == 0)
             return 0;
 
+        PlayGluePointSounds(newlyCoveredPositions);
         CoverageChanged?.Invoke(this, CoveredCount, PointCount);
         if (IsComplete)
         {
@@ -115,6 +124,25 @@ public sealed class PatternGlueZone : MonoBehaviour
             Completed?.Invoke(this);
         }
         return newlyCovered;
+    }
+
+    private void PlayGluePointSounds(List<Vector3> positions)
+    {
+        if (gluePointSoundVolume <= 0f || positions == null || positions.Count == 0)
+            return;
+
+        if (gluePointSound == null)
+            gluePointSound = Resources.Load<AudioClip>("Audio/GluePointDab");
+        if (gluePointSound == null)
+            return;
+
+        // Keep a brush stroke that covers several points from becoming too loud.
+        float volume = gluePointSoundVolume / Mathf.Sqrt(positions.Count);
+        foreach (Vector3 position in positions)
+        {
+            // A separate emitter lets the final dab finish if completion hides the zone.
+            AudioSource.PlayClipAtPoint(gluePointSound, position, volume);
+        }
     }
 
     public static List<PatternGlueZone> EnsureForPiece(CutPatternPiece piece)

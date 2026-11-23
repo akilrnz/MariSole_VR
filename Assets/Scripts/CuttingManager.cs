@@ -38,6 +38,15 @@ public sealed class CuttingManager : MonoBehaviour
     [SerializeField, Range(0f, 1f)] private float guidancePulseStrength = 0.35f;
     [SerializeField, Range(0f, 1f)] private float acceptedCutPulseStrength = 0.80f;
 
+    [Header("Cutting Sound")]
+    [Tooltip("Optional override. Defaults to Resources/Audio/ScissorsSnip.")]
+    [SerializeField] private AudioClip cuttingSound;
+    [SerializeField, Range(0f, 1f)] private float cuttingSoundVolume = 0.65f;
+    [SerializeField, Min(0.05f)] private float cuttingSoundInterval = 0.14f;
+
+    private AudioSource cuttingAudio;
+    private float nextCutSoundTime = float.NegativeInfinity;
+
     [Header("Guide Colors")]
     [Tooltip("Uncut outline that is not currently available remains white.")]
     [SerializeField] private Color waitingColor = Color.white;
@@ -122,6 +131,8 @@ public sealed class CuttingManager : MonoBehaviour
     {
         Unsubscribe();
         UnsubscribeHandoff();
+        if (cuttingAudio != null)
+            cuttingAudio.Stop();
     }
 
     private void Update()
@@ -453,6 +464,7 @@ public sealed class CuttingManager : MonoBehaviour
         cutOutlineLength += Vector3.Distance(segment.StartPoint, segment.EndPoint);
         SetSegmentVisual(segment, cutColor, normalGuideWidth);
         scissors?.SendHapticImpulse(acceptedCutPulseStrength, 0.08f);
+        PlayCutSound();
 
         if (pattern.CutIndices.Count >= pattern.Segments.Count)
         {
@@ -462,6 +474,37 @@ public sealed class CuttingManager : MonoBehaviour
 
         RefreshActiveGuideColors(pattern);
         UpdateProgressPanel();
+    }
+
+    private void PlayCutSound()
+    {
+        if (Time.unscaledTime < nextCutSoundTime || scissors == null ||
+            scissors.CutPoint == null)
+            return;
+
+        if (cuttingSound == null)
+            cuttingSound = Resources.Load<AudioClip>("Audio/ScissorsSnip");
+        if (cuttingSound == null)
+            return;
+
+        if (cuttingAudio == null)
+        {
+            GameObject emitter = new("Cutting Sound");
+            emitter.transform.SetParent(transform, false);
+            cuttingAudio = emitter.AddComponent<AudioSource>();
+            cuttingAudio.playOnAwake = false;
+            cuttingAudio.loop = false;
+            cuttingAudio.spatialBlend = 1f;
+            cuttingAudio.rolloffMode = AudioRolloffMode.Logarithmic;
+            cuttingAudio.minDistance = 0.4f;
+            cuttingAudio.maxDistance = 8f;
+            cuttingAudio.dopplerLevel = 0f;
+        }
+
+        cuttingAudio.transform.position = scissors.CutPoint.position;
+        cuttingAudio.pitch = UnityEngine.Random.Range(0.94f, 1.06f);
+        cuttingAudio.PlayOneShot(cuttingSound, cuttingSoundVolume);
+        nextCutSoundTime = Time.unscaledTime + cuttingSoundInterval;
     }
 
     private void CompleteActivePattern()

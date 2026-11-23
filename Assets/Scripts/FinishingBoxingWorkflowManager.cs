@@ -48,6 +48,14 @@ public sealed class FinishingBoxingWorkflowManager : MonoBehaviour
     [SerializeField] private float shoePlacementTolerance = 0.30f;
     [SerializeField] private float insolePlacementTolerance = 0.16f;
 
+    [Header("Shoe Brush Sound")]
+    [Tooltip("Dry bristles brushing leather. Defaults to Resources/Audio/ShoeBrushBristles.")]
+    [SerializeField] private AudioClip shoeBrushSound;
+    [SerializeField, Range(0f, 1f)] private float shoeBrushSoundVolume = 0.6f;
+
+    private AudioSource shoeBrushAudio;
+    private bool brushSoundRequested;
+
     private WorkshopSessionManager session;
     private CuttingAssessmentPanel panel;
     private Stage stage;
@@ -124,6 +132,7 @@ public sealed class FinishingBoxingWorkflowManager : MonoBehaviour
 
     private void OnDisable()
     {
+        StopShoeBrushSound();
         if (session != null)
             session.ProcessChanged -= OnProcessChanged;
         if (insoleDispenser != null)
@@ -132,6 +141,7 @@ public sealed class FinishingBoxingWorkflowManager : MonoBehaviour
 
     private void Update()
     {
+        brushSoundRequested = false;
         switch (stage)
         {
             case Stage.ReceiveShoe:
@@ -153,6 +163,9 @@ public sealed class FinishingBoxingWorkflowManager : MonoBehaviour
                 UpdateInsoleAttachment();
                 break;
         }
+
+        if (!brushSoundRequested || stage != Stage.Cleaning)
+            StopShoeBrushSound();
     }
 
     [ContextMenu("Start Finishing From Cleaning (Testing)")]
@@ -436,6 +449,7 @@ public sealed class FinishingBoxingWorkflowManager : MonoBehaviour
         if (movement < minimumRubMovement || movement > maximumRubMovement)
             return;
 
+        UpdateShoeBrushSound(toolPosition, movement);
         section.CleanProgress = Mathf.Clamp01(section.CleanProgress + movement / cleaningDistanceRequired);
         ApplySectionAppearance(section, section.CleanProgress, false);
         int percent = Mathf.RoundToInt(section.CleanProgress * 100f);
@@ -444,6 +458,47 @@ public sealed class FinishingBoxingWorkflowManager : MonoBehaviour
 
         if (section.CleanProgress >= 1f)
             AdvanceCleaningSection();
+    }
+
+    private void UpdateShoeBrushSound(Vector3 position, float movement)
+    {
+        if (shoeBrushSoundVolume <= 0f)
+            return;
+
+        if (shoeBrushSound == null)
+            shoeBrushSound = Resources.Load<AudioClip>("Audio/ShoeBrushBristles");
+        if (shoeBrushSound == null)
+            return;
+
+        if (shoeBrushAudio == null)
+        {
+            GameObject emitter = new("Shoe Brush Sound");
+            emitter.transform.SetParent(transform, false);
+            shoeBrushAudio = emitter.AddComponent<AudioSource>();
+            shoeBrushAudio.playOnAwake = false;
+            shoeBrushAudio.loop = true;
+            shoeBrushAudio.spatialBlend = 1f;
+            shoeBrushAudio.rolloffMode = AudioRolloffMode.Logarithmic;
+            shoeBrushAudio.minDistance = 0.4f;
+            shoeBrushAudio.maxDistance = 8f;
+            shoeBrushAudio.dopplerLevel = 0f;
+        }
+
+        brushSoundRequested = true;
+        shoeBrushAudio.transform.position = position;
+        shoeBrushAudio.clip = shoeBrushSound;
+        float speed = movement / Mathf.Max(Time.deltaTime, 0.001f);
+        float intensity = Mathf.InverseLerp(0.05f, 0.8f, speed);
+        shoeBrushAudio.volume = shoeBrushSoundVolume * Mathf.Lerp(0.3f, 1f, intensity);
+        shoeBrushAudio.pitch = Mathf.Lerp(0.88f, 1.12f, intensity);
+        if (!shoeBrushAudio.isPlaying)
+            shoeBrushAudio.Play();
+    }
+
+    private void StopShoeBrushSound()
+    {
+        if (shoeBrushAudio != null && shoeBrushAudio.isPlaying)
+            shoeBrushAudio.Stop();
     }
 
     private void AdvanceCleaningSection()
