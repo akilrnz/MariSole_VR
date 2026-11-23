@@ -14,6 +14,9 @@ public static class RuntimePatternTracePointGenerator
     private const float TracePointWorldSize = 0.018f;
     private const int MinimumPointCount = 12;
     private const int MaximumPointCount = 32;
+    private const int ProvisionalGluePointCount = 10;
+    private const float ProvisionalGluePointWorldSize = 0.018f;
+    public const string ProvisionalGlueZoneId = "AutoPerimeterGlue";
 
     public static bool TryGenerate(
         PatternCompletionManager manager,
@@ -96,6 +99,70 @@ public static class RuntimePatternTracePointGenerator
 
         Debug.Log(
             $"Generated {samples.Count} ordered trace points for {manager.name}.",
+            manager
+        );
+        return true;
+    }
+
+    /// <summary>
+    /// Gives a newly imported shoe pattern a usable bonding prototype before
+    /// its real glue margin is authored. The points are sampled from the
+    /// tracing outline and placed under GlueZone/AutoPerimeterGlue, so they can
+    /// be replaced later without changing the reusable bonding code.
+    /// </summary>
+    public static bool EnsureProvisionalGluePoints(
+        PatternCompletionManager manager
+    )
+    {
+        if (manager == null)
+            return false;
+
+        Transform existingZone = manager.transform.Find(
+            $"GlueZone/{ProvisionalGlueZoneId}"
+        );
+        if (existingZone != null)
+            return true;
+
+        TracePoint[] tracePoints = manager.GetComponentsInChildren<TracePoint>(true);
+        if (tracePoints.Length == 0)
+            return false;
+
+        Transform glueContainer = manager.transform.Find("GlueZone");
+        if (glueContainer == null)
+        {
+            GameObject containerObject = new("GlueZone");
+            glueContainer = containerObject.transform;
+            glueContainer.SetParent(manager.transform, false);
+        }
+
+        GameObject zoneObject = new(ProvisionalGlueZoneId);
+        Transform zone = zoneObject.transform;
+        zone.SetParent(glueContainer, false);
+
+        int pointCount = Mathf.Min(ProvisionalGluePointCount, tracePoints.Length);
+        for (int i = 0; i < pointCount; i++)
+        {
+            int sourceIndex = Mathf.FloorToInt(
+                i * tracePoints.Length / (float)pointCount
+            );
+            Transform source = tracePoints[sourceIndex].transform;
+            GameObject pointObject = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            pointObject.name = $"GluePoint{i + 1:00}";
+            pointObject.transform.SetParent(zone, false);
+            pointObject.transform.position = source.position;
+            pointObject.transform.rotation = source.rotation;
+            SetWorldScale(pointObject.transform, ProvisionalGluePointWorldSize);
+
+            Collider pointCollider = pointObject.GetComponent<Collider>();
+            if (pointCollider != null)
+                UnityEngine.Object.Destroy(pointCollider);
+        }
+
+        zoneObject.AddComponent<PatternGlueZone>();
+        Debug.LogWarning(
+            $"Generated provisional glue points for {manager.name}. " +
+            "Replace AutoPerimeterGlue with authored Derby glue margins " +
+            "before final assessment.",
             manager
         );
         return true;

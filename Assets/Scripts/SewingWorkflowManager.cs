@@ -492,7 +492,8 @@ public sealed class SewingWorkflowManager : MonoBehaviour
             return;
         }
 
-        Quaternion rotationDelta = snapAnchor.rotation * Quaternion.Inverse(upper.transform.rotation);
+        Quaternion targetSurfaceRotation = GetSewingSurfaceRotation();
+        Quaternion rotationDelta = targetSurfaceRotation * Quaternion.Inverse(upper.transform.rotation);
         snapGuideRoot.transform.rotation = rotationDelta * snapGuideRoot.transform.rotation;
         if (TryGetRendererBounds(snapGuideRoot.transform, out Bounds guideBounds))
         {
@@ -684,11 +685,22 @@ public sealed class SewingWorkflowManager : MonoBehaviour
             upperBody.linearVelocity = Vector3.zero;
             upperBody.angularVelocity = Vector3.zero;
         }
-        upper.transform.rotation = snapAnchor.rotation;
+        upper.transform.rotation = GetSewingSurfaceRotation();
         if (!TryGetRendererBounds(upper.transform, out Bounds bounds)) { upper.transform.position = snapAnchor.position; return; }
         upper.transform.position += Vector3.ProjectOnPlane(snapAnchor.position - bounds.center, Vector3.up);
         TryGetRendererBounds(upper.transform, out bounds);
         upper.transform.position += Vector3.up * (snapAnchor.position.y - bounds.min.y + 0.004f);
+    }
+
+    private Quaternion GetSewingSurfaceRotation()
+    {
+        if (snapAnchor == null)
+            return upper != null ? upper.transform.rotation : Quaternion.identity;
+
+        // The imported Oxford upper's visible/stitchable face is opposite its
+        // root local-up axis. Flip around local forward while preserving the
+        // matte's authored heading so the seam face stays upward.
+        return snapAnchor.rotation * Quaternion.Euler(0f, 0f, 180f);
     }
 
     private void PrepareImportedStitchingUpper()

@@ -28,8 +28,13 @@ public class TracePoint : MonoBehaviour
         traced = true;
         canBeTraced = false;
 
-        AudioClip traceClip = audioSource != null && audioSource.clip != null
-            ? audioSource.clip
+        AudioClip authoredClip = audioSource != null ? audioSource.clip : null;
+        // The legacy ChalkTick asset is a sharp UI-like click. Replace that
+        // specific clip with a short granular scratch; preserve any future
+        // deliberately-authored chalk drawing recording.
+        AudioClip traceClip = authoredClip != null &&
+                              authoredClip.name.IndexOf("tick", System.StringComparison.OrdinalIgnoreCase) < 0
+            ? authoredClip
             : WorkshopProceduralSfx.ChalkTick;
         AudioSource.PlayClipAtPoint(traceClip, transform.position, 0.28f);
 
@@ -63,7 +68,7 @@ public static class WorkshopProceduralSfx
     private const int Rate = 22050;
     private static AudioClip chalkTick, leatherStretch, clockTick, completion, nailPull, leatherPull;
 
-    public static AudioClip ChalkTick => chalkTick ??= CreateNoiseClick("Chalk Trace", 0.075f, 0.42f, 1700f);
+    public static AudioClip ChalkTick => chalkTick ??= CreateChalkScratch();
     public static AudioClip LeatherStretch => leatherStretch ??= CreateSweep("Leather Stretch", 0.22f, 185f, 82f, 0.3f);
     public static AudioClip ClockTick => clockTick ??= CreateClockTick();
     public static AudioClip Completion => completion ??= CreateSweep("Drying Complete", 0.32f, 520f, 880f, 0.22f);
@@ -83,6 +88,25 @@ public static class WorkshopProceduralSfx
             samples[i] = (noise * 0.68f + Mathf.Sin(2f * Mathf.PI * tone * t) * 0.32f) * envelope * volume;
         }
         return MakeClip(name, samples);
+    }
+
+    private static AudioClip CreateChalkScratch()
+    {
+        const float duration = 0.18f;
+        int count = Mathf.CeilToInt(duration * Rate);
+        float[] samples = new float[count];
+        System.Random random = new(84173);
+        float filteredNoise = 0f;
+        for (int i = 0; i < count; i++)
+        {
+            float normalized = i / (float)Mathf.Max(1, count - 1);
+            float rawNoise = (float)(random.NextDouble() * 2d - 1d);
+            filteredNoise = Mathf.Lerp(filteredNoise, rawNoise, 0.34f);
+            float grain = Mathf.Sin(2f * Mathf.PI * 920f * i / Rate) * 0.10f;
+            float fade = Mathf.Sin(Mathf.PI * normalized);
+            samples[i] = (filteredNoise * 0.90f + grain) * fade * 0.19f;
+        }
+        return MakeClip("Chalk Drawing Scratch", samples);
     }
 
     private static AudioClip CreateSweep(string name, float duration, float startHz, float endHz, float volume)

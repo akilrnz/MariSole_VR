@@ -24,6 +24,7 @@ public sealed class StitchingTableTrayZone : MonoBehaviour
         EnsureSnapPoint(zone);
         CacheGuideRenderers();
         ConfigureGreenGuide();
+        WorkshopArrowUtility.ConfigureChildren(transform);
         SetReady(false);
     }
 
@@ -33,10 +34,10 @@ public sealed class StitchingTableTrayZone : MonoBehaviour
         if (value)
             completed = false;
 
+        WorkshopArrowUtility.SetChildrenVisible(transform, value);
         foreach (Renderer guideRenderer in guideRenderers)
             if (guideRenderer != null)
-                // Keep the authored outline visible; readiness controls tray acceptance.
-                guideRenderer.enabled = value || guideRenderer.transform != transform;
+                guideRenderer.enabled = value;
     }
 
     public void SetRequiredGluedUpperCount(int requiredCount)

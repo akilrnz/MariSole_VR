@@ -76,6 +76,7 @@ public sealed class FinishingBoxingWorkflowManager : MonoBehaviour
     private Transform shoeBrush;
     private XRGrabInteractable shoeBrushGrab;
     private Transform wipingCloth;
+    private Transform wipingArrow;
     private XRGrabInteractable wipingClothGrab;
     private Transform polishRoot;
     private Transform polishSurface;
@@ -137,6 +138,10 @@ public sealed class FinishingBoxingWorkflowManager : MonoBehaviour
             session.ProcessChanged -= OnProcessChanged;
         if (insoleDispenser != null)
             insoleDispenser.selectEntered.RemoveListener(OnInsoleContainerSelected);
+        if (wipingClothGrab != null)
+            wipingClothGrab.selectEntered.RemoveListener(OnWipingClothGrabbed);
+        if (shoeBrushGrab != null)
+            shoeBrushGrab.selectEntered.RemoveListener(OnShoeBrushGrabbed);
     }
 
     private void Update()
@@ -235,6 +240,12 @@ public sealed class FinishingBoxingWorkflowManager : MonoBehaviour
         // BISECTEDBRUSH; the old ShoeBrush object is only an empty placeholder.
         shoeBrush = FindTransform("BISECTEDBRUSH") ?? FindTransform("ShoeBrush");
         wipingCloth = FindTransform("WipingCloth");
+        wipingArrow = FindTransform("wiping arrow");
+        if (wipingArrow != null)
+        {
+            WorkshopArrowUtility.Configure(wipingArrow.gameObject);
+            WorkshopArrowUtility.SetVisible(wipingArrow.gameObject, false);
+        }
         polishRoot = FindTransform("ShoePolish");
         insoleContainer = FindTransform("InsoleContainer");
         finishingTable = FindTransform("FinishingTable");
@@ -281,11 +292,17 @@ public sealed class FinishingBoxingWorkflowManager : MonoBehaviour
         }
 
         if (shoeBrush != null)
+        {
             shoeBrushGrab = ConfigureGrab(shoeBrush.gameObject, false);
+            shoeBrushGrab.selectEntered.RemoveListener(OnShoeBrushGrabbed);
+            shoeBrushGrab.selectEntered.AddListener(OnShoeBrushGrabbed);
+        }
         if (wipingCloth != null)
         {
             MakeRenderersDoubleSided(wipingCloth);
             wipingClothGrab = ConfigureGrab(wipingCloth.gameObject, false);
+            wipingClothGrab.selectEntered.RemoveListener(OnWipingClothGrabbed);
+            wipingClothGrab.selectEntered.AddListener(OnWipingClothGrabbed);
         }
 
         if (polishRoot != null)
@@ -334,12 +351,46 @@ public sealed class FinishingBoxingWorkflowManager : MonoBehaviour
                 continue;
             foreach (Renderer renderer in section.GetComponentsInChildren<Renderer>(true))
             {
+                if (IsProtectedFinishingSurface(renderer.transform))
+                    continue;
                 Material[] materials = renderer.sharedMaterials;
                 for (int i = 0; i < materials.Length; i++)
+                {
+                    string materialName = materials[i] != null
+                        ? materials[i].name.ToLowerInvariant()
+                        : string.Empty;
+                    if (materialName.Contains("outsole") || materialName.Contains("sole") ||
+                        materialName.Contains("insole") || materialName.Contains("rubber") ||
+                        materialName.Contains("lace") || materialName.Contains("metal"))
+                        continue;
                     materials[i] = leather;
+                }
                 renderer.sharedMaterials = materials;
             }
         }
+    }
+
+    private bool IsProtectedFinishingSurface(Transform target)
+    {
+        for (Transform current = target;
+             current != null && current != finishingShoe;
+             current = current.parent)
+        {
+            string objectName = current.name.ToLowerInvariant();
+            if (objectName.Contains("outsole") || objectName.Contains("midsole") ||
+                objectName.Contains("insole") || objectName.Contains("sole target") ||
+                objectName.Contains("lace") || objectName.Contains("eyelet") ||
+                objectName.Contains("metal"))
+                return true;
+        }
+        return false;
+    }
+
+    private void RefreshSectionOriginalColors()
+    {
+        foreach (SurfaceSection section in sections)
+            for (int i = 0; i < section.Renderers.Length; i++)
+                section.OriginalColors[i] = GetRendererColor(section.Renderers[i]);
     }
 
     private void ResetVisualState()
@@ -430,6 +481,10 @@ public sealed class FinishingBoxingWorkflowManager : MonoBehaviour
     private void ActivateFinishingShoe()
     {
         finishingShoe.gameObject.SetActive(true);
+        // Reapply at handoff time: initialization can occur before the player
+        // has chosen Black, Brown, or Tan leather.
+        ApplySelectedLeatherToFinishingSections();
+        RefreshSectionOriginalColors();
         finishingShoe.position = finishingPosition;
         finishingShoe.rotation = finishingRotation;
         finishingShoe.localScale = finishingScale;
@@ -446,6 +501,7 @@ public sealed class FinishingBoxingWorkflowManager : MonoBehaviour
         activeSectionIndex = 0;
         hasLastToolPosition = false;
         HighlightActiveSection();
+        GuidedToolCue.Show(shoeBrush);
         ShowCleaningProgress();
     }
 
@@ -568,6 +624,7 @@ public sealed class FinishingBoxingWorkflowManager : MonoBehaviour
         stage = Stage.ApplyCream;
         activeSectionIndex = 0;
         HighlightActiveSection();
+        GuidedToolCue.Show(polishRoot);
         ShowCreamInstruction();
     }
 
@@ -598,6 +655,9 @@ public sealed class FinishingBoxingWorkflowManager : MonoBehaviour
 
             DepositCream(point, sections[activeSectionIndex]);
             stage = Stage.BuffPolish;
+            if (wipingArrow != null)
+                WorkshopArrowUtility.SetVisible(wipingArrow.gameObject, false);
+            GuidedToolCue.Show(wipingCloth);
             hasLastToolPosition = false;
             lastShownPercent = -1;
             ShowPolishingProgress();
@@ -643,6 +703,9 @@ public sealed class FinishingBoxingWorkflowManager : MonoBehaviour
 
     private void AdvancePolishingSection()
     {
+        if (wipingArrow != null)
+            WorkshopArrowUtility.SetVisible(wipingArrow.gameObject, false);
+        GuidedToolCue.Hide();
         SurfaceSection completed = sections[activeSectionIndex];
         if (completed.CreamPatch != null)
             completed.CreamPatch.SetActive(false);
@@ -654,6 +717,7 @@ public sealed class FinishingBoxingWorkflowManager : MonoBehaviour
         {
             stage = Stage.ApplyCream;
             HighlightActiveSection();
+            GuidedToolCue.Show(polishRoot);
             ShowCreamInstruction();
             return;
         }
@@ -661,8 +725,19 @@ public sealed class FinishingBoxingWorkflowManager : MonoBehaviour
         session?.RecordEvent("FinishingPolishingComplete", "Every shoe section is polished.");
         stage = Stage.DispenseInsole;
         SetInsolePlacementHighlight(true);
+        GuidedToolCue.Show(insoleContainer);
         Show("POLISHING COMPLETE", "The shoe is clean and polished.", "Grip/select the InsoleContainer to receive one insole automatically.");
     }
+
+    private void OnWipingClothGrabbed(SelectEnterEventArgs args)
+    {
+        if (wipingArrow != null)
+            WorkshopArrowUtility.SetVisible(wipingArrow.gameObject, false);
+        GuidedToolCue.Hide();
+    }
+
+    private void OnShoeBrushGrabbed(SelectEnterEventArgs args) =>
+        GuidedToolCue.Hide();
 
     private void SetupInsoleDispenser()
     {
@@ -688,6 +763,7 @@ public sealed class FinishingBoxingWorkflowManager : MonoBehaviour
             return;
         if (looseInsole != null)
             return;
+        GuidedToolCue.Hide();
         StartCoroutine(DispenseInsoleToHand(args.interactorObject));
     }
 
@@ -931,7 +1007,13 @@ public sealed class FinishingBoxingWorkflowManager : MonoBehaviour
             if (renderer == null)
                 continue;
             Color original = section.OriginalColors[i];
-            Color dirty = Color.Lerp(original, new Color(0.12f, 0.09f, 0.06f, original.a), 0.42f);
+            // Preserve the selected leather hue; uncleaned leather is only a
+            // subtle darker version, never a near-monochrome replacement.
+            Color dirty = new(
+                original.r * 0.88f,
+                original.g * 0.88f,
+                original.b * 0.88f,
+                original.a);
             Color color = polished ? original : Color.Lerp(dirty, original, progress);
             MaterialPropertyBlock block = new();
             renderer.GetPropertyBlock(block);

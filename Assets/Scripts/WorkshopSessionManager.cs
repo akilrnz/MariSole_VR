@@ -5,6 +5,7 @@ using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.XR.Interaction.Toolkit;
 using UnityEngine.XR.Interaction.Toolkit.Interactables;
+using TMPro;
 
 [RequireComponent(typeof(WorkshopEventLogger))]
 public class WorkshopSessionManager : MonoBehaviour
@@ -30,6 +31,7 @@ public class WorkshopSessionManager : MonoBehaviour
 
     public IReadOnlyList<ShoeDefinition> AvailableShoes => availableShoes;
     public ShoeDefinition SelectedShoe { get; private set; }
+    public string LastValidationMessage { get; private set; } = string.Empty;
     public WorkshopAssessmentTracker AssessmentTracker => assessmentTracker;
     public WorkshopProcess CurrentProcess { get; private set; } =
         WorkshopProcess.ShoeSelection;
@@ -125,11 +127,20 @@ public class WorkshopSessionManager : MonoBehaviour
             if (legacy != null)
                 Destroy(legacy.gameObject);
 
-        if (availableShoes.Count == 0)
+        foreach (ShoeDefinition resourceShoe in Resources.LoadAll<ShoeDefinition>(
+                     "ShoeDefinitions"))
         {
-            availableShoes.AddRange(Resources.LoadAll<ShoeDefinition>(
-                "ShoeDefinitions"
-            ));
+            if (resourceShoe == null)
+                continue;
+
+            bool alreadyAvailable = availableShoes.Exists(existing =>
+                existing != null && string.Equals(
+                    existing.ShoeId,
+                    resourceShoe.ShoeId,
+                    StringComparison.OrdinalIgnoreCase
+                ));
+            if (!alreadyAvailable)
+                availableShoes.Add(resourceShoe);
         }
     }
 
@@ -328,6 +339,7 @@ public class WorkshopSessionManager : MonoBehaviour
 
     private bool Evaluate(WorkshopRuleResult result)
     {
+        LastValidationMessage = result.Message;
         if (!result.IsValid)
             assessmentTracker?.RecordRuleViolation(CurrentProcess, result.Message);
         ValidationEvaluated?.Invoke(result);
@@ -461,6 +473,7 @@ public sealed class LastingWorkflowManager : MonoBehaviour
     private Vector3 finalShoeAuthoredPosition;
     private Quaternion finalShoeAuthoredRotation;
     private Vector3 finalShoeAuthoredScale;
+    private readonly Dictionary<Renderer, Material[]> finalShoeAuthoredMaterials = new();
     private Transform lastingPullOne;
     private Transform lastingPullTwo;
     private Transform outsoleSource;
@@ -498,6 +511,7 @@ public sealed class LastingWorkflowManager : MonoBehaviour
     private GameObject dryingGuide;
     private GameObject dryingBarBackground;
     private GameObject dryingBarFill;
+    private TMP_Text dryingCountdownText;
     private Vector3 dryingBarCenter;
     private float dryingStartedAt;
     private float nextDryingPanelUpdate;
@@ -693,6 +707,11 @@ public sealed class LastingWorkflowManager : MonoBehaviour
             finalShoeAuthoredPosition = finalShoeAsset.position;
             finalShoeAuthoredRotation = finalShoeAsset.rotation;
             finalShoeAuthoredScale = finalShoeAsset.localScale;
+            finalShoeAuthoredMaterials.Clear();
+            foreach (Renderer renderer in
+                     finalShoeAsset.GetComponentsInChildren<Renderer>(true))
+                finalShoeAuthoredMaterials[renderer] =
+                    (Material[])renderer.sharedMaterials.Clone();
             finalShoeAsset.gameObject.SetActive(false);
         }
         if (outsoleSource != null)
@@ -1074,6 +1093,7 @@ public sealed class LastingWorkflowManager : MonoBehaviour
         midsoleGrab.selectExited.RemoveListener(OnMidsoleReleased);
         midsoleGrab.selectExited.AddListener(OnMidsoleReleased);
         ShowMidsoleGuide();
+        GuidedToolCue.Show(midsoleSource);
     }
 
     private void OnMidsoleReleased(SelectExitEventArgs args)
@@ -1097,6 +1117,7 @@ public sealed class LastingWorkflowManager : MonoBehaviour
 
         if (midsoleGrab != null)
             midsoleGrab.selectExited.RemoveListener(OnMidsoleReleased);
+        GuidedToolCue.Hide();
         if (midsoleSource == authoredMidsoleSource)
             midsoleSource.gameObject.SetActive(false);
         else
@@ -1130,6 +1151,7 @@ public sealed class LastingWorkflowManager : MonoBehaviour
         lastingGlueZone.Completed -= OnLastingGlueCompleted;
         lastingGlueZone.Completed += OnLastingGlueCompleted;
         lastingGlueZone.Activate(1f);
+        GuidedToolCue.ShowByName("GlueBrush", "Glue Brush", "PaintBrush3v2");
         panel?.ShowHandoff(
             "APPLY RUGBY BEFORE STRETCHING",
             "Midsole installed. Blue points mark the lasting glue margin.",
@@ -1206,6 +1228,7 @@ public sealed class LastingWorkflowManager : MonoBehaviour
         lastingPlier.Closed += OnPlierClosed;
         lastingPlier.Opened += OnPlierOpened;
         stage = Stage.ReadyToStretch;
+        GuidedToolCue.Show(lastingPlier.transform);
         ShowActiveStretchInstruction();
         session?.RecordEvent("LastingStretchStarted", $"Prepared {stretchPairs.Count} matching stretch targets.");
         return true;
@@ -1349,6 +1372,7 @@ public sealed class LastingWorkflowManager : MonoBehaviour
             return;
         }
         stage = Stage.PlacingNail;
+        GuidedToolCue.ShowByName("NailBox");
         ShowNailGuide();
         panel?.ShowHandoff(
             "PLACE NAIL 1",
@@ -1392,6 +1416,8 @@ public sealed class LastingWorkflowManager : MonoBehaviour
         nailAccuracyTotal = 0f;
         hammerStrikeArmed = false;
         stage = Stage.HammeringNail;
+        if (hammer != null)
+            GuidedToolCue.Show(hammer.transform);
         HideCurrentNailGuide();
         panel?.ShowHandoff(
             $"HAMMER NAIL {activeNailTarget + 1}",
@@ -1466,6 +1492,7 @@ public sealed class LastingWorkflowManager : MonoBehaviour
         }
 
         stage = Stage.PlacingNail;
+        GuidedToolCue.ShowByName("NailBox");
         ShowNailGuide();
         panel?.ShowHandoff(
             $"PLACE NAIL {activeNailTarget + 1}",
@@ -1530,6 +1557,7 @@ public sealed class LastingWorkflowManager : MonoBehaviour
 
     private void BeginDrying()
     {
+        GuidedToolCue.Hide();
         stage = Stage.Drying;
         dryingStartedAt = Time.time;
         nextDryingPanelUpdate = 0f;
@@ -1595,6 +1623,8 @@ public sealed class LastingWorkflowManager : MonoBehaviour
         activeRemovalNail = 0;
         clawLatched = false;
         stage = Stage.RemovingNails;
+        if (hammer != null)
+            GuidedToolCue.Show(hammer.transform);
         ShowRemovalNailGuide();
         panel?.ShowHandoff(
             "REMOVE THE HOLDING NAILS",
@@ -2385,6 +2415,7 @@ public sealed class LastingWorkflowManager : MonoBehaviour
         lastingGlueZone.Completed -= OnOutsoleGlueCompleted;
         lastingGlueZone.Completed += OnOutsoleGlueCompleted;
         lastingGlueZone.Activate();
+        GuidedToolCue.ShowByName("GlueBrush", "Glue Brush", "PaintBrush3v2");
         panel?.ShowHandoff(
             "APPLY RUGBY FOR THE OUTSOLE",
             "The finished stretched upper is ready. Blue points mark the sole bonding margin.",
@@ -2419,6 +2450,7 @@ public sealed class LastingWorkflowManager : MonoBehaviour
         lastingGlueZone.Completed -= OnOutsoleGlueCompleted;
         lastingGlueZone.Completed += OnOutsoleGlueCompleted;
         lastingGlueZone.Activate(1f);
+        GuidedToolCue.ShowByName("GlueBrush", "Glue Brush", "PaintBrush3v2");
         panel?.ShowHandoff(
             "APPLY RUGBY FOR THE OUTSOLE",
             "The upper is locked outsole-side-up. Blue points mark the bonding margin.",
@@ -2493,6 +2525,7 @@ public sealed class LastingWorkflowManager : MonoBehaviour
         outsoleGrab = ConfigureGrab(outsoleSource.gameObject);
         outsoleGrab.selectExited.RemoveListener(OnOutsoleReleased);
         outsoleGrab.selectExited.AddListener(OnOutsoleReleased);
+        GuidedToolCue.Show(outsoleSource);
         Bounds targetBounds = GetFinishedUpperOutsoleTargetBounds();
         outsoleGuide = CreateMeshGuide(
             outsoleSource,
@@ -2544,6 +2577,7 @@ public sealed class LastingWorkflowManager : MonoBehaviour
         {
             removedUpperRoot.gameObject.SetActive(false);
             finalShoeAsset.gameObject.SetActive(true);
+            RestoreFinalShoeAuthoredMaterials();
             ApplySelectedLeatherToFinishedShoe(finalShoeAsset);
             finalShoeAsset.SetPositionAndRotation(
                 finalShoeAuthoredPosition,
@@ -2964,6 +2998,32 @@ public sealed class LastingWorkflowManager : MonoBehaviour
             "Drying Progress Fill",
             new Bounds(dryingBarCenter - Vector3.right * 0.165f, new Vector3(0.01f, 0.032f, 0.03f)),
             new Color(0.1f, 0.75f, 1f, 0.9f));
+
+        GameObject countdownObject = new("Drying Countdown");
+        TextMeshPro countdown = countdownObject.AddComponent<TextMeshPro>();
+        dryingCountdownText = countdown;
+        countdown.text = $"{Mathf.CeilToInt(DryingDuration)}s";
+        countdown.fontSize = 5.5f;
+        countdown.fontStyle = FontStyles.Bold;
+        countdown.alignment = TextAlignmentOptions.Center;
+        countdown.color = new Color(1f, 0.84f, 0.48f, 1f);
+        countdown.outlineColor = new Color32(30, 18, 8, 255);
+        countdown.outlineWidth = 0.18f;
+        countdown.rectTransform.sizeDelta = new Vector2(2.2f, 0.55f);
+        countdown.transform.position = dryingBarCenter + Vector3.up * 0.10f;
+        countdown.transform.localScale = Vector3.one * 0.095f;
+        countdown.renderer.sortingOrder = 50;
+        foreach (TMP_Text sceneText in FindObjectsByType<TMP_Text>(
+                     FindObjectsInactive.Include,
+                     FindObjectsSortMode.None))
+        {
+            if (sceneText == countdown || sceneText.font == null ||
+                sceneText.font.name.IndexOf("Fredoka", StringComparison.OrdinalIgnoreCase) < 0)
+                continue;
+            countdown.font = sceneText.font;
+            break;
+        }
+        FaceDryingCountdownTowardUser();
     }
 
     private void HideDryingProgressBar()
@@ -2980,6 +3040,12 @@ public sealed class LastingWorkflowManager : MonoBehaviour
             Destroy(dryingBarFill);
             dryingBarFill = null;
         }
+        if (dryingCountdownText != null)
+        {
+            dryingCountdownText.gameObject.SetActive(false);
+            Destroy(dryingCountdownText.gameObject);
+            dryingCountdownText = null;
+        }
     }
 
     private void UpdateDryingProgressBar(float progress)
@@ -2989,6 +3055,24 @@ public sealed class LastingWorkflowManager : MonoBehaviour
         float width = Mathf.Max(0.01f, 0.33f * progress);
         dryingBarFill.transform.localScale = new Vector3(width, 0.032f, 0.03f);
         dryingBarFill.transform.position = dryingBarCenter + Vector3.right * (-0.165f + width * 0.5f);
+        if (dryingCountdownText != null)
+        {
+            float remaining = Mathf.Max(0f, DryingDuration - (Time.time - dryingStartedAt));
+            dryingCountdownText.text = $"{Mathf.CeilToInt(remaining)}s";
+            FaceDryingCountdownTowardUser();
+        }
+    }
+
+    private void FaceDryingCountdownTowardUser()
+    {
+        if (dryingCountdownText == null || Camera.main == null)
+            return;
+        Vector3 towardCamera = (Camera.main.transform.position - dryingBarCenter).normalized;
+        dryingCountdownText.transform.position =
+            dryingBarCenter + Vector3.up * 0.10f + towardCamera * 0.035f;
+        Vector3 forward = dryingCountdownText.transform.position - Camera.main.transform.position;
+        if (forward.sqrMagnitude > 0.001f)
+            dryingCountdownText.transform.rotation = Quaternion.LookRotation(forward.normalized, Vector3.up);
     }
 
     private static void SetGuideColor(GameObject guide, Color color)
@@ -3202,10 +3286,16 @@ public sealed class LastingWorkflowManager : MonoBehaviour
         foreach (Renderer renderer in finishedShoe.GetComponentsInChildren<Renderer>(true))
         {
             string path = NormalizeObjectName(GetRelativeTransformPath(renderer.transform, finishedShoe));
-            if (path.Contains("outsole") || path.Contains("sole") || path.Contains("heel") ||
+            if (path.Contains("outsole") || path.Contains("sole") ||
                 path.Contains("lace") || path.Contains("eyelet") || path.Contains("metal") ||
                 path.Contains("insole"))
                 continue;
+
+            bool rendererIsLeatherSurface =
+                path.Contains("upper") || path.Contains("leather") ||
+                path.Contains("top") || path.Contains("highmid") ||
+                path.Contains("lowmid") || path.Contains("quarter") ||
+                path.Contains("vamp") || path.Contains("stretch");
 
             Material[] materials = renderer.sharedMaterials;
             bool changed = false;
@@ -3214,10 +3304,14 @@ public sealed class LastingWorkflowManager : MonoBehaviour
                 string materialName = materials[i] != null
                     ? NormalizeObjectName(materials[i].name)
                     : string.Empty;
-                if (!materialName.Contains("leather") &&
-                    !materialName.Contains("default") &&
-                    !materialName.Contains("material") &&
-                    materials.Length > 1)
+                if (materialName.Contains("outsole") || materialName.Contains("sole") ||
+                    materialName.Contains("insole") || materialName.Contains("rubber") ||
+                    materialName.Contains("lace") || materialName.Contains("metal"))
+                    continue;
+                // Never recolour a generic single-material renderer merely
+                // because it has one slot—the outsole commonly has exactly
+                // that setup. Require an explicitly leather surface/material.
+                if (!rendererIsLeatherSurface && !materialName.Contains("leather"))
                     continue;
                 materials[i] = leather;
                 changed = true;
@@ -3225,6 +3319,13 @@ public sealed class LastingWorkflowManager : MonoBehaviour
             if (changed)
                 renderer.sharedMaterials = materials;
         }
+    }
+
+    private void RestoreFinalShoeAuthoredMaterials()
+    {
+        foreach (KeyValuePair<Renderer, Material[]> entry in finalShoeAuthoredMaterials)
+            if (entry.Key != null && entry.Value != null)
+                entry.Key.sharedMaterials = (Material[])entry.Value.Clone();
     }
 
     private static GameObject CreateGuide(string guideName, Bounds bounds, Color color)

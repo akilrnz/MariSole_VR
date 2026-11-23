@@ -56,6 +56,21 @@ public class ShoeSelectionButton : MonoBehaviour
         available = isAvailable;
         if (!string.IsNullOrWhiteSpace(message))
             unavailableMessage = message;
+
+        foreach (TMP_Text text in GetComponentsInChildren<TMP_Text>(true))
+        {
+            if (!text.gameObject.name.Equals(
+                    "Availability Label",
+                    System.StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            text.text = available ? "AVAILABLE" : "COMING SOON";
+            text.color = available
+                ? new Color(0.62f, 0.92f, 0.55f, 1f)
+                : new Color(0.76f, 0.69f, 0.60f, 1f);
+        }
     }
 
     private void OnSelected()

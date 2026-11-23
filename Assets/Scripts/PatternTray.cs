@@ -19,6 +19,8 @@ public sealed class PatternTray : MonoBehaviour
     private XRGrabInteractable grab;
     private BoxCollider collectionTrigger;
     private float occupiedStackHeight;
+    private bool hasProductionUpperTrayRotation;
+    private Quaternion productionUpperTrayRotation;
 
     public int PieceCount => pieces.Count;
     public int ExpectedPieceCount => expectedPieceCount;
@@ -110,10 +112,36 @@ public sealed class PatternTray : MonoBehaviour
 
         if (!accessories.Contains(accessory))
             accessories.Add(accessory);
-        accessory.PlaceInTray(transform, CalculateAccessoryPosition(accessories.Count - 1));
-
         WorkshopTrayItemIdentity identity =
             accessory.GetComponent<WorkshopTrayItemIdentity>();
+        bool isProductionUpper = identity != null &&
+            (identity.Stage == WorkshopTrayItemStage.GluedUpper ||
+             identity.Stage == WorkshopTrayItemStage.StitchedUpper);
+        Vector3 placement = isProductionUpper
+            ? CalculateProductionItemPosition()
+            : CalculateAccessoryPosition(accessories.Count - 1);
+        accessory.PlaceInTray(transform, placement);
+        if (isProductionUpper && identity.Stage == WorkshopTrayItemStage.GluedUpper)
+        {
+            productionUpperTrayRotation = accessory.transform.rotation;
+            hasProductionUpperTrayRotation = true;
+        }
+        else if (isProductionUpper &&
+                 identity.Stage == WorkshopTrayItemStage.StitchedUpper &&
+                 hasProductionUpperTrayRotation)
+        {
+            accessory.MatchTrayPose(
+                transform,
+                placement,
+                productionUpperTrayRotation);
+        }
+        KeepInsideCollectionZone(accessory.transform);
+        if (isProductionUpper)
+            occupiedStackHeight += Mathf.Clamp(
+                GetProjectedThickness(accessory.transform, transform.up) + 0.004f,
+                0.008f,
+                0.045f);
+
         if (identity != null && identity.Stage == WorkshopTrayItemStage.GluedUpper)
         {
             WorkshopSessionManager.Instance?.RecordEvent(
@@ -200,16 +228,71 @@ public sealed class PatternTray : MonoBehaviour
         if (collectionTrigger == null)
             return new Vector3(0f, 0.02f + occupiedStackHeight, 0f);
 
-        // The collider values are local to the collection-zone GameObject,
-        // not necessarily local to PatternTray. Use the zone's top-center in
-        // world space, then convert it back to tray space.
-        Vector3 zoneTopLocal = collectionTrigger.center +
+        // Place pieces inside the collection volume, on its bottom surface.
+        Vector3 zoneSurfaceLocal = collectionTrigger.center -
             Vector3.up * (collectionTrigger.size.y * 0.5f);
-        Vector3 zoneTopWorld =
-            collectionTrigger.transform.TransformPoint(zoneTopLocal);
-        Vector3 stackedWorld = zoneTopWorld +
-            transform.up * (0.004f + occupiedStackHeight);
+        Vector3 zoneSurfaceWorld =
+            collectionTrigger.transform.TransformPoint(zoneSurfaceLocal);
+        Vector3 stackedWorld = zoneSurfaceWorld +
+            transform.up * (0.006f + occupiedStackHeight);
         return transform.InverseTransformPoint(stackedWorld);
+    }
+
+    private Vector3 CalculateProductionItemPosition()
+    {
+        if (collectionTrigger == null)
+            return transform.position + transform.up * (0.01f + occupiedStackHeight);
+        Vector3 zoneSurfaceLocal = collectionTrigger.center -
+            Vector3.up * (collectionTrigger.size.y * 0.5f);
+        Vector3 zoneSurfaceWorld = collectionTrigger.transform.TransformPoint(zoneSurfaceLocal);
+        // Completed uppers stack at the centre. This guarantees their centres
+        // cannot drift outside the authored Piece Collection Zone.
+        return zoneSurfaceWorld + transform.up * (0.006f + occupiedStackHeight);
+    }
+
+    private static float GetProjectedThickness(Transform root, Vector3 axis)
+    {
+        float minimum = float.PositiveInfinity;
+        float maximum = float.NegativeInfinity;
+        foreach (Renderer renderer in root.GetComponentsInChildren<Renderer>(true))
+        {
+            Bounds bounds = renderer.bounds;
+            float center = Vector3.Dot(bounds.center, axis);
+            float radius = Mathf.Abs(axis.x) * bounds.extents.x +
+                           Mathf.Abs(axis.y) * bounds.extents.y +
+                           Mathf.Abs(axis.z) * bounds.extents.z;
+            minimum = Mathf.Min(minimum, center - radius);
+            maximum = Mathf.Max(maximum, center + radius);
+        }
+        return float.IsInfinity(minimum) ? 0.012f : maximum - minimum;
+    }
+
+    private void KeepInsideCollectionZone(Transform item)
+    {
+        if (collectionTrigger == null || item == null)
+            return;
+        Renderer[] renderers = item.GetComponentsInChildren<Renderer>(true);
+        if (renderers.Length == 0)
+            return;
+        Bounds itemBounds = renderers[0].bounds;
+        for (int i = 1; i < renderers.Length; i++)
+            itemBounds.Encapsulate(renderers[i].bounds);
+        Bounds zoneBounds = collectionTrigger.bounds;
+
+        Vector3 correction = Vector3.zero;
+        correction.x = itemBounds.size.x >= zoneBounds.size.x
+            ? zoneBounds.center.x - itemBounds.center.x
+            : itemBounds.min.x < zoneBounds.min.x
+                ? zoneBounds.min.x - itemBounds.min.x
+                : itemBounds.max.x > zoneBounds.max.x
+                    ? zoneBounds.max.x - itemBounds.max.x : 0f;
+        correction.z = itemBounds.size.z >= zoneBounds.size.z
+            ? zoneBounds.center.z - itemBounds.center.z
+            : itemBounds.min.z < zoneBounds.min.z
+                ? zoneBounds.min.z - itemBounds.min.z
+                : itemBounds.max.z > zoneBounds.max.z
+                    ? zoneBounds.max.z - itemBounds.max.z : 0f;
+        item.position += correction;
     }
 
     private Vector3 CalculateAccessoryPosition(int index)
@@ -220,13 +303,17 @@ public sealed class PatternTray : MonoBehaviour
                 0.04f + occupiedStackHeight,
                 -0.12f));
 
-        Vector3 zoneCenterWorld = collectionTrigger.transform.TransformPoint(
-            collectionTrigger.center);
+        // Rest accessories on the bottom surface of the collection volume.
+        // Its centre is intentionally above the tray and made completed uppers float.
+        Vector3 zoneSurfaceLocal = collectionTrigger.center -
+            Vector3.up * (collectionTrigger.size.y * 0.5f);
+        Vector3 zoneSurfaceWorld = collectionTrigger.transform.TransformPoint(
+            zoneSurfaceLocal);
         float side = index % 2 == 0 ? -0.17f : 0.17f;
         int row = index / 2;
-        return zoneCenterWorld + transform.right * side +
+        return zoneSurfaceWorld + transform.right * side +
                transform.forward * (-0.12f + row * 0.10f) +
-               transform.up * (0.02f + occupiedStackHeight);
+               transform.up * (0.004f + occupiedStackHeight);
     }
 
     private void OnReleased(SelectExitEventArgs args) => Released?.Invoke(this);
@@ -520,6 +607,21 @@ public sealed class WorkshopTrayAccessory : MonoBehaviour
         IsInTray = false;
         if (grab != null)
             grab.enabled = true;
+    }
+
+    public void MatchTrayPose(
+        Transform tray,
+        Vector3 surfacePoint,
+        Quaternion trayRotation)
+    {
+        if (tray == null)
+            return;
+        transform.rotation = trayRotation;
+        if (TryGetWorldRendererBounds(out Bounds bounds))
+            transform.position += Vector3.ProjectOnPlane(
+                surfacePoint - bounds.center,
+                tray.up);
+        RestVisualBottomOn(surfacePoint, tray.up);
     }
 
     private void RestVisualBottomOn(Vector3 surfacePoint, Vector3 surfaceUp)

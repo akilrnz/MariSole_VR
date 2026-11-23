@@ -23,6 +23,7 @@ public sealed class GluingTableTrayZone : MonoBehaviour
         EnsureSnapPoint(zone);
         CacheGuideRenderers();
         ConfigureGreenGuide();
+        WorkshopArrowUtility.ConfigureChildren(transform);
         SetReady(false);
     }
 
@@ -50,6 +51,7 @@ public sealed class GluingTableTrayZone : MonoBehaviour
 
     public void SetReady(bool ready)
     {
+        WorkshopArrowUtility.SetChildrenVisible(transform, ready);
         foreach (Renderer guideRenderer in guideRenderers)
         {
             if (guideRenderer != null)

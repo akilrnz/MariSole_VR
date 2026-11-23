@@ -180,6 +180,9 @@ public sealed class WorkshopGuidanceManager : MonoBehaviour
         SetOptionalObject(materialsTableHighlight, guidedMode);
         SetOptionalObject(navigationArrow, guidedMode);
         ShowOnlyStepArrow(leatherArrow);
+        // Keep Black/Brown/Tan visibly distinct. The arrow still points to
+        // the table; individual leather hover handles identification glow.
+        GuidedToolCue.ShowByNameWithoutGlow("LeatherMaterialTable");
         SetInstruction(
             $"Nice! You selected {shoe.DisplayName}. Proceed to the Leather Material Table, choose Black, Brown, or Tan leather, then grab your choice.");
         PlayVoice(shoeSelectedVoice != null ? shoeSelectedVoice : grabLeatherVoice);
@@ -187,7 +190,8 @@ public sealed class WorkshopGuidanceManager : MonoBehaviour
 
     private void OnLeatherGrabbed()
     {
-        SetOptionalObject(leatherArrow, false);
+        GuidedToolCue.ShowByName("LeatherSnapZone", "TracingTable", "Tracing Table");
+        ShowOnlyStepArrow(null);
         SetOptionalObject(materialsTableHighlight, false);
         SetOptionalObject(tracingAreaHighlight, guidedMode);
         SetOptionalObject(navigationArrow, guidedMode);
@@ -201,13 +205,18 @@ public sealed class WorkshopGuidanceManager : MonoBehaviour
         SetOptionalObject(tracingAreaHighlight, false);
         SetOptionalObject(navigationArrow, false);
         ShowOnlyStepArrow(chalkArrow);
+        if (chalkGrab != null)
+            GuidedToolCue.Show(chalkGrab.transform);
+        else
+            GuidedToolCue.ShowByName("Chalk");
         SetInstruction("Leather placed. Grab the chalk to start tracing.");
         PlayVoice(leatherPlacedVoice);
     }
 
     private void OnTracingStarted()
     {
-        SetOptionalObject(chalkArrow, false);
+        GuidedToolCue.Hide();
+        ShowOnlyStepArrow(null);
         ShowCurrentTracingPart(
             patternManager != null ? patternManager.CurrentPatternIndex : 0,
             patternManager != null ? patternManager.CurrentPatternDisplayName : "Pattern");
@@ -238,6 +247,10 @@ public sealed class WorkshopGuidanceManager : MonoBehaviour
         if (process == WorkshopProcess.Cutting)
         {
             ShowOnlyStepArrow(scissorsArrow);
+            if (scissorsGrab != null)
+                GuidedToolCue.Show(scissorsGrab.transform);
+            else
+                GuidedToolCue.ShowByName("Scissors", "MM_scissors");
             SetInstruction(
                 "Grab the scissors. Move the CutPoint near the yellow outline and press the index trigger.");
             PlayVoice(cuttingStartedVoice);
@@ -247,10 +260,12 @@ public sealed class WorkshopGuidanceManager : MonoBehaviour
             brushCollectedForGluing = false;
             rugbyCollectedForGluing = false;
             ShowOnlyStepArrow(gluingArrow);
+            ShowNextGluingToolCue();
         }
         else if (process != WorkshopProcess.PatternMaking)
         {
             ShowOnlyStepArrow(null);
+            GuidedToolCue.Hide();
         }
     }
 
@@ -325,11 +340,17 @@ public sealed class WorkshopGuidanceManager : MonoBehaviour
             rugbyGrab.selectEntered.RemoveListener(OnRugbyGrabbed);
     }
 
-    private void OnChalkGrabbed(SelectEnterEventArgs args) =>
-        SetOptionalObject(chalkArrow, false);
+    private void OnChalkGrabbed(SelectEnterEventArgs args)
+    {
+        ShowOnlyStepArrow(null);
+        GuidedToolCue.Hide();
+    }
 
-    private void OnScissorsGrabbed(SelectEnterEventArgs args) =>
-        SetOptionalObject(scissorsArrow, false);
+    private void OnScissorsGrabbed(SelectEnterEventArgs args)
+    {
+        ShowOnlyStepArrow(null);
+        GuidedToolCue.Hide();
+    }
 
     private void OnBrushGrabbed(SelectEnterEventArgs args)
     {
@@ -339,6 +360,7 @@ public sealed class WorkshopGuidanceManager : MonoBehaviour
 
         brushCollectedForGluing = true;
         RefreshGluingArrow();
+        ShowNextGluingToolCue();
     }
 
     private void OnRugbyGrabbed(SelectEnterEventArgs args)
@@ -349,13 +371,28 @@ public sealed class WorkshopGuidanceManager : MonoBehaviour
 
         rugbyCollectedForGluing = true;
         RefreshGluingArrow();
+        ShowNextGluingToolCue();
     }
 
     private void RefreshGluingArrow()
     {
-        SetOptionalObject(
-            gluingArrow,
-            guidedMode && !(brushCollectedForGluing && rugbyCollectedForGluing));
+        ShowOnlyStepArrow(
+            brushCollectedForGluing && rugbyCollectedForGluing
+                ? null
+                : gluingArrow);
+    }
+
+    private void ShowNextGluingToolCue()
+    {
+        if (brushCollectedForGluing && rugbyCollectedForGluing)
+        {
+            GuidedToolCue.Hide();
+            return;
+        }
+        if (!brushCollectedForGluing && brushGrab != null)
+            GuidedToolCue.Show(brushGrab.transform);
+        else if (!rugbyCollectedForGluing && rugbyGrab != null)
+            GuidedToolCue.Show(rugbyGrab.transform);
     }
 
     private static XRGrabInteractable FindToolGrab(Func<string, bool> nameMatch)
@@ -406,10 +443,10 @@ public sealed class WorkshopGuidanceManager : MonoBehaviour
         if (arrow == null)
             return;
 
-        FloatingArrowAnimation bob =
-            arrow.GetComponent<FloatingArrowAnimation>() ??
-            arrow.AddComponent<FloatingArrowAnimation>();
-        bob.Configure(arrowBobDistance, arrowBobCycleSeconds);
+        WorkshopArrowUtility.Configure(
+            arrow,
+            arrowBobDistance,
+            arrowBobCycleSeconds);
     }
 
     private void ShowOnlyStepArrow(GameObject arrowToShow)
@@ -428,10 +465,10 @@ public sealed class WorkshopGuidanceManager : MonoBehaviour
 
     private void ApplyStepArrowVisibility()
     {
-        SetOptionalObject(leatherArrow, guidedMode && leatherArrow == activeStepArrow);
-        SetOptionalObject(chalkArrow, guidedMode && chalkArrow == activeStepArrow);
-        SetOptionalObject(scissorsArrow, guidedMode && scissorsArrow == activeStepArrow);
-        SetOptionalObject(gluingArrow, guidedMode && gluingArrow == activeStepArrow);
+        WorkshopArrowUtility.SetVisible(leatherArrow, guidedMode && leatherArrow == activeStepArrow);
+        WorkshopArrowUtility.SetVisible(chalkArrow, guidedMode && chalkArrow == activeStepArrow);
+        WorkshopArrowUtility.SetVisible(scissorsArrow, guidedMode && scissorsArrow == activeStepArrow);
+        WorkshopArrowUtility.SetVisible(gluingArrow, guidedMode && gluingArrow == activeStepArrow);
     }
 
     private static GameObject FindSceneObject(string exactName)

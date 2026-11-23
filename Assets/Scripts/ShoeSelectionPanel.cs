@@ -109,7 +109,9 @@ public class ShoeSelectionPanel : MonoBehaviour
             return;
 
         session = owner;
-        if (!useSceneAuthoredCards)
+        if (useSceneAuthoredCards)
+            BindSceneAuthoredCards(owner.AvailableShoes);
+        else
             RefreshButtons(owner.AvailableShoes);
     }
 
@@ -128,7 +130,62 @@ public class ShoeSelectionPanel : MonoBehaviour
         }
 
         if (feedbackText != null)
-            feedbackText.text = "That shoe could not be loaded. Check its setup.";
+        {
+            feedbackText.text = session != null &&
+                                !string.IsNullOrWhiteSpace(session.LastValidationMessage)
+                ? session.LastValidationMessage
+                : "That shoe could not be loaded. Check its setup.";
+        }
+    }
+
+    private void BindSceneAuthoredCards(IReadOnlyList<ShoeDefinition> shoes)
+    {
+        if (shoes == null)
+            return;
+
+        ShoeSelectionButton[] buttons = GetComponentsInChildren<
+            ShoeSelectionButton>(true);
+        foreach (ShoeSelectionButton button in buttons)
+        {
+            if (button == null)
+                continue;
+
+            string cardName = NormalizeForMatch(button.gameObject.name);
+            ShoeDefinition match = null;
+            foreach (ShoeDefinition shoe in shoes)
+            {
+                if (shoe == null)
+                    continue;
+
+                string shoeId = NormalizeForMatch(shoe.ShoeId);
+                string displayName = NormalizeForMatch(shoe.DisplayName);
+                if ((!string.IsNullOrEmpty(shoeId) && cardName.Contains(shoeId)) ||
+                    (!string.IsNullOrEmpty(displayName) &&
+                     (cardName.Contains(displayName) || displayName.Contains(cardName))))
+                {
+                    match = shoe;
+                    break;
+                }
+            }
+
+            if (match == null)
+                continue;
+
+            button.Configure(this, match);
+            button.ConfigureAvailability(true);
+        }
+    }
+
+    private static string NormalizeForMatch(string value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+            return string.Empty;
+
+        var result = new System.Text.StringBuilder(value.Length);
+        foreach (char character in value)
+            if (char.IsLetterOrDigit(character))
+                result.Append(char.ToLowerInvariant(character));
+        return result.ToString();
     }
 
     private void BuildContent(

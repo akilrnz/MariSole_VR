@@ -24,6 +24,12 @@ public sealed class FloatingArrowAnimation : MonoBehaviour
             startingWorldPosition = transform.position;
     }
 
+    public void SetAnchorPosition(Vector3 worldPosition)
+    {
+        startingWorldPosition = worldPosition;
+        transform.position = worldPosition;
+    }
+
     private void OnEnable() => startingWorldPosition = transform.position;
 
     private void LateUpdate()
@@ -44,4 +50,300 @@ public sealed class FloatingArrowAnimation : MonoBehaviour
     }
 
     private void OnDisable() => transform.position = startingWorldPosition;
+}
+
+public static class WorkshopArrowUtility
+{
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+    private static void HideAuthoredArrowsUntilRequested()
+    {
+        foreach (Transform candidate in Object.FindObjectsByType<Transform>(
+                     FindObjectsInactive.Include,
+                     FindObjectsSortMode.None))
+        {
+            if (candidate == null || candidate.name.IndexOf(
+                    "arrow",
+                    System.StringComparison.OrdinalIgnoreCase) < 0)
+                continue;
+            Configure(candidate.gameObject);
+            SetVisible(candidate.gameObject, false);
+        }
+    }
+
+    public static void Configure(GameObject arrow, float amplitude = 0.06f, float cycle = 1.8f)
+    {
+        if (arrow == null)
+            return;
+        FloatingArrowAnimation bob = arrow.GetComponent<FloatingArrowAnimation>() ??
+                                     arrow.AddComponent<FloatingArrowAnimation>();
+        bob.Configure(amplitude, cycle);
+        WorkshopArrowVisibilityState state =
+            arrow.GetComponent<WorkshopArrowVisibilityState>() ??
+            arrow.AddComponent<WorkshopArrowVisibilityState>();
+        state.Initialize(bob);
+        foreach (UnityEngine.XR.Interaction.Toolkit.Interactables.XRGrabInteractable grab in
+                 arrow.GetComponentsInChildren<UnityEngine.XR.Interaction.Toolkit.Interactables.XRGrabInteractable>(true))
+            grab.enabled = false;
+        foreach (Collider arrowCollider in arrow.GetComponentsInChildren<Collider>(true))
+            arrowCollider.enabled = false;
+        foreach (Rigidbody body in arrow.GetComponentsInChildren<Rigidbody>(true))
+        {
+            body.linearVelocity = Vector3.zero;
+            body.angularVelocity = Vector3.zero;
+            body.useGravity = false;
+            body.isKinematic = true;
+            body.detectCollisions = false;
+        }
+    }
+
+    public static void SetVisible(GameObject arrow, bool visible)
+    {
+        if (arrow == null)
+            return;
+        WorkshopArrowVisibilityState state = arrow.GetComponent<WorkshopArrowVisibilityState>();
+        if (state == null)
+        {
+            Configure(arrow);
+            state = arrow.GetComponent<WorkshopArrowVisibilityState>();
+        }
+        state.SetVisible(visible);
+    }
+
+    public static void ConfigureChildren(Transform root)
+    {
+        if (root == null)
+            return;
+        foreach (Transform child in root.GetComponentsInChildren<Transform>(true))
+            if (child != root && child.name.IndexOf("arrow", System.StringComparison.OrdinalIgnoreCase) >= 0)
+                Configure(child.gameObject);
+    }
+
+    public static void SetChildrenVisible(Transform root, bool visible)
+    {
+        if (root == null)
+            return;
+        foreach (Transform child in root.GetComponentsInChildren<Transform>(true))
+            if (child != root && child.name.IndexOf("arrow", System.StringComparison.OrdinalIgnoreCase) >= 0)
+                SetVisible(child.gameObject, visible);
+    }
+}
+
+[DisallowMultipleComponent]
+public sealed class WorkshopArrowVisibilityState : MonoBehaviour
+{
+    private Renderer[] renderers;
+    private FloatingArrowAnimation bob;
+    private bool desiredVisible;
+
+    public void Initialize(FloatingArrowAnimation animation)
+    {
+        bob = animation;
+        renderers = GetComponentsInChildren<Renderer>(true);
+        Apply();
+    }
+
+    public void SetVisible(bool visible)
+    {
+        desiredVisible = visible;
+        Apply();
+    }
+
+    private void LateUpdate() => Apply();
+
+    private void Apply()
+    {
+        renderers ??= GetComponentsInChildren<Renderer>(true);
+        foreach (Renderer arrowRenderer in renderers)
+            if (arrowRenderer != null)
+                arrowRenderer.enabled = desiredVisible;
+        if (bob != null)
+            bob.enabled = desiredVisible;
+    }
+}
+
+public static class GuidedToolCue
+{
+    private static GuidedToolCueController controller;
+
+    public static void Show(Transform target)
+    {
+        Show(target, true);
+    }
+
+    public static void Show(Transform target, bool highlightTarget)
+    {
+        if (target == null)
+        {
+            Hide();
+            return;
+        }
+        ResolveController()?.Show(target, highlightTarget);
+    }
+
+    public static void ShowByName(params string[] names)
+    {
+        ShowByName(true, names);
+    }
+
+    public static void ShowByNameWithoutGlow(params string[] names)
+    {
+        ShowByName(false, names);
+    }
+
+    private static void ShowByName(bool highlightTarget, params string[] names)
+    {
+        foreach (Transform candidate in Object.FindObjectsByType<Transform>(
+                     FindObjectsInactive.Include,
+                     FindObjectsSortMode.None))
+        {
+            foreach (string requested in names)
+            {
+                if (candidate != null && candidate.name.Equals(
+                        requested,
+                        System.StringComparison.OrdinalIgnoreCase))
+                {
+                    Show(candidate, highlightTarget);
+                    return;
+                }
+            }
+        }
+        Hide();
+    }
+
+    public static void Hide()
+    {
+        if (controller != null)
+            controller.Hide();
+    }
+
+    private static GuidedToolCueController ResolveController()
+    {
+        if (controller != null)
+            return controller;
+
+        Transform materialArrow = null;
+        Transform fallback = null;
+        foreach (Transform candidate in Object.FindObjectsByType<Transform>(
+                     FindObjectsInactive.Include,
+                     FindObjectsSortMode.None))
+        {
+            if (candidate == null || candidate.name.IndexOf(
+                    "arrow",
+                    System.StringComparison.OrdinalIgnoreCase) < 0)
+                continue;
+            fallback ??= candidate;
+            if (candidate.name.Equals("MaterialArrow", System.StringComparison.OrdinalIgnoreCase))
+            {
+                materialArrow = candidate;
+                break;
+            }
+        }
+
+        if (materialArrow == null && fallback != null)
+        {
+            GameObject copy = Object.Instantiate(fallback.gameObject);
+            copy.name = "MaterialArrow (Runtime Fallback)";
+            materialArrow = copy.transform;
+        }
+        if (materialArrow == null)
+            return null;
+
+        // The authored arrow may live under a proximity/LOD-controlled parent.
+        // Keep the reusable pointer at scene root so it remains visible from afar.
+        materialArrow.SetParent(null, true);
+        materialArrow.gameObject.SetActive(true);
+        controller = materialArrow.GetComponent<GuidedToolCueController>() ??
+                     materialArrow.gameObject.AddComponent<GuidedToolCueController>();
+        controller.Initialize();
+        return controller;
+    }
+}
+
+[DisallowMultipleComponent]
+public sealed class GuidedToolCueController : MonoBehaviour
+{
+    private Transform target;
+    private Renderer[] targetRenderers = System.Array.Empty<Renderer>();
+    private UnityEngine.XR.Interaction.Toolkit.Interactables.XRGrabInteractable targetGrab;
+    private FloatingArrowAnimation bob;
+    private MaterialPropertyBlock glowBlock;
+    private bool highlightTarget;
+
+    public void Initialize()
+    {
+        glowBlock ??= new MaterialPropertyBlock();
+        WorkshopArrowUtility.Configure(gameObject, 0.065f, 1.55f);
+        bob = GetComponent<FloatingArrowAnimation>();
+        WorkshopArrowUtility.SetVisible(gameObject, false);
+    }
+
+    public void Show(Transform requestedTarget, bool shouldHighlightTarget = true)
+    {
+        ClearGlow();
+        target = requestedTarget;
+        highlightTarget = shouldHighlightTarget;
+        targetRenderers = target.GetComponentsInChildren<Renderer>(true);
+        targetGrab = target.GetComponentInParent<UnityEngine.XR.Interaction.Toolkit.Interactables.XRGrabInteractable>(true) ??
+                     target.GetComponentInChildren<UnityEngine.XR.Interaction.Toolkit.Interactables.XRGrabInteractable>(true);
+        WorkshopArrowUtility.SetVisible(gameObject, true);
+        UpdateArrowPosition();
+    }
+
+    public void Hide()
+    {
+        ClearGlow();
+        target = null;
+        targetGrab = null;
+        highlightTarget = false;
+        WorkshopArrowUtility.SetVisible(gameObject, false);
+    }
+
+    private void Update()
+    {
+        if (target == null)
+            return;
+        if (targetGrab != null && targetGrab.isSelected)
+        {
+            Hide();
+            return;
+        }
+        UpdateArrowPosition();
+        if (!highlightTarget)
+            return;
+
+        float pulse = 0.22f + (Mathf.Sin(Time.unscaledTime * 5f) + 1f) * 0.10f;
+        Color glow = Color.Lerp(Color.white, new Color(1f, 0.72f, 0.12f, 1f), pulse);
+        glowBlock.Clear();
+        glowBlock.SetColor("_BaseColor", glow);
+        glowBlock.SetColor("_Color", glow);
+        glowBlock.SetColor("_EmissionColor", glow * 0.7f);
+        foreach (Renderer targetRenderer in targetRenderers)
+            if (targetRenderer != null)
+                targetRenderer.SetPropertyBlock(glowBlock);
+    }
+
+    private void UpdateArrowPosition()
+    {
+        Bounds bounds = default;
+        bool found = false;
+        foreach (Renderer targetRenderer in targetRenderers)
+        {
+            if (targetRenderer == null || !targetRenderer.enabled)
+                continue;
+            if (!found) { bounds = targetRenderer.bounds; found = true; }
+            else bounds.Encapsulate(targetRenderer.bounds);
+        }
+        Vector3 anchor = found
+            ? new Vector3(bounds.center.x, bounds.max.y + 0.16f, bounds.center.z)
+            : target.position + Vector3.up * 0.18f;
+        bob?.SetAnchorPosition(anchor);
+    }
+
+    private void ClearGlow()
+    {
+        foreach (Renderer targetRenderer in targetRenderers)
+            if (targetRenderer != null)
+                targetRenderer.SetPropertyBlock(null);
+        targetRenderers = System.Array.Empty<Renderer>();
+    }
 }

@@ -23,6 +23,7 @@ public sealed class LastingTrayPlacement : MonoBehaviour
         ConfigureGuideArea();
         EnsureSnapPoint(zone);
         CacheGuides();
+        WorkshopArrowUtility.ConfigureChildren(transform);
         if (Application.isPlaying)
         {
             foreach (Renderer guide in guideRenderers)
@@ -79,10 +80,10 @@ public sealed class LastingTrayPlacement : MonoBehaviour
         ready = value;
         if (value)
             completed = false;
+        WorkshopArrowUtility.SetChildrenVisible(transform, value);
         foreach (Renderer guide in guideRenderers)
             if (guide != null)
-                // Keep the authored outline visible; readiness controls tray acceptance.
-                guide.enabled = value || guide.transform != transform;
+                guide.enabled = value;
     }
 
     private void OnTriggerEnter(Collider other)

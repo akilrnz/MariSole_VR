@@ -30,6 +30,9 @@ public static class ShoeSelectionCardsSetup
         ShoeDefinition oxford = AssetDatabase.LoadAssetAtPath<ShoeDefinition>(
             "Assets/Resources/ShoeDefinitions/Oxford Shoe.asset"
         );
+        ShoeDefinition derby = AssetDatabase.LoadAssetAtPath<ShoeDefinition>(
+            "Assets/Resources/ShoeDefinitions/Derby Shoe.asset"
+        );
         if (oxford == null)
         {
             Debug.LogError("Oxford Shoe Definition was not found.");
@@ -57,14 +60,15 @@ public static class ShoeSelectionCardsSetup
 
         for (int i = 0; i < names.Length; i++)
         {
-            bool isAvailable = i == 0;
+            bool isAvailable = i <= 1;
+            ShoeDefinition definition = i == 0 ? oxford : i == 1 ? derby : null;
             ShoeSelectionButton button = CreateCard(
                 cardsRoot,
                 names[i],
                 files[i],
                 new Vector2(xPositions[i], -10f),
-                isAvailable ? oxford : null,
-                isAvailable
+                definition,
+                isAvailable && definition != null
             );
             if (isAvailable)
                 oxfordButton = button;
@@ -75,7 +79,7 @@ public static class ShoeSelectionCardsSetup
         feedback.alignment = TextAlignmentOptions.Center;
         feedback.fontSize = 28f;
         feedback.color = new Color(0.91f, 0.80f, 0.62f, 1f);
-        feedback.text = "Point at a shoe card and press the index trigger. Oxford is available for the current simulation.";
+        feedback.text = "Point at a shoe card and press the index trigger. Oxford and Derby are available for testing.";
 
         SerializedObject panelObject = new(panel);
         panelObject.FindProperty("feedbackText").objectReferenceValue = feedback;
@@ -87,7 +91,7 @@ public static class ShoeSelectionCardsSetup
         EditorUtility.SetDirty(panel);
         EditorSceneManager.MarkSceneDirty(panel.gameObject.scene);
         Selection.activeGameObject = cardsRoot.gameObject;
-        Debug.Log("Created four editable shoe cards. Oxford is active; Derby, Penny Loafer, and Classic Pump are Coming Soon.");
+        Debug.Log("Created four editable shoe cards. Oxford and Derby are active; Penny Loafer and Classic Pump are Coming Soon.");
     }
 
     private static void RemoveOldCards(RectTransform background)
