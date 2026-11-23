@@ -55,6 +55,7 @@ public sealed class PortraitMatchingActivity : MonoBehaviour
     [SerializeField] private GameObject bigShoePuzzleRoot;
 
     private readonly List<PortraitEntry> portraits = new();
+    private PortraitPlacementTrigger[] placementTriggers = Array.Empty<PortraitPlacementTrigger>();
     private int currentIndex;
     private bool configured;
 
@@ -63,6 +64,9 @@ public sealed class PortraitMatchingActivity : MonoBehaviour
     private void Awake()
     {
         flowController ??= GetComponent<HistoryActivityFlowController>();
+        placementTriggers = FindObjectsByType<PortraitPlacementTrigger>(
+            FindObjectsInactive.Include,
+            FindObjectsSortMode.None);
         BuildEntries();
         SetPortraitsInteractable(false);
         if (bigShoePuzzleRoot != null)
@@ -83,6 +87,12 @@ public sealed class PortraitMatchingActivity : MonoBehaviour
 
     private void OnDisable()
     {
+        foreach (PortraitEntry entry in portraits)
+        {
+            entry.interactable.selectEntered.RemoveListener(OnPortraitSelectEntered);
+            entry.interactable.selectExited.RemoveListener(OnPortraitSelectExited);
+        }
+
         if (flowController == null)
             return;
 
@@ -96,10 +106,10 @@ public sealed class PortraitMatchingActivity : MonoBehaviour
     private void BuildEntries()
     {
         portraits.Clear();
-        AddEntry("CARLOSV2", gervacioCarlos, gervacioCarlosPoint, gervacioCarlosGuide);
-        AddEntry("INESV2", ambrocioStaInes, ambrocioStaInesPoint, ambrocioStaInesGuide);
-        AddEntry("TIBURCIOV2", tiburcioEustaquio, tiburcioEustaquioPoint, tiburcioEustaquioGuide);
-        AddEntry("GUEVARRAV2", laureanoGuevara, laureanoGuevaraPoint, laureanoGuevaraGuide);
+        AddEntry("GervacioCarlos", gervacioCarlos, gervacioCarlosPoint, gervacioCarlosGuide);
+        AddEntry("AmbrocioStaInes", ambrocioStaInes, ambrocioStaInesPoint, ambrocioStaInesGuide);
+        AddEntry("TiburcioEustaquio", tiburcioEustaquio, tiburcioEustaquioPoint, tiburcioEustaquioGuide);
+        AddEntry("LaureanoGuevara", laureanoGuevara, laureanoGuevaraPoint, laureanoGuevaraGuide);
         configured = portraits.Count == 4;
     }
 
@@ -149,18 +159,18 @@ public sealed class PortraitMatchingActivity : MonoBehaviour
         interactable.throwOnDetach = false;
         interactable.forceGravityOnDetach = false;
         interactable.retainTransformParent = true;
+        interactable.selectEntered.AddListener(OnPortraitSelectEntered);
         interactable.selectExited.AddListener(OnPortraitSelectExited);
     }
 
     private void LateUpdate()
     {
-        // XR Grab may restore the Rigidbody's serialized state after detach.
-        // Portraits use kinematic tracking, so keep them gravity-free and remove
-        // any release velocity without interfering with controller tracking.
+        // Keep only placed portraits locked. While held, XR Grab owns the
+        // transform and velocity state.
         foreach (PortraitEntry entry in portraits)
         {
-            if (entry.body != null)
-                StabilizeBody(entry.body);
+            if (entry.placed && entry.body != null)
+                StopBody(entry.body);
         }
     }
 
@@ -172,6 +182,7 @@ public sealed class PortraitMatchingActivity : MonoBehaviour
         SetPortraitsInteractable(false);
         ClearHighlights();
         ClearGuides();
+        ResetPlacementTriggers();
     }
 
     private void OnActivityStarted(HistoryActivityId activity)
@@ -181,6 +192,7 @@ public sealed class PortraitMatchingActivity : MonoBehaviour
 
         currentIndex = 0;
         CompletedCount = 0;
+        ResetPlacementTriggers();
         foreach (PortraitEntry entry in portraits)
             entry.placed = false;
 
@@ -195,11 +207,20 @@ public sealed class PortraitMatchingActivity : MonoBehaviour
         if (activity != HistoryActivityId.PortraitMatching || !IsCurrentPortraitAvailable())
             return;
 
-        PlaceCurrentPortrait();
+        PortraitEntry entry = portraits[currentIndex];
+        if (!TryPlacePortrait(
+                entry.interactable,
+                entry.portraitId,
+                HistoryActivityCompletionReason.Timeout,
+                allowNarrationState: false,
+                completeActivity: true,
+                updateInterface: false))
+        {
+            return;
+        }
+
         if (CompletedCount >= portraits.Count)
         {
-            SetPortraitsInteractable(false);
-            flowController.CompleteCurrentActivity(HistoryActivityCompletionReason.Timeout);
             return;
         }
 
@@ -217,7 +238,19 @@ public sealed class PortraitMatchingActivity : MonoBehaviour
             return;
 
         if (reason == HistoryActivityCompletionReason.Skipped)
-            PlaceAllRemainingPortraits();
+        {
+            while (currentIndex < portraits.Count)
+            {
+                PortraitEntry entry = portraits[currentIndex];
+                TryPlacePortrait(
+                    entry.interactable,
+                    entry.portraitId,
+                    HistoryActivityCompletionReason.Skipped,
+                    allowNarrationState: true,
+                    completeActivity: false,
+                    updateInterface: false);
+            }
+        }
 
         SetPortraitsInteractable(false);
         ClearHighlights();
@@ -232,42 +265,98 @@ public sealed class PortraitMatchingActivity : MonoBehaviour
 
     private void OnPortraitSelectExited(SelectExitEventArgs args)
     {
-        if (flowController == null ||
-            flowController.CurrentActivity != HistoryActivityId.PortraitMatching ||
-            flowController.CurrentState != HistoryActivityState.Active)
-        {
-            return;
-        }
-
         XRGrabInteractable selected = args.interactableObject as XRGrabInteractable;
         PortraitEntry entry = portraits.Find(candidate => candidate.interactable == selected);
         if (entry == null || entry.placed)
             return;
 
+        if (flowController == null ||
+            flowController.CurrentActivity != HistoryActivityId.PortraitMatching ||
+            flowController.CurrentState != HistoryActivityState.Active)
+        {
+            ReleasePortraitToGravity(entry);
+            return;
+        }
+
         if (portraits[currentIndex] != entry)
         {
-            RestoreDisplayPose(entry);
+            ReleasePortraitToGravity(entry);
             return;
         }
 
         float distance = Vector3.Distance(GetVisualCenter(entry), entry.placementPoint.position);
         if (distance > 0.65f)
         {
-            RestoreDisplayPose(entry);
+            ReleasePortraitToGravity(entry);
             return;
+        }
+
+        TryPlacePortrait(selected, entry.portraitId);
+    }
+
+    private void OnPortraitSelectEntered(SelectEnterEventArgs args)
+    {
+        XRGrabInteractable selected = args.interactableObject as XRGrabInteractable;
+        PortraitEntry entry = portraits.Find(candidate => candidate.interactable == selected);
+        if (entry == null || entry.placed || entry.body == null)
+            return;
+
+        entry.body.useGravity = false;
+        entry.body.isKinematic = true;
+        entry.body.interpolation = RigidbodyInterpolation.Interpolate;
+        entry.body.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative;
+    }
+
+    public bool TryPlacePortrait(XRGrabInteractable interactable, string expectedPortraitId)
+    {
+        return TryPlacePortrait(
+            interactable,
+            expectedPortraitId,
+            HistoryActivityCompletionReason.Manual,
+            allowNarrationState: false,
+            completeActivity: true,
+            updateInterface: true);
+    }
+
+    private bool TryPlacePortrait(
+        XRGrabInteractable interactable,
+        string expectedPortraitId,
+        HistoryActivityCompletionReason completionReason,
+        bool allowNarrationState,
+        bool completeActivity,
+        bool updateInterface)
+    {
+        if (flowController == null ||
+            flowController.CurrentActivity != HistoryActivityId.PortraitMatching ||
+            (flowController.CurrentState != HistoryActivityState.Active &&
+             (!allowNarrationState || flowController.CurrentState != HistoryActivityState.Narration)) ||
+            !IsCurrentPortraitAvailable() ||
+            interactable == null)
+            return false;
+
+        PortraitEntry entry = portraits[currentIndex];
+        if (entry.placed || entry.interactable != interactable ||
+            !string.Equals(entry.portraitId, expectedPortraitId, StringComparison.Ordinal))
+        {
+            return false;
         }
 
         PlaceCurrentPortrait();
         if (CompletedCount >= portraits.Count)
         {
             SetPortraitsInteractable(false);
-            flowController.CompleteCurrentActivity(HistoryActivityCompletionReason.Manual);
-            return;
+            if (completeActivity)
+                flowController.CompleteCurrentActivity(completionReason);
+            return true;
         }
 
-        UpdateObjective();
-        HighlightCurrentPortrait();
-        ShowCurrentGuide();
+        if (updateInterface)
+        {
+            UpdateObjective();
+            HighlightCurrentPortrait();
+            ShowCurrentGuide();
+        }
+        return true;
     }
 
     private void PlaceCurrentPortrait()
@@ -277,7 +366,7 @@ public sealed class PortraitMatchingActivity : MonoBehaviour
 
         PortraitEntry entry = portraits[currentIndex];
         if (entry.body != null)
-            StabilizeBody(entry.body);
+            StopBody(entry.body);
         entry.portrait.SetPositionAndRotation(
             entry.snapTransform.position,
             entry.snapTransform.rotation);
@@ -291,12 +380,6 @@ public sealed class PortraitMatchingActivity : MonoBehaviour
         currentIndex++;
     }
 
-    private void PlaceAllRemainingPortraits()
-    {
-        while (currentIndex < portraits.Count)
-            PlaceCurrentPortrait();
-    }
-
     private bool IsCurrentPortraitAvailable() =>
         configured && currentIndex >= 0 && currentIndex < portraits.Count &&
         !portraits[currentIndex].placed;
@@ -308,10 +391,10 @@ public sealed class PortraitMatchingActivity : MonoBehaviour
 
         string name = portraits[currentIndex].portraitId switch
         {
-            "CARLOSV2" => "Gervacio Carlos",
-            "INESV2" => "Ambrocio Sta. Ines",
-            "TIBURCIOV2" => "Tiburcio Eustaquio",
-            "GUEVARRAV2" => "Laureano Guevara",
+            "GervacioCarlos" => "Gervacio Carlos",
+            "AmbrocioStaInes" => "Ambrocio Sta. Ines",
+            "TiburcioEustaquio" => "Tiburcio Eustaquio",
+            "LaureanoGuevara" => "Laureano Guevara",
             _ => portraits[currentIndex].portraitId
         };
         flowController.SetObjective(
@@ -346,29 +429,46 @@ public sealed class PortraitMatchingActivity : MonoBehaviour
             entry.highlight.SetHighlighted(false);
     }
 
+    private void ResetPlacementTriggers()
+    {
+        foreach (PortraitPlacementTrigger trigger in placementTriggers)
+        {
+            if (trigger != null)
+                trigger.ResetTrigger();
+        }
+    }
+
     private void SetPortraitsInteractable(bool value)
     {
         foreach (PortraitEntry entry in portraits)
             entry.interactable.enabled = value && !entry.placed;
     }
 
-    private static void RestoreDisplayPose(PortraitEntry entry)
-    {
-        if (entry.body != null)
-            StabilizeBody(entry.body);
-        entry.portrait.localPosition = entry.displayLocalPosition;
-        entry.portrait.localRotation = entry.displayLocalRotation;
-        entry.portrait.localScale = entry.displayLocalScale;
-    }
-
     private static void StabilizeBody(Rigidbody body)
     {
         body.useGravity = false;
-        body.linearVelocity = Vector3.zero;
-        body.angularVelocity = Vector3.zero;
         body.isKinematic = true;
         body.interpolation = RigidbodyInterpolation.Interpolate;
         body.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative;
+    }
+
+    private static void StopBody(Rigidbody body)
+    {
+        body.linearVelocity = Vector3.zero;
+        body.angularVelocity = Vector3.zero;
+        StabilizeBody(body);
+    }
+
+    private static void ReleasePortraitToGravity(PortraitEntry entry)
+    {
+        if (entry.body == null)
+            return;
+
+        entry.body.isKinematic = false;
+        entry.body.useGravity = true;
+        entry.body.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
+        entry.body.linearVelocity = Vector3.zero;
+        entry.body.angularVelocity = Vector3.zero;
     }
 
     private static Vector3 GetVisualCenter(PortraitEntry entry)

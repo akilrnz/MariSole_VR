@@ -1,6 +1,4 @@
 using UnityEngine;
-using UnityEngine.XR.Interaction.Toolkit;
-using UnityEngine.XR.Interaction.Toolkit.Interactables;
 
 /// <summary>
 /// Lightweight highlight hook for a portrait. The matching manager can call
@@ -16,7 +14,6 @@ public sealed class PortraitHighlight : MonoBehaviour
     private Renderer[] renderers;
     private Vector3 baseScale;
     private bool highlighted;
-    private XRBaseInteractable interactable;
 
     public bool IsHighlighted => highlighted;
 
@@ -24,35 +21,8 @@ public sealed class PortraitHighlight : MonoBehaviour
     {
         renderers = GetComponentsInChildren<Renderer>(true);
         baseScale = transform.localScale;
-        interactable = GetComponent<XRBaseInteractable>();
-        if (interactable != null)
-        {
-            interactable.firstHoverEntered.AddListener(OnHoverEntered);
-            interactable.lastHoverExited.AddListener(OnHoverExited);
-            interactable.firstSelectEntered.AddListener(OnSelectEntered);
-            interactable.lastSelectExited.AddListener(OnSelectExited);
-        }
         ApplyVisualState();
     }
-
-    private void OnDestroy()
-    {
-        if (interactable == null)
-            return;
-
-        interactable.firstHoverEntered.RemoveListener(OnHoverEntered);
-        interactable.lastHoverExited.RemoveListener(OnHoverExited);
-        interactable.firstSelectEntered.RemoveListener(OnSelectEntered);
-        interactable.lastSelectExited.RemoveListener(OnSelectExited);
-    }
-
-    private void OnHoverEntered(HoverEnterEventArgs args) => SetHighlighted(true);
-
-    private void OnHoverExited(HoverExitEventArgs args) => SetHighlighted(false);
-
-    private void OnSelectEntered(SelectEnterEventArgs args) => SetHighlighted(true);
-
-    private void OnSelectExited(SelectExitEventArgs args) => SetHighlighted(false);
 
     private void Update()
     {

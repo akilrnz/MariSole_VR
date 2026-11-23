@@ -135,12 +135,21 @@ public sealed class HistoryActivityFlowController : MonoBehaviour
         if (playerCamera == null)
             return;
 
-        if (wristMounted)
+        if (wristMounted && CurrentState == HistoryActivityState.Active)
         {
             UpdateWristCanvas();
             return;
         }
 
+        UpdateWorldCanvas();
+    }
+
+    private void UpdateWorldCanvas()
+    {
+        if (canvas == null || playerCamera == null)
+            return;
+
+        canvas.transform.localScale = Vector3.one * panelScale;
         Transform panel = canvas.transform;
         Vector3 forward = playerCamera.transform.forward;
         forward.y = 0f;
