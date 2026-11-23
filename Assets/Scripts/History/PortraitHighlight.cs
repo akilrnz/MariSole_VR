@@ -12,6 +12,7 @@ public sealed class PortraitHighlight : MonoBehaviour
     [SerializeField, Min(0.1f)] private float pulseSpeed = 3f;
 
     private Renderer[] renderers;
+    private PortraitHighlightVisual highlightVisual;
     private Vector3 baseScale;
     private bool highlighted;
 
@@ -20,6 +21,7 @@ public sealed class PortraitHighlight : MonoBehaviour
     private void Awake()
     {
         renderers = GetComponentsInChildren<Renderer>(true);
+        highlightVisual = GetComponentInChildren<PortraitHighlightVisual>(true);
         baseScale = transform.localScale;
         ApplyVisualState();
     }
@@ -36,6 +38,7 @@ public sealed class PortraitHighlight : MonoBehaviour
     public void SetHighlighted(bool value)
     {
         highlighted = value;
+        highlightVisual?.SetVisible(value);
         ApplyVisualState();
     }
 

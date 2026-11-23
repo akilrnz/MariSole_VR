@@ -25,8 +25,9 @@ public sealed class PortraitPlacementTrigger : MonoBehaviour
         if (interactable == null)
             return;
 
-        Transform portrait = interactable.transform;
-        if (!string.Equals(portrait.name, expectedPortraitId, System.StringComparison.Ordinal))
+        PortraitIdentity identity = interactable.GetComponent<PortraitIdentity>();
+        if (identity == null ||
+            !string.Equals(identity.PortraitId, expectedPortraitId, System.StringComparison.Ordinal))
             return;
 
         if (!activity.TryPlacePortrait(interactable, expectedPortraitId))

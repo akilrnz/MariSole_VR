@@ -126,11 +126,18 @@ public sealed class PortraitMatchingActivity : MonoBehaviour
         }
 
         XRGrabInteractable interactable = portrait.GetComponent<XRGrabInteractable>();
+        PortraitIdentity identity = portrait.GetComponent<PortraitIdentity>();
         PortraitHighlight highlight = portrait.GetComponent<PortraitHighlight>();
         Rigidbody body = portrait.GetComponent<Rigidbody>();
-        if (interactable == null || highlight == null)
+        if (interactable == null || identity == null || highlight == null)
         {
-            Debug.LogError($"Portrait '{portraitId}' needs XRGrabInteractable and PortraitHighlight.", this);
+            Debug.LogError($"Portrait '{portraitId}' needs PortraitIdentity, XRGrabInteractable, and PortraitHighlight.", this);
+            return;
+        }
+
+        if (!string.Equals(identity.PortraitId, portraitId, StringComparison.Ordinal))
+        {
+            Debug.LogError($"Portrait '{portraitId}' has mismatched PortraitIdentity '{identity.PortraitId}'.", this);
             return;
         }
 
@@ -370,7 +377,9 @@ public sealed class PortraitMatchingActivity : MonoBehaviour
         entry.portrait.SetPositionAndRotation(
             entry.snapTransform.position,
             entry.snapTransform.rotation);
-        entry.portrait.localScale = entry.snapLocalScale;
+        // Preserve the portrait's original authored scale. Snap poses define
+        // the final position and rotation; they must not resize the portrait.
+        entry.portrait.localScale = entry.displayLocalScale;
         Physics.SyncTransforms();
         entry.placed = true;
         entry.interactable.enabled = false;
