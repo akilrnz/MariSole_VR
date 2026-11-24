@@ -17,6 +17,7 @@ public sealed class WorkshopToolRecovery : MonoBehaviour
     [SerializeField, Min(0.1f)] private float recoveryDelay = 1.5f;
     [SerializeField] private Transform validSurface;
     [SerializeField] private List<Transform> additionalValidSurfaces = new();
+    [SerializeField] private List<Transform> preferredHomeSurfaces = new();
     [SerializeField, Min(0.1f)] private float surfaceCheckDistance = 2f;
     [SerializeField, Min(0.1f)] private float maximumHorizontalDistance = 1.5f;
     [SerializeField, Min(0.1f)] private float maximumFallDistance = 0.35f;
@@ -97,6 +98,17 @@ public sealed class WorkshopToolRecovery : MonoBehaviour
     }
 
     /// <summary>
+    /// Marks a workstation where a valid drop may become the tool's new home.
+    /// Ordinary valid surfaces such as PatternTray never become respawn homes.
+    /// </summary>
+    public void AddHomeSurface(Transform surface)
+    {
+        AddValidSurface(surface);
+        if (surface != null && !preferredHomeSurfaces.Contains(surface))
+            preferredHomeSurfaces.Add(surface);
+    }
+
+    /// <summary>
     /// Permanently hands this instance over to a workflow that has locked it
     /// into an authored pose. Any pending delayed respawn is cancelled, while
     /// replacement tools left at the original spawn remain recoverable.
@@ -152,7 +164,7 @@ public sealed class WorkshopToolRecovery : MonoBehaviour
 
         if (IsValidDrop())
         {
-            if (rememberValidDropAsSpawn)
+            if (rememberValidDropAsSpawn && IsOnPreferredHomeSurface())
                 RememberCurrentPoseAsSpawn();
             if (parkAtSpawn)
                 ParkAtCurrentPose();
@@ -160,6 +172,34 @@ public sealed class WorkshopToolRecovery : MonoBehaviour
         }
 
         RestoreAtSpawn();
+    }
+
+    private bool IsOnPreferredHomeSurface()
+    {
+        // Preserve the original behavior for tools that do not distinguish
+        // between valid resting surfaces and workstation homes.
+        if (preferredHomeSurfaces.Count == 0)
+            return true;
+
+        foreach (Transform surface in preferredHomeSurfaces)
+        {
+            if (surface != null && IsInsideSurfaceFootprint(surface))
+                return true;
+        }
+
+        Vector3 origin = transform.position + Vector3.up * 0.05f;
+        foreach (RaycastHit hit in Physics.RaycastAll(
+                     origin,
+                     Vector3.down,
+                     surfaceCheckDistance,
+                     Physics.DefaultRaycastLayers,
+                     QueryTriggerInteraction.Ignore))
+        {
+            foreach (Transform surface in preferredHomeSurfaces)
+                if (IsSameSurfaceHierarchy(hit.transform, surface))
+                    return true;
+        }
+        return false;
     }
 
     private void RememberCurrentPoseAsSpawn()

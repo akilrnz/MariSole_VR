@@ -515,6 +515,9 @@ public static class WorkshopToolBootstrap
         recovery.AddValidSurface(materialTray);
         recovery.AddValidSurface(lastingTable);
         recovery.AddValidSurface(lastingTableTwo);
+        recovery.AddHomeSurface(workSurface ?? gluingTable);
+        recovery.AddHomeSurface(lastingTable);
+        recovery.AddHomeSurface(lastingTableTwo);
         if (patternTray != null)
             recovery.AddValidSurface(patternTray.transform);
     }

@@ -1,0 +1,66 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 354fb370b43d4770bafd8426d882d236, type: 3}
+  m_Name: Derby Shoe
+  m_EditorClassIdentifier: Assembly-CSharp::ShoeDefinition
+  shoeId: derby
+  displayName: Derby Shoe
+  description: Initial reusable Derby workflow configuration.
+  thumbnail: {fileID: 0}
+  patterns:
+  - patternId: dervyleft
+    displayName: Derby Left
+    patternPrefab: {fileID: 919132149155446097, guid: 11b71320f94d0294ca5d0984773c7b67, type: 3}
+  - patternId: dervyright
+    displayName: Derby Right
+    patternPrefab: {fileID: 919132149155446097, guid: de9121093dadd574e96f20e9286d280a, type: 3}
+  - patternId: dervyface
+    displayName: Derby Face
+    patternPrefab: {fileID: 919132149155446097, guid: 3e1aeeceab11fa64583265383ddc85e7, type: 3}
+  - patternId: dervycenter
+    displayName: Derby Center
+    patternPrefab: {fileID: 919132149155446097, guid: 75f4b665712231145a8b6ec43b5191ed, type: 3}
+  assemblySteps:
+  - stepId: derby_glue_1_2
+    displayName: Glue Derby Left and Right
+    primaryInputId: dervyleft
+    secondaryInputId: dervyright
+    glueRequirements:
+    - targetInputId: dervyright
+      glueZoneId: AutoPerimeterGlue
+      requiredCoverage: 0.75
+    outputPrefab: {fileID: 100100000, guid: f72be20088cac6d49b76a65dc04c96aa, type: 3}
+    outputType: 0
+  - stepId: derby_glue_face
+    displayName: Glue Derby Face
+    primaryInputId: previous_result
+    secondaryInputId: dervyface
+    glueRequirements:
+    - targetInputId: dervyface
+      glueZoneId: AutoPerimeterGlue
+      requiredCoverage: 0.75
+    outputPrefab: {fileID: 100100000, guid: 970074d6e913bb840ba3cdec7e460344, type: 3}
+    outputType: 0
+  - stepId: derby_glued_upper
+    displayName: Glue Derby Center and Complete Upper
+    primaryInputId: previous_result
+    secondaryInputId: dervycenter
+    glueRequirements:
+    - targetInputId: dervycenter
+      glueZoneId: AutoPerimeterGlue
+      requiredCoverage: 0.75
+    outputPrefab: {fileID: 100100000, guid: 9c34acb78bd370044bd61f241f09365e, type: 3}
+    outputType: 1
+  leatherPrefab: {fileID: 0}
+  leatherMaterial: {fileID: 0}
+  stitchedUpperPrefab: {fileID: 0}
+  finishedShoePrefab: {fileID: 0}

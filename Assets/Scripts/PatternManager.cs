@@ -112,6 +112,16 @@ public class PatternManager : MonoBehaviour
                     continue;
                 }
 
+                // Derby is currently in its initial setup phase. Give each
+                // new mesh an editable provisional glue margin so tracing and
+                // bonding can already be tested while the final glue zones
+                // are still being authored.
+                if (Normalize(shoe.ShoeId).Contains("derby"))
+                {
+                    RuntimePatternTracePointGenerator
+                        .EnsureProvisionalGluePoints(scenePattern);
+                }
+
                 configuredPatterns.Add(scenePattern);
             }
             scenePatterns = configuredPatterns.ToArray();
@@ -208,7 +218,10 @@ public class PatternManager : MonoBehaviour
 
         runtimePatternRoot.gameObject.SetActive(false);
 
-        GameObject[] instances = new GameObject[shoe.Patterns.Count];
+        var traceGroups = new List<GameObject>(shoe.Patterns.Count);
+        TracePoint tracePointTemplate = shoePatternsDatabase != null
+            ? shoePatternsDatabase.GetComponentInChildren<TracePoint>(true)
+            : null;
         for (int i = 0; i < shoe.Patterns.Count; i++)
         {
             GameObject instance = Instantiate(
@@ -217,10 +230,43 @@ public class PatternManager : MonoBehaviour
             );
             instance.name = $"{shoe.ShoeId}_{shoe.Patterns[i].PatternId}";
             runtimePatterns.Add(instance);
-            instances[i] = instance;
+
+            PatternCompletionManager manager =
+                instance.GetComponentInChildren<PatternCompletionManager>(true);
+            manager ??= instance.AddComponent<PatternCompletionManager>();
+
+            int tracePointCount = manager
+                .GetComponentsInChildren<TracePoint>(true).Length;
+            if (tracePointCount == 0)
+            {
+                RuntimePatternTracePointGenerator.TryGenerate(
+                    manager,
+                    tracePointTemplate
+                );
+                tracePointCount = manager
+                    .GetComponentsInChildren<TracePoint>(true).Length;
+            }
+
+            if (tracePointCount == 0)
+            {
+                Debug.LogError(
+                    $"Could not create trace points for {instance.name}.",
+                    instance
+                );
+                continue;
+            }
+
+            if (Normalize(shoe.ShoeId).Contains("derby"))
+            {
+                RuntimePatternTracePointGenerator
+                    .EnsureProvisionalGluePoints(manager);
+            }
+
+            configuredPatternManagers.Add(manager);
+            traceGroups.Add(FindTracePointGroup(manager));
         }
 
-        return instances;
+        return traceGroups.ToArray();
     }
 
     public void HideAllShoeContent()
