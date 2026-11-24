@@ -16,9 +16,7 @@ public sealed class PortraitMatchingActivity : MonoBehaviour
     {
         public string portraitId;
         public Transform portrait;
-        public Transform placementPoint;
-        public Transform snapTransform;
-        public Vector3 snapLocalScale;
+        public Transform guideTransform;
         public XRGrabInteractable interactable;
         public PortraitHighlight highlight;
         public Rigidbody body;
@@ -39,12 +37,6 @@ public sealed class PortraitMatchingActivity : MonoBehaviour
     [SerializeField] private Transform tiburcioEustaquio;
     [SerializeField] private Transform laureanoGuevara;
 
-    [Header("Original Altar Placement Points")]
-    [SerializeField] private PortraitPlacementPoint gervacioCarlosPoint;
-    [SerializeField] private PortraitPlacementPoint ambrocioStaInesPoint;
-    [SerializeField] private PortraitPlacementPoint tiburcioEustaquioPoint;
-    [SerializeField] private PortraitPlacementPoint laureanoGuevaraPoint;
-
     [Header("Visible Green Placement Guides")]
     [SerializeField] private PortraitPlacementGuide gervacioCarlosGuide;
     [SerializeField] private PortraitPlacementGuide ambrocioStaInesGuide;
@@ -55,7 +47,6 @@ public sealed class PortraitMatchingActivity : MonoBehaviour
     [SerializeField] private GameObject bigShoePuzzleRoot;
 
     private readonly List<PortraitEntry> portraits = new();
-    private PortraitPlacementTrigger[] placementTriggers = Array.Empty<PortraitPlacementTrigger>();
     private int currentIndex;
     private bool configured;
 
@@ -64,9 +55,6 @@ public sealed class PortraitMatchingActivity : MonoBehaviour
     private void Awake()
     {
         flowController ??= GetComponent<HistoryActivityFlowController>();
-        placementTriggers = FindObjectsByType<PortraitPlacementTrigger>(
-            FindObjectsInactive.Include,
-            FindObjectsSortMode.None);
         BuildEntries();
         SetPortraitsInteractable(false);
         if (bigShoePuzzleRoot != null)
@@ -106,22 +94,21 @@ public sealed class PortraitMatchingActivity : MonoBehaviour
     private void BuildEntries()
     {
         portraits.Clear();
-        AddEntry("GervacioCarlos", gervacioCarlos, gervacioCarlosPoint, gervacioCarlosGuide);
-        AddEntry("AmbrocioStaInes", ambrocioStaInes, ambrocioStaInesPoint, ambrocioStaInesGuide);
-        AddEntry("TiburcioEustaquio", tiburcioEustaquio, tiburcioEustaquioPoint, tiburcioEustaquioGuide);
-        AddEntry("LaureanoGuevara", laureanoGuevara, laureanoGuevaraPoint, laureanoGuevaraGuide);
+        AddEntry("GervacioCarlos", gervacioCarlos, gervacioCarlosGuide);
+        AddEntry("AmbrocioStaInes", ambrocioStaInes, ambrocioStaInesGuide);
+        AddEntry("TiburcioEustaquio", tiburcioEustaquio, tiburcioEustaquioGuide);
+        AddEntry("LaureanoGuevara", laureanoGuevara, laureanoGuevaraGuide);
         configured = portraits.Count == 4;
     }
 
     private void AddEntry(
         string portraitId,
         Transform portrait,
-        PortraitPlacementPoint point,
         PortraitPlacementGuide guide)
     {
-        if (portrait == null || point == null || guide == null)
+        if (portrait == null || guide == null)
         {
-            Debug.LogError($"Portrait activity is missing '{portraitId}', its placement point, or its green guide.", this);
+            Debug.LogError($"Portrait activity is missing '{portraitId}' or its green guide.", this);
             return;
         }
 
@@ -145,9 +132,7 @@ public sealed class PortraitMatchingActivity : MonoBehaviour
         {
             portraitId = portraitId,
             portrait = portrait,
-            placementPoint = point.transform,
-            snapTransform = point.SnapTransform,
-            snapLocalScale = point.SnapLocalScale,
+            guideTransform = guide.transform,
             interactable = interactable,
             highlight = highlight,
             body = body,
@@ -176,8 +161,24 @@ public sealed class PortraitMatchingActivity : MonoBehaviour
         // transform and velocity state.
         foreach (PortraitEntry entry in portraits)
         {
-            if (entry.placed && entry.body != null)
+            if (!entry.placed)
+                continue;
+
+            Quaternion targetRotation = entry.guideTransform.rotation;
+            entry.portrait.rotation = targetRotation;
+            Physics.SyncTransforms();
+
+            Vector3 targetPosition = GetRootPositionForVisualCenter(
+                entry,
+                entry.guideTransform.position);
+            entry.portrait.position = targetPosition;
+
+            if (entry.body != null)
+            {
                 StopBody(entry.body);
+                entry.body.position = targetPosition;
+                entry.body.rotation = targetRotation;
+            }
         }
     }
 
@@ -189,7 +190,7 @@ public sealed class PortraitMatchingActivity : MonoBehaviour
         SetPortraitsInteractable(false);
         ClearHighlights();
         ClearGuides();
-        ResetPlacementTriggers();
+        ResetGuideTriggers();
     }
 
     private void OnActivityStarted(HistoryActivityId activity)
@@ -199,7 +200,7 @@ public sealed class PortraitMatchingActivity : MonoBehaviour
 
         currentIndex = 0;
         CompletedCount = 0;
-        ResetPlacementTriggers();
+        ResetGuideTriggers();
         foreach (PortraitEntry entry in portraits)
             entry.placed = false;
 
@@ -291,7 +292,7 @@ public sealed class PortraitMatchingActivity : MonoBehaviour
             return;
         }
 
-        float distance = Vector3.Distance(GetVisualCenter(entry), entry.placementPoint.position);
+        float distance = Vector3.Distance(GetVisualCenter(entry), entry.guideTransform.position);
         if (distance > 0.65f)
         {
             ReleasePortraitToGravity(entry);
@@ -374,12 +375,25 @@ public sealed class PortraitMatchingActivity : MonoBehaviour
         PortraitEntry entry = portraits[currentIndex];
         if (entry.body != null)
             StopBody(entry.body);
-        entry.portrait.SetPositionAndRotation(
-            entry.snapTransform.position,
-            entry.snapTransform.rotation);
+        // The green guide marks the visible portrait center, not necessarily
+        // the imported model's root pivot. Align the visible mesh center to
+        // the guide so internal child offsets cannot place it behind the altar.
+        Quaternion targetRotation = entry.guideTransform.rotation;
+        entry.portrait.rotation = targetRotation;
+        entry.portrait.localScale = entry.displayLocalScale;
+        Physics.SyncTransforms();
+
+        Vector3 targetPosition = GetRootPositionForVisualCenter(
+            entry,
+            entry.guideTransform.position);
+        entry.portrait.position = targetPosition;
+        if (entry.body != null)
+        {
+            entry.body.position = targetPosition;
+            entry.body.rotation = targetRotation;
+        }
         // Preserve the portrait's original authored scale. Snap poses define
         // the final position and rotation; they must not resize the portrait.
-        entry.portrait.localScale = entry.displayLocalScale;
         Physics.SyncTransforms();
         entry.placed = true;
         entry.interactable.enabled = false;
@@ -438,12 +452,12 @@ public sealed class PortraitMatchingActivity : MonoBehaviour
             entry.highlight.SetHighlighted(false);
     }
 
-    private void ResetPlacementTriggers()
+    private void ResetGuideTriggers()
     {
-        foreach (PortraitPlacementTrigger trigger in placementTriggers)
+        foreach (PortraitEntry entry in portraits)
         {
-            if (trigger != null)
-                trigger.ResetTrigger();
+            if (entry.guide != null)
+                entry.guide.ResetTrigger();
         }
     }
 
@@ -501,5 +515,13 @@ public sealed class PortraitMatchingActivity : MonoBehaviour
         }
 
         return hasBounds ? bounds.center : entry.portrait.position;
+    }
+
+    private static Vector3 GetRootPositionForVisualCenter(
+        PortraitEntry entry,
+        Vector3 desiredVisualCenter)
+    {
+        Vector3 visualOffsetFromRoot = GetVisualCenter(entry) - entry.portrait.position;
+        return desiredVisualCenter - visualOffsetFromRoot;
     }
 }
