@@ -37,6 +37,11 @@ public sealed class ToolSortingActivity : MonoBehaviour
     private int currentIndex;
     private bool configured;
 
+    private void Start()
+    {
+        IsolateHistorySortingRecovery();
+    }
+
     public int CompletedCount { get; private set; }
     public int TotalCount => entries.Count;
 
@@ -136,6 +141,7 @@ public sealed class ToolSortingActivity : MonoBehaviour
         if (activity != HistoryActivityId.ToolsHuntSorting || !configured)
             return;
 
+        IsolateHistorySortingRecovery();
         currentIndex = 0;
         CompletedCount = 0;
         foreach (ToolEntry entry in entries)
@@ -156,8 +162,32 @@ public sealed class ToolSortingActivity : MonoBehaviour
         if (activity != HistoryActivityId.ToolsHuntSorting || !configured)
             return;
 
+        IsolateHistorySortingRecovery();
         ShowCurrentGuide();
         UpdateObjective();
+    }
+
+    /// <summary>
+    /// WorkshopToolBootstrap can add WorkshopToolRecovery to objects whose
+    /// names contain Scissors or Rugby. History sorting owns only the tools
+    /// under this activity root, so disable recovery only on those entries.
+    /// The shared WorkshopToolRecovery implementation is never modified.
+    /// </summary>
+    private void IsolateHistorySortingRecovery()
+    {
+        if (!configured)
+            return;
+
+        foreach (ToolEntry entry in entries)
+        {
+            if (entry.identity == null ||
+                !entry.identity.transform.IsChildOf(transform))
+                continue;
+
+            WorkshopToolRecovery recovery =
+                entry.identity.GetComponent<WorkshopToolRecovery>();
+            recovery?.CommitToWorkflowPose();
+        }
     }
 
     private void OnActivityNarrationStarted(
@@ -225,6 +255,8 @@ public sealed class ToolSortingActivity : MonoBehaviour
         entry.body.angularVelocity = Vector3.zero;
         entry.body.isKinematic = true;
         entry.body.useGravity = false;
+        WorkshopToolRecovery recovery = entry.identity.GetComponent<WorkshopToolRecovery>();
+        recovery?.CommitToWorkflowPose();
         entry.interactable.enabled = false;
         entry.identity.SetPlaced(true);
         entry.placed = true;

@@ -21,8 +21,12 @@ internal static class HistoryVrUiFactory
             eventSystem = root.GetComponent<EventSystem>();
         }
 
-        if (eventSystem.GetComponent<XRUIInputModule>() == null)
-            eventSystem.gameObject.AddComponent<XRUIInputModule>();
+        XRUIInputModule xrInputModule = eventSystem.GetComponent<XRUIInputModule>();
+        if (xrInputModule == null)
+            xrInputModule = eventSystem.gameObject.AddComponent<XRUIInputModule>();
+
+        // History UI is world-space/wrist-mounted and must receive XR pointer events.
+        xrInputModule.enableXRInput = true;
     }
 
     public static Canvas CreateWorldCanvas(string name, Vector2 size, float scale, int sortingOrder)

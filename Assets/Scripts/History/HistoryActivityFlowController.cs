@@ -1,11 +1,13 @@
 using System;
 using TMPro;
 using UnityEngine;
+using UnityEngine.InputSystem;
 using UnityEngine.UI;
 
 public enum HistoryActivityId
 {
     PortraitMatching,
+    BigShoePuzzle,
     ToolsHuntSorting
 }
 
@@ -42,12 +44,15 @@ public sealed class HistoryActivityFlowController : MonoBehaviour
 
     [Header("Activity Durations")]
     [SerializeField, Min(1f)] private float portraitDuration = 30f;
+    [SerializeField, Min(1f)] private float bigShoeDuration = 90f;
     [SerializeField, Min(1f)] private float toolsDuration = 150f;
 
     [Header("Narration")]
     [SerializeField] private AudioClip portraitNarration;
+    [SerializeField] private AudioClip bigShoeNarration;
     [SerializeField] private AudioClip toolsNarration;
     [SerializeField, TextArea(3, 8)] private string portraitNarrationSubtitle = "Marisole explains the historical people represented by the restored portraits.";
+    [SerializeField, TextArea(3, 8)] private string bigShoeNarrationSubtitle = "Marisole explains how the Big Shoe represents Marikina's shoemaking heritage.";
     [SerializeField, TextArea(3, 8)] private string toolsNarrationSubtitle = "Marisole explains how traditional shoemaking tools support each stage of production.";
 
     [Header("World UI")]
@@ -81,6 +86,7 @@ public sealed class HistoryActivityFlowController : MonoBehaviour
     private AudioSource narrationSource;
     private Camera playerCamera;
     private Transform leftWrist;
+    private InputAction skipShortcutAction;
     private float nextWristReferenceSearch;
     private float remainingSeconds;
     private bool timerRunning;
@@ -96,8 +102,24 @@ public sealed class HistoryActivityFlowController : MonoBehaviour
 
     private void Awake()
     {
+        ConfigureSkipShortcut();
         BuildInterface();
         HideAllPanels();
+    }
+
+    private void OnEnable()
+    {
+        skipShortcutAction?.Enable();
+    }
+
+    private void OnDisable()
+    {
+        skipShortcutAction?.Disable();
+    }
+
+    private void OnDestroy()
+    {
+        skipShortcutAction?.Dispose();
     }
 
     private void Start()
@@ -108,6 +130,14 @@ public sealed class HistoryActivityFlowController : MonoBehaviour
 
     private void Update()
     {
+        if (CurrentState == HistoryActivityState.Active &&
+            skipShortcutAction != null &&
+            skipShortcutAction.WasPressedThisFrame())
+        {
+            SkipCurrentActivity();
+            return;
+        }
+
         if (!timerRunning || CurrentState != HistoryActivityState.Active)
             return;
 
@@ -126,6 +156,16 @@ public sealed class HistoryActivityFlowController : MonoBehaviour
 
             CompleteCurrentActivity(HistoryActivityCompletionReason.Timeout);
         }
+    }
+
+    private void ConfigureSkipShortcut()
+    {
+        skipShortcutAction = new InputAction(
+            "History Activity Skip",
+            InputActionType.Button);
+        skipShortcutAction.AddBinding("<XRController>{RightHand}/secondaryButton");
+        skipShortcutAction.AddBinding("<XRController>{LeftHand}/secondaryButton");
+        skipShortcutAction.Enable();
     }
 
     private void LateUpdate()
@@ -239,7 +279,12 @@ public sealed class HistoryActivityFlowController : MonoBehaviour
         readyControls.text = GetControllerGuide(activity);
         hudTitle.text = GetActivityTitle(activity);
         hudObjective.text = GetInitialObjective(activity);
-        hudProgress.text = activity == HistoryActivityId.PortraitMatching ? "Progress: 0/4" : "Progress: 0/6";
+        hudProgress.text = activity switch
+        {
+            HistoryActivityId.PortraitMatching => "Progress: 0/4",
+            HistoryActivityId.BigShoePuzzle => "Progress: 0/9",
+            _ => "Progress: 0/6"
+        };
         hudMotivation.text = "Marisole is ready to guide you.";
         hudControls.text = GetControllerGuide(activity);
         UpdateTimerText();
@@ -288,6 +333,12 @@ public sealed class HistoryActivityFlowController : MonoBehaviour
         ActivityContinued?.Invoke(CurrentActivity);
         if (CurrentActivity == HistoryActivityId.PortraitMatching)
         {
+            BeginActivity(HistoryActivityId.BigShoePuzzle);
+            return;
+        }
+
+        if (CurrentActivity == HistoryActivityId.BigShoePuzzle)
+        {
             BeginActivity(HistoryActivityId.ToolsHuntSorting);
             return;
         }
@@ -331,6 +382,11 @@ public sealed class HistoryActivityFlowController : MonoBehaviour
         {
             portraitNarration = clip;
             portraitNarrationSubtitle = subtitle;
+        }
+        else if (CurrentActivity == HistoryActivityId.BigShoePuzzle)
+        {
+            bigShoeNarration = clip;
+            bigShoeNarrationSubtitle = subtitle;
         }
         else
         {
@@ -395,29 +451,49 @@ public sealed class HistoryActivityFlowController : MonoBehaviour
         narrationPanel?.SetActive(false);
     }
 
-    private float GetDuration(HistoryActivityId activity) =>
-        activity == HistoryActivityId.PortraitMatching ? portraitDuration : toolsDuration;
+    private float GetDuration(HistoryActivityId activity) => activity switch
+    {
+        HistoryActivityId.PortraitMatching => portraitDuration,
+        HistoryActivityId.BigShoePuzzle => bigShoeDuration,
+        _ => toolsDuration
+    };
 
-    private string GetActivityTitle(HistoryActivityId activity) =>
-        activity == HistoryActivityId.PortraitMatching ? "PORTRAIT MATCHING" : "TOOLS HUNT AND SORTING";
+    private string GetActivityTitle(HistoryActivityId activity) => activity switch
+    {
+        HistoryActivityId.PortraitMatching => "PORTRAIT MATCHING",
+        HistoryActivityId.BigShoePuzzle => "BIG SHOE PUZZLE",
+        _ => "TOOLS HUNT AND SORTING"
+    };
 
-    private string GetReadyInstructions(HistoryActivityId activity) => activity == HistoryActivityId.PortraitMatching
-        ? "Find the requested portrait and bring it to the correct altar frame.\nTime limit: 30 seconds per portrait."
-        : "Find the requested shoemaking tool and place it in the correct ToolMM case.\nTime limit: 2 minutes 30 seconds.";
+    private string GetReadyInstructions(HistoryActivityId activity) => activity switch
+    {
+        HistoryActivityId.PortraitMatching => "Find the requested portrait and bring it to the correct altar frame.\nTime limit: 30 seconds per portrait.",
+        HistoryActivityId.BigShoePuzzle => "Assemble the nine Big Shoe pieces in any order.\nTime limit: 90 seconds.",
+        _ => "Find the requested shoemaking tool and place it in the correct ToolMM case.\nTime limit: 2 minutes 30 seconds."
+    };
 
-    private string GetInitialObjective(HistoryActivityId activity) => activity == HistoryActivityId.PortraitMatching
-        ? "Current objective: Awaiting portrait activity setup"
-        : "Current objective: Awaiting tool activity setup";
+    private string GetInitialObjective(HistoryActivityId activity) => activity switch
+    {
+        HistoryActivityId.PortraitMatching => "Current objective: Awaiting portrait activity setup",
+        HistoryActivityId.BigShoePuzzle => "Current objective: Awaiting Big Shoe puzzle setup",
+        _ => "Current objective: Awaiting tool activity setup"
+    };
 
-    private string GetControllerGuide(HistoryActivityId activity) => activity == HistoryActivityId.PortraitMatching
-        ? "CONTROLLER GUIDE\nLeft joystick: Move    |    Right grab button: Hold to grab\nBring the portrait to the green guide; it snaps automatically. Release to drop it."
-        : "CONTROLLER GUIDE\nLeft joystick: Move    |    Right grab button: Hold to grab\nPlace the highlighted tool in the matching case. Release to drop it. Press Skip Activity to skip.";
+    private string GetControllerGuide(HistoryActivityId activity) => activity switch
+    {
+        HistoryActivityId.PortraitMatching => "CONTROLLER GUIDE\nLeft joystick: Move    |    Right grab button: Hold to grab\nBring the portrait to the green guide; it snaps automatically. Release to drop it.\nPress the wrist SKIP button or B/Y to skip.",
+        HistoryActivityId.BigShoePuzzle => "CONTROLLER GUIDE\nLeft joystick: Move    |    Right grab button: Hold to grab\nGrab any Big Shoe piece and place it in its matching slot.\nPress the wrist SKIP button or B/Y to skip.",
+        _ => "CONTROLLER GUIDE\nLeft joystick: Move    |    Right grab button: Hold to grab\nPlace the highlighted tool in the matching case. Release to drop it.\nPress the wrist SKIP button or B/Y to skip."
+    };
 
     private string GetNarrationSubtitle(HistoryActivityId activity, HistoryActivityCompletionReason reason)
     {
-        string subtitle = activity == HistoryActivityId.PortraitMatching
-            ? portraitNarrationSubtitle
-            : toolsNarrationSubtitle;
+        string subtitle = activity switch
+        {
+            HistoryActivityId.PortraitMatching => portraitNarrationSubtitle,
+            HistoryActivityId.BigShoePuzzle => bigShoeNarrationSubtitle,
+            _ => toolsNarrationSubtitle
+        };
 
         string prefix = reason switch
         {
@@ -430,9 +506,12 @@ public sealed class HistoryActivityFlowController : MonoBehaviour
 
     private void PlayNarration(HistoryActivityId activity)
     {
-        AudioClip clip = activity == HistoryActivityId.PortraitMatching
-            ? portraitNarration
-            : toolsNarration;
+        AudioClip clip = activity switch
+        {
+            HistoryActivityId.PortraitMatching => portraitNarration,
+            HistoryActivityId.BigShoePuzzle => bigShoeNarration,
+            _ => toolsNarration
+        };
         if (narrationSource == null || clip == null)
             return;
 
