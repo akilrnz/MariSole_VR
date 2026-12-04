@@ -20,6 +20,7 @@ public sealed class PatternTray : MonoBehaviour
     private BoxCollider collectionTrigger;
     private float occupiedStackHeight;
     private bool hasProductionUpperTrayRotation;
+    private bool deliveryArmed;
     private Quaternion productionUpperTrayRotation;
 
     public int PieceCount => pieces.Count;
@@ -30,7 +31,8 @@ public sealed class PatternTray : MonoBehaviour
 
     public bool ContainsItem(
         WorkshopTrayItemStage stage,
-        WorkshopShoeSide side = WorkshopShoeSide.Unspecified)
+        WorkshopShoeSide side = WorkshopShoeSide.Unspecified,
+        string shoeId = null)
     {
         foreach (WorkshopTrayItemIdentity item in
                  GetComponentsInChildren<WorkshopTrayItemIdentity>(true))
@@ -38,6 +40,9 @@ public sealed class PatternTray : MonoBehaviour
             if (item == null || item.Stage != stage)
                 continue;
             if (side != WorkshopShoeSide.Unspecified && item.ShoeSide != side)
+                continue;
+            if (shoeId != null && !string.Equals(item.ShoeId, shoeId,
+                    StringComparison.OrdinalIgnoreCase))
                 continue;
 
             WorkshopTrayAccessory accessory =
@@ -87,6 +92,7 @@ public sealed class PatternTray : MonoBehaviour
         expectedPieceCount = Mathf.Max(1, requiredPieces);
         pieces.Clear();
         occupiedStackHeight = 0f;
+        deliveryArmed = false;
         HasBeenPickedUpForDelivery = false;
         PieceCountChanged?.Invoke(0, expectedPieceCount);
     }
@@ -154,6 +160,7 @@ public sealed class PatternTray : MonoBehaviour
 
     public void PrepareForNextDelivery()
     {
+        deliveryArmed = true;
         HasBeenPickedUpForDelivery = false;
         if (grab != null)
             grab.enabled = true;
@@ -320,7 +327,8 @@ public sealed class PatternTray : MonoBehaviour
 
     private void OnGrabbed(SelectEnterEventArgs args)
     {
-        if (AllCollected)
+        // Later stations validate their own cargo; a stitching test has no cut pieces.
+        if (AllCollected || deliveryArmed)
             HasBeenPickedUpForDelivery = true;
     }
 
@@ -334,6 +342,7 @@ public sealed class PatternTray : MonoBehaviour
         if (snapPoint == null)
             return;
 
+        deliveryArmed = false;
         if (grab != null)
             grab.enabled = false;
         Rigidbody body = GetComponent<Rigidbody>();
@@ -604,7 +613,8 @@ public sealed class WorkshopTrayAccessory : MonoBehaviour
 
     public void EnableRemovalFromTray()
     {
-        IsInTray = false;
+        // A station snap unlocks the grab, not the tray membership. The
+        // selection event detaches the object when the player actually lifts it.
         if (grab != null)
             grab.enabled = true;
     }
@@ -789,6 +799,8 @@ public sealed class WorkshopTrayAccessory : MonoBehaviour
             return;
 
         IsInTray = false;
+        // Do not let XRI reparent a workpiece to the tray on release.
+        grab.retainTransformParent = false;
         transform.SetParent(null, true);
     }
 

@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using Unity.XR.CoreUtils;
 using UnityEngine;
+using UnityEngine.XR.Interaction.Toolkit.Interactables;
 
 [DisallowMultipleComponent]
 public sealed class WorkshopStitchingTestMode : MonoBehaviour
@@ -14,9 +15,123 @@ public sealed class WorkshopStitchingTestMode : MonoBehaviour
 
     public bool StartAtStitching => startAtStitching;
 
+#if UNITY_EDITOR
+    internal const string DerbyPairTestKey = "MariSole.Test.DerbyStitchingPairOnce";
+    internal const string DerbyLastingHandoffTestKey = "MariSole.Test.DerbyLastingHandoffOnce";
+
+    internal bool TryBeginDerbyPair(WorkshopSessionManager session, bool startAtHandoff = false)
+    {
+        ShoeDefinition derby = null;
+        foreach (ShoeDefinition candidate in session.AvailableShoes)
+            if (candidate != null && string.Equals(candidate.ShoeId, "derby", StringComparison.OrdinalIgnoreCase))
+            {
+                derby = candidate;
+                break;
+            }
+
+        PatternTray tray = null;
+        foreach (PatternTray candidate in FindObjectsByType<PatternTray>(
+                     FindObjectsInactive.Include, FindObjectsSortMode.None))
+            if (candidate.gameObject.scene == gameObject.scene &&
+                candidate.name.Equals("PatternTray", StringComparison.OrdinalIgnoreCase))
+            {
+                tray = candidate;
+                break;
+            }
+        StitchingTableTrayZone zone = null;
+        foreach (StitchingTableTrayZone candidate in FindObjectsByType<StitchingTableTrayZone>(
+                     FindObjectsInactive.Include, FindObjectsSortMode.None))
+            if (candidate.gameObject.scene == gameObject.scene &&
+                candidate.name.Equals("StitchingTableTrayZone", StringComparison.OrdinalIgnoreCase))
+            {
+                zone = candidate;
+                break;
+            }
+        if (derby == null || derby.GluedUpperPrefab == null || tray == null || zone == null)
+        {
+            Debug.LogError("Derby stitching test needs DERBYSTITCH, the Pattern Tray, and StitchingTableTrayZone.", this);
+            return false;
+        }
+
+        ShoeAssemblyStepDefinition output = null;
+        foreach (ShoeAssemblyStepDefinition step in derby.AssemblySteps)
+            if (step != null && step.ProducesGluedUpper)
+                output = step;
+
+        tray.gameObject.SetActive(true);
+        zone.gameObject.SetActive(true);
+        zone.SnapDeliveredTray(tray);
+        GameObject firstUpper = null;
+        foreach (WorkshopShoeSide side in new[] { WorkshopShoeSide.Left, WorkshopShoeSide.Right })
+        {
+            GameObject upper = Instantiate(derby.GluedUpperPrefab, tray.transform.position,
+                tray.transform.rotation * Quaternion.Euler(0f, output.BondingDisplayYaw, 0f));
+            upper.name = $"Derby_{(startAtHandoff ? "StitchUpper" : "GluedUpper")}_{side}";
+            foreach (MeshFilter filter in upper.GetComponentsInChildren<MeshFilter>(true))
+            {
+                if (IsStitchVisual(filter.name))
+                    filter.gameObject.SetActive(startAtHandoff &&
+                        !filter.name.StartsWith("InvisibleThreadLine", StringComparison.OrdinalIgnoreCase));
+                else if (filter.sharedMesh != null && filter.sharedMesh.vertexCount == 0 &&
+                         filter.TryGetComponent(out Renderer empty))
+                    empty.enabled = false;
+            }
+
+            PrepareLikeBondingOutput(upper, derby, tray.transform.position, output.BondingDisplayScale);
+            GluingSequenceManager.PrepareFinalUpperForStitching(upper);
+            if (startAtHandoff)
+                ApplyFinishedStitchVisuals(upper);
+            var identity = upper.AddComponent<WorkshopTrayItemIdentity>();
+            identity.Configure(derby.ShoeId, side, startAtHandoff
+                ? WorkshopTrayItemStage.StitchedUpper : WorkshopTrayItemStage.GluedUpper);
+            var accessory = upper.AddComponent<WorkshopTrayAccessory>();
+            accessory.Configure(upper.GetComponent<XRGrabInteractable>());
+            tray.AcceptAccessory(accessory);
+            firstUpper ??= upper;
+        }
+
+        foreach (ShoeSelectionPanel panel in FindObjectsByType<ShoeSelectionPanel>(
+                     FindObjectsInactive.Exclude, FindObjectsSortMode.None))
+            if (panel.gameObject.scene == gameObject.scene)
+                panel.gameObject.SetActive(false);
+        session.BeginStitchingTestMode(derby, firstUpper, startAtHandoff ? tray : null);
+        // The scene may keep this test component on an inactive object.
+        session.StartCoroutine(PositionPlayerAtStation());
+        WorkshopTrayItemStage itemStage = startAtHandoff
+            ? WorkshopTrayItemStage.StitchedUpper : WorkshopTrayItemStage.GluedUpper;
+        Debug.Log($"Derby Play Mode test: {tray.CountItems(itemStage)} {itemStage} items in {zone.name}.", this);
+        return true;
+    }
+
+    private static void ApplyFinishedStitchVisuals(GameObject upper)
+    {
+        var color = new Color(0.18f, 0.07f, 0.025f, 1f);
+        foreach (Renderer renderer in upper.GetComponentsInChildren<Renderer>(true))
+        {
+            if (!IsStitchVisual(renderer.name) ||
+                renderer.name.StartsWith("InvisibleThreadLine", StringComparison.OrdinalIgnoreCase))
+                continue;
+            var properties = new MaterialPropertyBlock();
+            renderer.GetPropertyBlock(properties);
+            properties.SetColor("_BaseColor", color);
+            properties.SetColor("_Color", color);
+            renderer.SetPropertyBlock(properties);
+        }
+    }
+#endif
+
     public bool TryBegin(WorkshopSessionManager session)
     {
         if (!startAtStitching || session == null) return false;
+
+        if (string.Equals(shoeId, "derby", StringComparison.OrdinalIgnoreCase))
+        {
+#if UNITY_EDITOR
+            return TryBeginDerbyPair(session);
+#else
+            return false;
+#endif
+        }
 
         ShoeDefinition shoe = null;
         foreach (ShoeDefinition candidate in session.AvailableShoes)
@@ -55,22 +170,24 @@ public sealed class WorkshopStitchingTestMode : MonoBehaviour
         PrepareLikeBondingOutput(bondedUpper, shoe, spawnPosition);
         bondedUpper.SetActive(true);
         session.BeginStitchingTestMode(shoe, bondedUpper);
-        StartCoroutine(PositionPlayerAtStation());
+        session.StartCoroutine(PositionPlayerAtStation());
         return true;
     }
 
     private static void PrepareLikeBondingOutput(
         GameObject bondedUpper,
         ShoeDefinition shoe,
-        Vector3 desiredCenter)
+        Vector3 desiredCenter,
+        Vector3 displayScale = default)
     {
         if (bondedUpper == null) return;
         const float bondingOutputFootprint = 0.42f;
-        bondedUpper.transform.localScale = Vector3.one;
+        bool useDisplayScale = displayScale.x > 0f && displayScale.y > 0f && displayScale.z > 0f;
+        bondedUpper.transform.localScale = useDisplayScale ? displayScale : Vector3.one;
         if (TryGetRendererBounds(bondedUpper.transform, out Bounds bounds))
         {
             float largestHorizontalSide = Mathf.Max(bounds.size.x, bounds.size.z);
-            if (largestHorizontalSide > 0.0001f)
+            if (!useDisplayScale && largestHorizontalSide > 0.0001f)
             {
                 bondedUpper.transform.localScale *= bondingOutputFootprint / largestHorizontalSide;
                 TryGetRendererBounds(bondedUpper.transform, out bounds);
@@ -123,7 +240,7 @@ public sealed class WorkshopStitchingTestMode : MonoBehaviour
         bool found = false;
         foreach (Renderer renderer in root.GetComponentsInChildren<Renderer>(true))
         {
-            if (renderer == null) continue;
+            if (renderer == null || !renderer.enabled || !renderer.gameObject.activeInHierarchy) continue;
             if (!found)
             {
                 bounds = renderer.bounds;
@@ -138,11 +255,18 @@ public sealed class WorkshopStitchingTestMode : MonoBehaviour
     {
         yield return null;
         if (sewingMarkplane == null) yield break;
-        XROrigin origin = FindFirstObjectByType<XROrigin>(FindObjectsInactive.Include);
+        XROrigin origin = FindFirstObjectByType<XROrigin>();
         if (origin == null) yield break;
         Camera camera = origin.Camera != null ? origin.Camera : origin.GetComponentInChildren<Camera>(true);
-        if (camera != null)
-            origin.MoveCameraToWorldLocation(new Vector3(sewingMarkplane.position.x, camera.transform.position.y, sewingMarkplane.position.z));
+        if (camera == null) yield break;
+        Vector3 station = sewingMarkplane.position;
+        origin.MoveCameraToWorldLocation(new Vector3(station.x, camera.transform.position.y, station.z));
+
+        // Some XR setups apply an initial tracked-camera pose a few frames late.
+        yield return new WaitForSecondsRealtime(0.35f);
+        if (origin != null && camera != null &&
+            Vector3.ProjectOnPlane(camera.transform.position - station, Vector3.up).sqrMagnitude > 4f)
+            origin.MoveCameraToWorldLocation(new Vector3(station.x, camera.transform.position.y, station.z));
     }
 
     private static Transform FindTransform(string objectName)

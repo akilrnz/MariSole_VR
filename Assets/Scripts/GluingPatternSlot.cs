@@ -84,10 +84,7 @@ public sealed class GluingPatternSlot : MonoBehaviour
         if (trigger != null)
             trigger.enabled = false;
         if (guide != null)
-        {
-            guide.enabled = true;
-            SetGuideColor(guide, new Color(0.10f, 1f, 0.28f, 0.42f));
-        }
+            guide.enabled = false;
         ClearTrackedPieces();
     }
 

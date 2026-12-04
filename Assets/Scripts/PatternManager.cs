@@ -364,16 +364,20 @@ public class PatternManager : MonoBehaviour
                 manager.gameObject.AddComponent<WorkshopTrayItemIdentity>();
             identity.Configure(
                 configuredShoe.ShoeId,
-                ResolvePatternSide(manager.gameObject.name),
+                ResolvePatternSide(configuredShoe, manager.gameObject.name),
                 WorkshopTrayItemStage.CutPiece);
         }
     }
 
-    private static WorkshopShoeSide ResolvePatternSide(string objectName)
+    private static bool IsDerby(ShoeDefinition shoe) =>
+        string.Equals(shoe.ShoeId, "derby", StringComparison.OrdinalIgnoreCase);
+
+    private static WorkshopShoeSide ResolvePatternSide(ShoeDefinition shoe, string objectName)
     {
         if (!string.IsNullOrWhiteSpace(objectName) &&
             (objectName.Contains("(1)", StringComparison.OrdinalIgnoreCase) ||
-             objectName.Contains("right", StringComparison.OrdinalIgnoreCase)))
+             (!IsDerby(shoe) &&
+              objectName.Contains("right", StringComparison.OrdinalIgnoreCase))))
         {
             return WorkshopShoeSide.Right;
         }
@@ -456,7 +460,7 @@ public class PatternManager : MonoBehaviour
         // Duplicated left/right pattern meshes share one stable definition.
         // Numbering the display name makes the active part unambiguous in the
         // guide and assessment panels: Top 1, Top 2, Quarter 1, Quarter 2.
-        int copyNumber = ResolvePatternSide(manager.gameObject.name) ==
+        int copyNumber = ResolvePatternSide(shoe, manager.gameObject.name) ==
                          WorkshopShoeSide.Right ? 2 : 1;
         return $"{baseName} {copyNumber}";
     }
@@ -500,7 +504,7 @@ public class PatternManager : MonoBehaviour
 
     private static string NormalizeForMatch(string value)
     {
-        return Normalize(value).Replace("quarter", "quart");
+        return Normalize(value).Replace("quarter", "quart").Replace("dervy", "derby");
     }
 
     private static string NicifyName(string value)
@@ -523,6 +527,8 @@ public class PatternManager : MonoBehaviour
 
     private void ConfigureCompletionManagers(ShoeDefinition shoe)
     {
+        bool usePerPieceTraceIds = IsDerby(shoe);
+
         for (int i = 0; i < patternGroups.Length; i++)
         {
             PatternCompletionManager manager =
@@ -543,7 +549,13 @@ public class PatternManager : MonoBehaviour
             string patternId = definition != null
                 ? definition.PatternId
                 : Normalize(manager.gameObject.name);
-            manager.Configure(this, $"{shoe.ShoeId}_{patternId}");
+            // Cutting groups segments by this ID. Derby's two physical copies
+            // share a recipe ID, but each needs a separate cutting outline.
+            // Use the trace order, not the mesh name or inferred shoe side.
+            string traceId = usePerPieceTraceIds
+                ? $"{shoe.ShoeId}_{patternId}_piece{i + 1:00}"
+                : $"{shoe.ShoeId}_{patternId}";
+            manager.Configure(this, traceId);
         }
     }
 
@@ -570,9 +582,9 @@ public class PatternManager : MonoBehaviour
 
             matches.Sort((a, b) =>
             {
-                int sideA = ResolvePatternSide(a.gameObject.name) ==
+                int sideA = ResolvePatternSide(shoe, a.gameObject.name) ==
                             WorkshopShoeSide.Right ? 1 : 0;
-                int sideB = ResolvePatternSide(b.gameObject.name) ==
+                int sideB = ResolvePatternSide(shoe, b.gameObject.name) ==
                             WorkshopShoeSide.Right ? 1 : 0;
                 int sideCompare = sideA.CompareTo(sideB);
                 return sideCompare != 0

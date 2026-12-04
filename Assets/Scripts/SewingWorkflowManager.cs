@@ -8,6 +8,7 @@ using UnityEngine.XR;
 using UnityEngine.XR.Interaction.Toolkit;
 using UnityEngine.XR.Interaction.Toolkit.Interactables;
 using UnityEngine.XR.Interaction.Toolkit.Interactors;
+using UnityEngine.XR.Interaction.Toolkit.Transformers;
 
 [DisallowMultipleComponent]
 public sealed class SewingWorkflowManager : MonoBehaviour
@@ -39,6 +40,7 @@ public sealed class SewingWorkflowManager : MonoBehaviour
     private Renderer rightHandGuide;
     private GameObject upper;
     private XRGrabInteractable upperGrab;
+    private SewingUpperGripTransformer upperGripTransformer;
     private InteractionLayerMask upperGrabInteractionLayers;
     private bool upperGrabInteractionLayersCached;
     private Rigidbody upperBody;
@@ -69,6 +71,8 @@ public sealed class SewingWorkflowManager : MonoBehaviour
     private bool handSafetyWarningShown;
     private bool hasSewingHomePose;
     private bool waitingForNeedleExit;
+    private bool hasDerbyNeedleSample;
+    private Vector3 previousDerbyNeedleLocal;
     private bool standaloneMode;
     private GameObject standaloneUpper;
     private readonly List<GameObject> pairUppers = new();
@@ -77,6 +81,8 @@ public sealed class SewingWorkflowManager : MonoBehaviour
     private bool spoolInstalledForPair;
     private float accumulatedStitchingScore;
     private int completedStitchedUpperCount;
+    private bool IsDerby => string.Equals(session?.SelectedShoe?.ShoeId, "derby", StringComparison.OrdinalIgnoreCase);
+    private string ShoeLabel => IsDerby ? "Derby" : "Oxford";
 
     private bool IsStitchingProcessActive =>
         standaloneMode ||
@@ -171,6 +177,13 @@ public sealed class SewingWorkflowManager : MonoBehaviour
             return;
         }
 
+        if (IsDerby)
+        {
+            if (!RegisterDerbyPass())
+                RecordOffPathStitch();
+            return;
+        }
+
         if (waitingForNeedleExit)
         {
             if (!needleAligned) waitingForNeedleExit = false;
@@ -182,19 +195,64 @@ public sealed class SewingWorkflowManager : MonoBehaviour
             waitingForNeedleExit = true;
             RegisterPoint();
         }
-        else if (canOperate)
+        else
+            RecordOffPathStitch();
+    }
+
+    private bool RegisterDerbyPass()
+    {
+        StitchPathZone path = activePath;
+        Transform workpiece = upper.transform;
+        Vector3 needle = machineController.NeedleContactPosition;
+        Vector3 previous = hasDerbyNeedleSample
+            ? workpiece.TransformPoint(previousDerbyNeedleLocal) : needle;
+        previousDerbyNeedleLocal = workpiece.InverseTransformPoint(needle);
+        hasDerbyNeedleSample = true;
+
+        // Measure the needle's sweep relative to the moving leather. Adjacent
+        // points use separate contact areas and are accepted in order.
+        Vector3 sweep = needle - previous;
+        Vector2 sweepXZ = new(sweep.x, sweep.z);
+        float firstAvailable = 0f;
+        bool accepted = false;
+        while (activePath == path && !path.IsComplete && path.ActivePoint != null)
         {
-            if (Time.time >= nextOffPathTime)
-            {
-                nextOffPathTime = Time.time + 0.32f;
-                seamOffPath++;
-                totalOffPath++;
-                activePath.ShowActivePointError();
-                pointIsRed = true;
-                restorePointTime = Time.time + 0.18f;
-                session?.RecordEvent("OffPathStitch", $"{activePath.SeamDisplayName}: {seamOffPath}.");
-            }
+            Vector3 offset = path.ActivePoint.position - previous;
+            Vector2 offsetXZ = new(offset.x, offset.z);
+            Vector2 along = path.GetActivePassAxis();
+            Vector2 across = new(-along.y, along.x);
+            float alongTolerance = path.GetActiveContactRadius(PointRadius);
+            // Separate adjacent targets along the feed direction, but retain
+            // a forgiving sideways margin when guiding the leather in VR.
+            Vector2 scaledSweep = new(Vector2.Dot(sweepXZ, along) / alongTolerance,
+                Vector2.Dot(sweepXZ, across) / PointRadius);
+            Vector2 scaledOffset = new(Vector2.Dot(offsetXZ, along) / alongTolerance,
+                Vector2.Dot(offsetXZ, across) / PointRadius);
+            float t = scaledSweep.sqrMagnitude > 0.00000001f
+                ? Mathf.Clamp(Vector2.Dot(scaledOffset, scaledSweep) / scaledSweep.sqrMagnitude, firstAvailable, 1f)
+                : firstAvailable;
+            if ((scaledOffset - scaledSweep * t).sqrMagnitude > 1f ||
+                Mathf.Abs(offset.y - sweep.y * t) > NeedleVerticalTolerance)
+                break;
+
+            firstAvailable = t;
+            accepted = true;
+            RegisterPoint();
         }
+        return accepted;
+    }
+
+    private void RecordOffPathStitch()
+    {
+        if (Time.time < nextOffPathTime)
+            return;
+        nextOffPathTime = Time.time + 0.32f;
+        seamOffPath++;
+        totalOffPath++;
+        activePath.ShowActivePointError();
+        pointIsRed = true;
+        restorePointTime = Time.time + 0.18f;
+        session?.RecordEvent("OffPathStitch", $"{activePath.SeamDisplayName}: {seamOffPath}.");
     }
 
     private void LateUpdate()
@@ -217,6 +275,7 @@ public sealed class SewingWorkflowManager : MonoBehaviour
     private void ResetNeedleContactProgress()
     {
         waitingForNeedleExit = false;
+        hasDerbyNeedleSample = false;
     }
 
     private bool IsNeedleAlignedWithPoint(Transform point)
@@ -293,6 +352,16 @@ public sealed class SewingWorkflowManager : MonoBehaviour
     {
         if (started) return;
         panel = CuttingAssessmentPanel.Create();
+#if UNITY_EDITOR
+        if (session != null && session.StitchingHandoffTestTray != null)
+        {
+            started = true;
+            stage = Stage.Complete;
+            handoffTray = session.StitchingHandoffTestTray;
+            ShowLastingTrayHandoff(2);
+            return;
+        }
+#endif
         machine = FindByName("StitchingTable") ?? FindByName("sewingmachineModule");
         playerMark = FindByName("SewingMarkPlane") ?? FindByName("SewingMarkplane");
         pairUppers.Clear();
@@ -304,7 +373,7 @@ public sealed class SewingWorkflowManager : MonoBehaviour
         upper = pairUppers.Count > 0 ? pairUppers[0] : null;
         if (machine == null || playerMark == null || upper == null)
         {
-            string missing = machine == null ? "StitchingTable" : playerMark == null ? "SewingMarkPlane" : "Oxford_StitchUpper";
+            string missing = machine == null ? "StitchingTable" : playerMark == null ? "SewingMarkPlane" : "glued upper";
             Debug.LogError($"Stitching workflow is missing '{missing}'.", this);
             panel.ShowHandoff("STITCHING SETUP INCOMPLETE", $"Missing object: <b>{missing}</b>", "Check the sewing station hierarchy.");
             return;
@@ -358,7 +427,7 @@ public sealed class SewingWorkflowManager : MonoBehaviour
         started = true;
         stage = Stage.WaitingForPlayer;
         SetSnapGuide(false, false);
-        panel.ShowHandoff("RECEIVE GLUED UPPER", "Bring the <b>Oxford Glued Upper</b> to the sewing machine.", "Stand on SewingMarkplane while holding the upper.");
+        panel.ShowHandoff("RECEIVE GLUED UPPER", $"Bring the <b>{ShoeLabel} Glued Upper</b> to the sewing machine.", "Stand on SewingMarkplane while holding the upper.");
         session?.RecordEvent("StitchingWorkflowStarted", "Prepared snap zone, needle contact, and ordered StitchPoints.");
     }
 
@@ -396,6 +465,20 @@ public sealed class SewingWorkflowManager : MonoBehaviour
         upperGrab.snapToColliderVolume = true;
         upperGrab.reinitializeDynamicAttachEverySingleGrab = true;
         upperGrab.attachEaseInTime = 0f;
+        upperGripTransformer = null;
+        if (IsDerby)
+        {
+            // Keep the same positional tracking rule whether one or two
+            // hands are holding the upper. The default multi-grab transformer
+            // can shift its pivot and rotate the offset around the hands.
+            upperGrab.reinitializeDynamicAttachEverySingleGrab = false;
+            upperGrab.addDefaultGrabTransformers = false;
+            upperGrab.ClearSingleGrabTransformers();
+            upperGrab.ClearMultipleGrabTransformers();
+            upperGripTransformer = new SewingUpperGripTransformer();
+            upperGrab.AddSingleGrabTransformer(upperGripTransformer);
+            upperGrab.AddMultipleGrabTransformer(upperGripTransformer);
+        }
         upperGrabInteractionLayers = upperGrab.interactionLayers;
         upperGrabInteractionLayersCached = true;
         RefreshGrabColliders(upperGrab, upper);
@@ -463,12 +546,13 @@ public sealed class SewingWorkflowManager : MonoBehaviour
     {
         if (upper == null || snapAnchor == null) return;
         snapGuideRenderers.Clear();
-        snapGuideRoot = new GameObject("Oxford Upper Mesh Placement Guide");
+        snapGuideRoot = new GameObject($"{ShoeLabel} Upper Mesh Placement Guide");
         snapGuideRoot.transform.SetPositionAndRotation(upper.transform.position, upper.transform.rotation);
 
         foreach (MeshFilter sourceFilter in upper.GetComponentsInChildren<MeshFilter>(true))
         {
-            if (sourceFilter == null || sourceFilter.sharedMesh == null) continue;
+            if (sourceFilter == null || sourceFilter.sharedMesh == null ||
+                sourceFilter.sharedMesh.vertexCount == 0) continue;
             if (TryGetImportedPointIndex(sourceFilter.transform.name, out _) ||
                 IsInvisibleThreadLine(sourceFilter.transform.name)) continue;
             Renderer sourceRenderer = sourceFilter.GetComponent<Renderer>();
@@ -539,13 +623,15 @@ public sealed class SewingWorkflowManager : MonoBehaviour
         if (!IsUpperInsideZone())
         {
             SetSnapGuide(true, true);
-            panel?.ShowHandoff("UPPER NOT YET ON THE SEWING MAT", "The upper is still outside the SewingMat placement area.", "Move it over the red Oxford-shaped guide and release Grip again. Rotation will align automatically.");
+            panel?.ShowHandoff("UPPER NOT YET ON THE SEWING MAT", "The upper is still outside the SewingMat placement area.", "Move it over the red upper-shaped guide and release Grip again. Rotation will align automatically.");
             return;
         }
         SnapUpper();
+        upperGripTransformer?.SetRotationLocked(true);
         PrepareImportedStitchingUpper();
         SetSnapGuide(false, false);
-        BuildPaths();
+        if (!BuildPaths())
+            return;
         sewingPlaneY = upper.transform.position.y;
         sewingPlaneRotation = upper.transform.rotation;
         sewingHomePosition = upper.transform.position;
@@ -554,11 +640,11 @@ public sealed class SewingWorkflowManager : MonoBehaviour
         constrainWorkpieceToMatte = true;
         // The spool step gates machine operation, not the visual seam guidance.
         leftPath.SetPathVisible(true);
-        rightPath.SetPathVisible(true);
-        verticalPath.SetPathVisible(true);
+        rightPath?.SetPathVisible(true);
+        verticalPath?.SetPathVisible(true);
         leftPath.SetActiveGuidance(true);
-        rightPath.SetActiveGuidance(false);
-        verticalPath.SetActiveGuidance(false);
+        rightPath?.SetActiveGuidance(false);
+        verticalPath?.SetActiveGuidance(false);
         if (stationPreparation == null || spoolInstalledForPair)
         {
             if (stationPreparation == null)
@@ -584,7 +670,7 @@ public sealed class SewingWorkflowManager : MonoBehaviour
         panel?.ShowHandoff(
             "MACHINE THREADED",
             "The Spool is locked on the SpoolPin and the ThreadString is ready.",
-            "Hold the Oxford upper with either or both hands. Keep the active point beneath the needle, then press the Right Index Trigger.");
+            "Hold the upper with either or both hands. Keep the active point beneath the needle, then press the Right Index Trigger.");
         session?.RecordEvent("SewingSpoolInstalled", "Spool snapped to pin and ThreadString became visible.");
         BeginSeam(leftPath, Stage.SewingLeft);
     }
@@ -610,9 +696,10 @@ public sealed class SewingWorkflowManager : MonoBehaviour
     private void OnUpperGrabbed(SelectEnterEventArgs args)
     {
         if (stage != Stage.SewingLeft && stage != Stage.SewingRight && stage != Stage.SewingVertical) return;
+        if (IsDerby && upperGrab.interactorsSelecting.Count > 1) return;
         machineController?.PulseHaptics();
         panel?.ShowHandoff(
-            "OXFORD SECURED",
+            $"{ShoeLabel.ToUpperInvariant()} UPPER SECURED",
             "The upper stays flat on the Matte while you guide it horizontally.",
             "Slide it left/right or forward/back. When the yellow StitchPoint is beneath the highlighted NeedlePoint, press the Right Index Trigger.");
     }
@@ -655,6 +742,7 @@ public sealed class SewingWorkflowManager : MonoBehaviour
             upperBody.angularVelocity = Vector3.zero;
         }
         upper.transform.SetPositionAndRotation(sewingHomePosition, sewingHomeRotation);
+        upperGripTransformer?.RebaseOnNextUpdate();
         sewingPlaneY = sewingHomePosition.y;
         sewingPlaneRotation = sewingHomeRotation;
         waitingForNeedleExit = false;
@@ -678,14 +766,14 @@ public sealed class SewingWorkflowManager : MonoBehaviour
         return Mathf.Min(Vector3.Angle(a, b), Vector3.Angle(-a, b)) <= 80f;
     }
 
-    private void SnapUpper()
+    private void SnapUpper(Quaternion? rotation = null)
     {
         if (upperBody != null && !upperBody.isKinematic)
         {
             upperBody.linearVelocity = Vector3.zero;
             upperBody.angularVelocity = Vector3.zero;
         }
-        upper.transform.rotation = GetSewingSurfaceRotation();
+        upper.transform.rotation = rotation ?? GetSewingSurfaceRotation();
         if (!TryGetRendererBounds(upper.transform, out Bounds bounds)) { upper.transform.position = snapAnchor.position; return; }
         upper.transform.position += Vector3.ProjectOnPlane(snapAnchor.position - bounds.center, Vector3.up);
         TryGetRendererBounds(upper.transform, out bounds);
@@ -697,14 +785,42 @@ public sealed class SewingWorkflowManager : MonoBehaviour
         if (snapAnchor == null)
             return upper != null ? upper.transform.rotation : Quaternion.identity;
 
+        if (IsDerby)
+        {
+            List<Transform> outerPoints = GetImportedStitchPoints(upper.transform)
+                .FindAll(point => !IsDerbyCenterPoint(point));
+            if (outerPoints.Count > 1)
+                return GetDerbyPassRotation(outerPoints[0].position, outerPoints[^1].position);
+            return snapAnchor.rotation;
+        }
+
         // The imported Oxford upper's visible/stitchable face is opposite its
         // root local-up axis. Flip around local forward while preserving the
         // matte's authored heading so the seam face stays upward.
         return snapAnchor.rotation * Quaternion.Euler(0f, 0f, 180f);
     }
 
+    private Quaternion GetDerbyPassRotation(Vector3 firstPoint, Vector3 lastPoint)
+    {
+        Vector3 localPass = upper.transform.InverseTransformDirection(lastPoint - firstPoint);
+        Vector3 passAtMat = Vector3.ProjectOnPlane(snapAnchor.rotation * localPass, Vector3.up);
+        if (passAtMat.sqrMagnitude < 0.000001f)
+            return snapAnchor.rotation;
+        // A quarter-turn from the initial Derby feed alignment, not a flip.
+        float yaw = Vector3.SignedAngle(passAtMat, snapAnchor.right, Vector3.up);
+        return Quaternion.AngleAxis(yaw, Vector3.up) * snapAnchor.rotation;
+    }
+
     private void PrepareImportedStitchingUpper()
     {
+        if (IsDerby)
+        {
+            // The bonded workpiece already carries DERBYSTITCH's authored markers.
+            usingImportedStitchingPrefab = true;
+            machineController?.SetWorkpiece(upper);
+            return;
+        }
+
         if (GetImportedStitchPoints(upper.transform).Count >= 28)
         {
             usingImportedStitchingPrefab = true;
@@ -825,11 +941,45 @@ public sealed class SewingWorkflowManager : MonoBehaviour
         return normalized.StartsWith("InvisibleThreadLine", StringComparison.OrdinalIgnoreCase);
     }
 
-    private void BuildPaths()
+    private static bool IsDerbyCenterPoint(Transform point) =>
+        TryGetImportedPointIndex(point.name, out int index) && index >= 23 && index <= 27;
+
+    private bool BuildPaths()
     {
+        List<Transform> importedPoints = GetImportedStitchPoints(upper.transform);
+        if (IsDerby)
+        {
+            var outer = new List<Transform>();
+            var center = new List<Transform>();
+            foreach (Transform point in importedPoints)
+            {
+                if (!TryGetImportedPointIndex(point.name, out int index))
+                    continue;
+                if (IsDerbyCenterPoint(point))
+                    center.Add(point);
+                else
+                    outer.Add(point);
+            }
+            if (outer.Count != 17 || center.Count != 5)
+            {
+                panel?.ShowHandoff("DERBY STITCH POINTS INCOMPLETE",
+                    $"Found {outer.Count}/17 outer and {center.Count}/5 center points.",
+                    "Check that the glued upper is using the DERBYSTITCH model.");
+                Debug.LogError("Derby requires the authored 17 outer and 5 center markers.", this);
+                return false;
+            }
+
+            Transform derbyPaths = new GameObject("Stitching Paths").transform;
+            derbyPaths.SetParent(upper.transform, false);
+            leftPath = CreateImportedPath(derbyPaths, "Derby Outer Seam", "Derby Outer Seam", outer);
+            rightPath = CreateImportedPath(derbyPaths, "Derby Center Seam", "Derby Center Seam", center);
+            verticalPath = null;
+            session?.RecordEvent("ImportedStitchPointsReady", "DERBYSTITCH: 17 outer and 5 center points.");
+            return true;
+        }
+
         Transform root = new GameObject("Stitching Paths").transform;
         root.SetParent(upper.transform, false);
-        List<Transform> importedPoints = GetImportedStitchPoints(upper.transform);
         if (importedPoints.Count >= 28)
         {
             for (int i = 0; i < 28; i++)
@@ -855,6 +1005,7 @@ public sealed class SewingWorkflowManager : MonoBehaviour
         leftPath.SetPathVisible(true);
         rightPath.SetPathVisible(true);
         verticalPath.SetPathVisible(true);
+        return true;
     }
 
     private StitchPathZone CreateImportedPath(Transform parent, string name, string display, List<Transform> points)
@@ -864,7 +1015,8 @@ public sealed class SewingWorkflowManager : MonoBehaviour
         for (int i = 0; i < points.Count; i++)
             points[i].SetParent(go.transform, true);
         StitchPathZone path = go.AddComponent<StitchPathZone>();
-        path.ConfigureExisting(display, points, RequiredCoverage);
+        path.ConfigureExisting(display, points, RequiredCoverage,
+            drawThreadLine: !IsDerby, raisedGuides: IsDerby);
         return path;
     }
 
@@ -892,8 +1044,18 @@ public sealed class SewingWorkflowManager : MonoBehaviour
         {
             machineController?.SetOperating(false);
             Debug.LogError($"Cannot start {nextStage}: its StitchPoint path is empty.", this);
-            panel?.ShowHandoff("STITCHING PATH ERROR", $"The {nextStage} path has no usable StitchPoints.", "Confirm that Oxford(1-3)Stitch contains StitchPoint01 through StitchPoint28.");
+            panel?.ShowHandoff("STITCHING PATH ERROR", $"The {nextStage} path has no usable StitchPoints.",
+                IsDerby ? "Check the numbered markers in DERBYSTITCH." : "Confirm that Oxford(1-3)Stitch contains StitchPoint01 through StitchPoint28.");
             return;
+        }
+        if (IsDerby && activePath != path && path.TryGetPassEndpoints(out Vector3 first, out Vector3 last))
+        {
+            SnapUpper(GetDerbyPassRotation(first, last));
+            upperGripTransformer?.RebaseOnNextUpdate();
+            sewingHomePosition = upper.transform.position;
+            sewingPlaneY = sewingHomePosition.y;
+            sewingHomeRotation = upper.transform.rotation;
+            sewingPlaneRotation = sewingHomeRotation;
         }
         activePath = path;
         stage = nextStage;
@@ -909,7 +1071,8 @@ public sealed class SewingWorkflowManager : MonoBehaviour
         nextOffPathTime = Time.time + 0.35f;
         ResetNeedleContactProgress();
         pointIsRed = false;
-        string seamTitle = nextStage == Stage.SewingLeft
+        string seamTitle = IsDerby ? $"SEW {path.SeamDisplayName.ToUpperInvariant()} - {path.PointCount} POINTS" :
+            nextStage == Stage.SewingLeft
             ? "SEW LEFT PATH - POINTS 01 TO 14"
             : nextStage == Stage.SewingRight
                 ? "SEW RIGHT PATH - POINTS 15 TO 23"
@@ -932,7 +1095,8 @@ public sealed class SewingWorkflowManager : MonoBehaviour
     {
         machineController?.SetOperating(false);
         float elapsed = Time.time - seamStartedAt;
-        bool passed = activePath.Coverage >= RequiredCoverage && seamOffPath <= MaximumOffPath && elapsed <= RecommendedSeamTime;
+        bool passed = activePath.Coverage >= RequiredCoverage &&
+            (IsDerby || (seamOffPath <= MaximumOffPath && elapsed <= RecommendedSeamTime));
         session?.RecordEvent("StitchingSeamAssessed", $"{activePath.SeamDisplayName}: {activePath.CoveragePercent:0}%, off-path {seamOffPath}, {elapsed:0.0}s, passed {passed}.");
         if (!passed) { StartCoroutine(RetrySeam(elapsed)); return; }
 
@@ -941,10 +1105,12 @@ public sealed class SewingWorkflowManager : MonoBehaviour
         {
             session?.RecordEvent("StitchingFirstSeamCompleted", activePath.SeamDisplayName);
             firstSeamTime = elapsed;
-            panel?.ShowHandoff("LEFT SEAM PASSED", $"Coverage: {leftPath.CoveragePercent:0}% | Off-path: {seamOffPath} | Time: {elapsed:0.0}s", "The right seam guide is now active.");
+            panel?.ShowHandoff(IsDerby ? "OUTER SEAM PASSED" : "LEFT SEAM PASSED",
+                $"Coverage: {leftPath.CoveragePercent:0}% | Off-path: {seamOffPath} | Time: {elapsed:0.0}s",
+                IsDerby ? "The center seam guide is now active." : "The right seam guide is now active.");
             BeginSeam(rightPath, Stage.SewingRight);
         }
-        else if (activePath == rightPath)
+        else if (activePath == rightPath && verticalPath != null)
         {
             session?.RecordEvent("StitchingSecondSeamCompleted", activePath.SeamDisplayName);
             secondSeamTime = elapsed;
@@ -953,16 +1119,34 @@ public sealed class SewingWorkflowManager : MonoBehaviour
         }
         else
         {
-            session?.RecordEvent("StitchingVerticalSeamCompleted", activePath.SeamDisplayName);
-            verticalSeamTime = elapsed;
+            if (activePath == rightPath)
+            {
+                session?.RecordEvent("StitchingSecondSeamCompleted", activePath.SeamDisplayName);
+                secondSeamTime = elapsed;
+            }
+            else
+            {
+                session?.RecordEvent("StitchingVerticalSeamCompleted", activePath.SeamDisplayName);
+                verticalSeamTime = elapsed;
+            }
             stage = Stage.Assessment;
+            upperGripTransformer?.SetRotationLocked(false);
             machineController?.SetOperating(false);
-            leftPath.FinalizeStitches();
-            rightPath.FinalizeStitches();
-            verticalPath.FinalizeStitches();
-            panel?.ShowHandoff("STITCHING ASSESSMENT PASSED", $"Coverage: {(leftPath.Coverage + rightPath.Coverage + verticalPath.Coverage) / 3f * 100f:0}%\nCorrect order: Yes\nOff-path: {totalOffPath}\nTime: {firstSeamTime + secondSeamTime + verticalSeamTime:0.0}s", upperGrab.isSelected ? "Release Grip to create Oxford_StitchUpper." : "Creating Oxford_StitchUpper.");
+            FinalizeStitchVisuals();
+            panel?.ShowHandoff("STITCHING ASSESSMENT PASSED", $"Coverage: {AverageSeamCoverage * 100f:0}%\nCorrect order: Yes\nOff-path: {totalOffPath}\nTime: {firstSeamTime + secondSeamTime + verticalSeamTime:0.0}s", upperGrab.isSelected ? "Release Grip to finish the stitched upper." : "Finishing the stitched upper.");
             if (!upperGrab.isSelected) CompleteStitching();
         }
+    }
+
+    private float AverageSeamCoverage => verticalPath != null
+        ? (leftPath.Coverage + rightPath.Coverage + verticalPath.Coverage) / 3f
+        : (leftPath.Coverage + rightPath.Coverage) / 2f;
+
+    private void FinalizeStitchVisuals()
+    {
+        leftPath?.FinalizeStitches();
+        rightPath?.FinalizeStitches();
+        verticalPath?.FinalizeStitches();
     }
 
     private IEnumerator RetrySeam(float elapsed)
@@ -998,7 +1182,7 @@ public sealed class SewingWorkflowManager : MonoBehaviour
             foreach (Renderer stitchedRenderer in stitchedModelRenderers)
                 if (stitchedRenderer != null) stitchedRenderer.enabled = true;
         }
-        stitched.name = $"Oxford_StitchUpper_{completedSide}";
+        stitched.name = $"{ShoeLabel}_StitchUpper_{completedSide}";
         Transform copiedPaths = stitched.transform.Find("Stitching Paths");
         if (copiedPaths != null && !usingImportedStitchingPrefab) copiedPaths.gameObject.SetActive(false);
         if (stitched != upper) upper.SetActive(false);
@@ -1020,9 +1204,7 @@ public sealed class SewingWorkflowManager : MonoBehaviour
         trayAccessory.Configure(upperGrab);
         stage = Stage.WaitingForTray;
         constrainWorkpieceToMatte = false;
-        leftPath?.FinalizeStitches();
-        rightPath?.FinalizeStitches();
-        verticalPath?.FinalizeStitches();
+        FinalizeStitchVisuals();
         stationPreparation?.HideGuides();
         machineController?.SetIndicatorVisible(false);
         if (leftHandGuide != null) leftHandGuide.enabled = false;
@@ -1037,7 +1219,7 @@ public sealed class SewingWorkflowManager : MonoBehaviour
                 ? "FirstStitchedUpperReady"
                 : "SecondStitchedUpperReady",
             $"Completed stitching for the {completedSide} upper.");
-        float averageCoverage = (leftPath.Coverage + rightPath.Coverage + verticalPath.Coverage) / 3f * 100f;
+        float averageCoverage = AverageSeamCoverage * 100f;
         float offPathScore = Mathf.Clamp(100f - totalOffPath * 2.5f, 0f, 100f);
         float stitchingScore = averageCoverage * 0.80f + offPathScore * 0.20f;
         accumulatedStitchingScore += stitchingScore;
@@ -1131,33 +1313,35 @@ public sealed class SewingWorkflowManager : MonoBehaviour
             $"Completed {completedStitchedUpperCount} stitched upper(s); combined score {finalScore:0.0}%.");
         session?.RecordEvent(
             "StitchingWorkflowCompleted",
-            $"Both Oxford stitched uppers were returned to the PatternTray.");
+            $"Both {ShoeLabel} stitched uppers were returned to the PatternTray.");
+        ShowLastingTrayHandoff(completedStitchedUpperCount);
+    }
 
+    private void ShowLastingTrayHandoff(int requiredUpperCount)
+    {
         LastingTrayPlacement lastingZone =
             FindFirstObjectByType<LastingTrayPlacement>(FindObjectsInactive.Include);
         if (handoffTray == null || lastingZone == null)
         {
             Debug.LogError(
-                "Stitching handoff requires PatternTray and the GreenGuide (1) lasting placement.",
+                "Stitching handoff requires PatternTray and LastingTrayPlacement.",
                 this);
             panel?.ShowHandoff(
                 "LASTING HANDOFF SETUP INCOMPLETE",
-                "PatternTray or its GreenGuide (1) placement is missing.",
-                "Check GreenGuide (1) under StitchingTableTrayZone in the Workshop Module scene.");
+                "PatternTray or its Lasting Table placement is missing.",
+                "Check LastingTableTrayZone in the Workshop Module scene.");
             return;
         }
 
         handoffTray.PrepareForNextDelivery();
-        lastingZone.SetRequiredStitchedUpperCount(
-            Mathf.Max(1, completedStitchedUpperCount));
-        lastingZone.SetReady(true);
+        lastingZone.ArmForDelivery(handoffTray, requiredUpperCount);
         panel?.ShowHandoff(
             "MOVE BOTH UPPERS TO LASTING",
-            "Both stitched uppers are inside the PatternTray.",
-            "Pick up the tray, place it at GreenGuide (1) in the stitching area, and release it to start lasting.");
+            $"Both stitched {ShoeLabel} uppers are inside the PatternTray.",
+            "Carry the tray to the Lasting Table and release it over the highlighted tray zone.");
     }
 
-    private static string GetWorkingUpperName(GameObject candidate)
+    private string GetWorkingUpperName(GameObject candidate)
     {
         WorkshopTrayItemIdentity identity =
             candidate != null
@@ -1168,7 +1352,7 @@ public sealed class SewingWorkflowManager : MonoBehaviour
             : WorkshopShoeSide.Unspecified;
         bool stitched = candidate != null &&
             candidate.name.Contains("StitchUpper", StringComparison.OrdinalIgnoreCase);
-        return $"Oxford_{(stitched ? "StitchUpper" : "GluedUpper")}_{side}";
+        return $"{ShoeLabel}_{(stitched ? "StitchUpper" : "GluedUpper")}_{side}";
     }
 
     private bool IsUpperInsideZone()
@@ -1358,6 +1542,67 @@ public sealed class SewingWorkflowManager : MonoBehaviour
     }
 }
 
+internal sealed class SewingUpperGripTransformer : IXRGrabTransformer
+{
+    private bool needsAnchor = true;
+    private bool rotationLocked;
+    private Vector3 handsAtAnchor;
+    private Quaternion handRotationAtAnchor;
+    private Pose upperAtAnchor;
+    private readonly List<IXRSelectInteractor> anchoredHands = new(2);
+
+    public bool canProcess => true;
+    public void OnLink(XRGrabInteractable grab) { }
+    public void OnUnlink(XRGrabInteractable grab) => anchoredHands.Clear();
+    public void OnGrab(XRGrabInteractable grab) => RebaseOnNextUpdate();
+    public void OnGrabCountChanged(XRGrabInteractable grab, Pose pose, Vector3 scale) =>
+        RebaseOnNextUpdate();
+
+    public void RebaseOnNextUpdate() => needsAnchor = true;
+
+    public void SetRotationLocked(bool locked)
+    {
+        rotationLocked = locked;
+        RebaseOnNextUpdate();
+    }
+
+    public void Process(XRGrabInteractable grab, XRInteractionUpdateOrder.UpdatePhase updatePhase,
+        ref Pose targetPose, ref Vector3 localScale)
+    {
+        var hands = grab.interactorsSelecting;
+        if (hands.Count == 0)
+            return;
+
+        Vector3 center = Vector3.zero;
+        bool changed = needsAnchor || hands.Count != anchoredHands.Count;
+        for (int i = 0; i < hands.Count; i++)
+        {
+            center += hands[i].GetAttachTransform(grab).position;
+            if (!changed && !ReferenceEquals(hands[i], anchoredHands[i]))
+                changed = true;
+        }
+        center /= hands.Count;
+
+        if (changed)
+        {
+            // Use the visible pose, including any sewing-mat clamp. Adding
+            // or removing a hand only changes the baseline, never the pose.
+            upperAtAnchor = new Pose(grab.transform.position, grab.transform.rotation);
+            handsAtAnchor = center;
+            handRotationAtAnchor = hands[0].GetAttachTransform(grab).rotation;
+            anchoredHands.Clear();
+            anchoredHands.AddRange(hands);
+            needsAnchor = false;
+        }
+
+        Quaternion rotation = rotationLocked ? upperAtAnchor.rotation
+            : hands[0].GetAttachTransform(grab).rotation *
+              Quaternion.Inverse(handRotationAtAnchor) * upperAtAnchor.rotation;
+        targetPose = new Pose(upperAtAnchor.position + (center - handsAtAnchor), rotation);
+        localScale = grab.transform.localScale;
+    }
+}
+
 [DisallowMultipleComponent]
 public sealed class StitchPathZone : MonoBehaviour
 {
@@ -1372,6 +1617,7 @@ public sealed class StitchPathZone : MonoBehaviour
     private int requiredCount;
     private bool pathVisible = true;
     private bool activeGuidance;
+    private bool useRaisedGuides;
     public string SeamDisplayName { get; private set; }
     public int PointCount => points.Count;
     public int CompletedCount => Mathf.Min(activeIndex, points.Count);
@@ -1379,6 +1625,35 @@ public sealed class StitchPathZone : MonoBehaviour
     public float CoveragePercent => Coverage * 100f;
     public bool IsComplete => points.Count > 0 && CompletedCount >= requiredCount;
     public Transform ActivePoint => activeIndex >= 0 && activeIndex < points.Count ? points[activeIndex] : null;
+
+    public float GetActiveContactRadius(float maximum)
+    {
+        if (ActivePoint == null)
+            return maximum;
+
+        float radius = maximum;
+        Vector3 current = ActivePoint.position;
+        for (int i = Mathf.Max(0, activeIndex - 1); i <= Mathf.Min(points.Count - 1, activeIndex + 1); i++)
+        {
+            if (i == activeIndex)
+                continue;
+            Vector3 delta = points[i].position - current;
+            float spacing = new Vector2(delta.x, delta.z).magnitude;
+            if (spacing > 0.0001f)
+                radius = Mathf.Min(radius, spacing * 0.49f);
+        }
+        return radius;
+    }
+
+    public Vector2 GetActivePassAxis()
+    {
+        if (ActivePoint == null)
+            return Vector2.right;
+        Vector3 delta = points[Mathf.Min(points.Count - 1, activeIndex + 1)].position -
+            points[Mathf.Max(0, activeIndex - 1)].position;
+        Vector2 axis = new(delta.x, delta.z);
+        return axis.sqrMagnitude > 0.00000001f ? axis.normalized : Vector2.right;
+    }
 
     public void Configure(string display, IReadOnlyList<Vector3> worldPositions, float requiredCoverage)
     {
@@ -1399,9 +1674,11 @@ public sealed class StitchPathZone : MonoBehaviour
         ResetPath();
     }
 
-    public void ConfigureExisting(string display, IReadOnlyList<Transform> existingPoints, float requiredCoverage)
+    public void ConfigureExisting(string display, IReadOnlyList<Transform> existingPoints,
+        float requiredCoverage, bool drawThreadLine = true, bool raisedGuides = false)
     {
         SeamDisplayName = display;
+        useRaisedGuides = raisedGuides;
         requiredCount = Mathf.CeilToInt(existingPoints.Count * requiredCoverage);
         for (int i = 0; i < existingPoints.Count; i++)
         {
@@ -1440,15 +1717,48 @@ public sealed class StitchPathZone : MonoBehaviour
             Shader guideShader = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Sprites/Default");
             guideRenderer.sharedMaterial = new Material(guideShader);
 
-            points.Add(visual.transform);
+            if (raisedGuides)
+            {
+                if (sourceFilter != null && sourceFilter.sharedMesh != null)
+                    SizeRaisedGuide(visual.transform, sourceFilter.sharedMesh.bounds.size);
+                visual.transform.position += transform.up * 0.0025f;
+            }
+
+            // Raised overlays are visual only: the needle still targets the
+            // original authored point, not the elevated guide.
+            points.Add(raisedGuides ? point : visual.transform);
             renderers.Add(guideRenderer);
             sourceRenderers.Add(sourceRenderer);
             originalMaterials.Add(sourceRenderer != null ? sourceMaterials : guideRenderer.sharedMaterials);
             originalScales.Add(visual.transform.localScale);
         }
         requiredCount = Mathf.CeilToInt(points.Count * requiredCoverage);
-        CreateThreadLine();
+        if (drawThreadLine)
+            CreateThreadLine();
         ResetPath();
+    }
+
+    private static void SizeRaisedGuide(Transform guide, Vector3 meshSize)
+    {
+        const float growth = 1.20f;
+        const float minimumThickness = 0.0032f;
+        Vector3 scale = guide.localScale;
+        Vector3 worldSize = Vector3.Scale(meshSize, guide.lossyScale);
+        for (int axis = 0; axis < 3; axis++)
+        {
+            float size = Mathf.Abs(worldSize[axis]);
+            scale[axis] *= size > 0.000001f
+                ? Mathf.Max(growth, minimumThickness / size)
+                : growth;
+        }
+        guide.localScale = scale;
+    }
+
+    public bool TryGetPassEndpoints(out Vector3 first, out Vector3 last)
+    {
+        first = points.Count > 0 ? points[0].position : Vector3.zero;
+        last = points.Count > 1 ? points[^1].position : first;
+        return points.Count > 1;
     }
 
     private void CreateThreadLine()
@@ -1494,7 +1804,8 @@ public sealed class StitchPathZone : MonoBehaviour
     {
         if (ActivePoint == null || activeIndex < 0 || activeIndex >= originalScales.Count) return;
         float pulse = 1f + (Mathf.Sin(Time.time * 6f) * 0.5f + 0.5f) * 0.16f;
-        ActivePoint.localScale = originalScales[activeIndex] * pulse;
+        if (renderers[activeIndex] != null)
+            renderers[activeIndex].transform.localScale = originalScales[activeIndex] * pulse;
     }
     public void ShowActivePointError() { if (ActivePoint != null) SetColor(activeIndex, new Color(1f, 0.12f, 0.08f, 0.72f)); }
     public void RestoreActivePointColor() { RefreshGuideColors(); }
@@ -1522,6 +1833,18 @@ public sealed class StitchPathZone : MonoBehaviour
             if (i < originalMaterials.Count && originalMaterials[i] != null)
                 source.sharedMaterials = originalMaterials[i];
             ApplyFinishedStitchColor(source);
+            // Bonding keeps Derby's authored marker objects inactive. At
+            // completion they become visual stitches, not physics targets.
+            if (!source.gameObject.activeInHierarchy)
+            {
+                for (Transform marker = source.transform; marker != null && marker != transform;
+                     marker = marker.parent)
+                {
+                    foreach (Collider collider in marker.GetComponentsInChildren<Collider>(true))
+                        collider.enabled = false;
+                    marker.gameObject.SetActive(true);
+                }
+            }
             source.enabled = true;
         }
         if (threadLine != null)
@@ -1564,11 +1887,13 @@ public sealed class StitchPathZone : MonoBehaviour
     private static readonly Color CompletedColor = new(0.1f, 1f, 0.28f, 0.62f);
     private void RefreshGuideColors()
     {
+        Color pending = useRaisedGuides ? new Color(1f, 1f, 1f, 0.78f) : PendingColor;
+        Color next = useRaisedGuides ? new Color(1f, 0.82f, 0.14f, 1f) : NextColor;
         for (int i = 0; i < renderers.Count; i++)
         {
             if (i < activeIndex) SetColor(i, CompletedColor);
-            else if (activeGuidance && i == activeIndex && !IsComplete) SetColor(i, NextColor);
-            else SetColor(i, PendingColor);
+            else if (activeGuidance && i == activeIndex && !IsComplete) SetColor(i, next);
+            else SetColor(i, pending);
         }
     }
     private static void ApplyFinishedStitchColor(Renderer source)
@@ -1645,7 +1970,11 @@ public sealed class StitchPathZone : MonoBehaviour
                        (2f * p0 - 5f * p1 + 4f * p2 - p3) * t2 +
                        (-p0 + 3f * p1 - 3f * p2 + p3) * t3);
     }
-    private void RestorePointScale(int index) { if (index >= 0 && index < points.Count && index < originalScales.Count && points[index] != null) points[index].localScale = originalScales[index]; }
+    private void RestorePointScale(int index)
+    {
+        if (index >= 0 && index < renderers.Count && index < originalScales.Count && renderers[index] != null)
+            renderers[index].transform.localScale = originalScales[index];
+    }
     private void SetColor(int i, Color c) { if (i >= 0 && i < renderers.Count && renderers[i] != null) GluingPatternSlot.SetGuideColor(renderers[i], c); }
 }
 

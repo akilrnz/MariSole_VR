@@ -85,8 +85,7 @@ public sealed class StitchingTableTrayZone : MonoBehaviour
 
         completed = true;
         trayInside.Released -= OnTrayReleased;
-        trayInside.SnapTo(snapPoint, FindPhysicalTableSurface(trayInside));
-        SetReady(false);
+        SnapDeliveredTray(trayInside);
 
         WorkshopSessionManager session = WorkshopSessionManager.Instance;
         session?.RecordEvent(
@@ -104,6 +103,15 @@ public sealed class StitchingTableTrayZone : MonoBehaviour
         }
 
         CompleteTrayPlaced?.Invoke(trayInside);
+    }
+
+    internal void SnapDeliveredTray(PatternTray tray)
+    {
+        if (tray == null)
+            return;
+        EnsureSnapPoint(GetComponent<Collider>());
+        tray.SnapTo(snapPoint, FindPhysicalTableSurface(tray));
+        SetReady(false);
     }
 
     private Vector3 FindPhysicalTableSurface(PatternTray tray)

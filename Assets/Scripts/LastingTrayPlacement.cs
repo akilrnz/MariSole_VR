@@ -10,8 +10,9 @@ public sealed class LastingTrayPlacement : MonoBehaviour
     [SerializeField] private Renderer greenGuide;
 
     private readonly List<Renderer> guideRenderers = new();
-    private PatternTray trayInside;
-    private readonly HashSet<Collider> trayColliders = new();
+    private PatternTray deliveryTray;
+    private Collider trayBody;
+    private Collider placementZone;
     private int requiredStitchedUpperCount = 2;
     private bool ready;
     private bool completed;
@@ -19,6 +20,7 @@ public sealed class LastingTrayPlacement : MonoBehaviour
     private void Awake()
     {
         Collider zone = GetComponent<Collider>();
+        placementZone = zone;
         zone.isTrigger = true;
         ConfigureGuideArea();
         EnsureSnapPoint(zone);
@@ -72,8 +74,27 @@ public sealed class LastingTrayPlacement : MonoBehaviour
         snapPoint.rotation = Quaternion.LookRotation(forward.normalized, Vector3.up);
     }
 
-    public void SetRequiredStitchedUpperCount(int requiredCount) =>
+    public void ArmForDelivery(PatternTray tray, int requiredCount)
+    {
+        StopTrackingTray();
+        deliveryTray = tray;
         requiredStitchedUpperCount = Mathf.Max(1, requiredCount);
+        if (tray == null)
+        {
+            SetReady(false);
+            return;
+        }
+
+        // Use the tray body, not the colliders of the uppers carried inside it.
+        foreach (Collider candidate in tray.GetComponents<Collider>())
+        {
+            if (!candidate.enabled || candidate.isTrigger) continue;
+            trayBody = candidate;
+            if (candidate is BoxCollider) break;
+        }
+        tray.Released += OnTrayReleased;
+        SetReady(true);
+    }
 
     public void SetReady(bool value)
     {
@@ -86,64 +107,65 @@ public sealed class LastingTrayPlacement : MonoBehaviour
                 guide.enabled = value;
     }
 
-    private void OnTriggerEnter(Collider other)
-    {
-        PatternTray tray = other.GetComponentInParent<PatternTray>();
-        if (tray == null)
-            return;
-        if (trayInside != null && trayInside != tray)
-        {
-            trayInside.Released -= OnTrayReleased;
-            trayColliders.Clear();
-        }
-        trayInside = tray;
-        trayColliders.Add(other);
-        trayInside.Released -= OnTrayReleased;
-        trayInside.Released += OnTrayReleased;
-        TryComplete();
-    }
-
-    private void OnTriggerExit(Collider other)
-    {
-        PatternTray tray = other.GetComponentInParent<PatternTray>();
-        if (tray == null || tray != trayInside)
-            return;
-        trayColliders.Remove(other);
-        if (trayColliders.Count > 0) return;
-        trayInside.Released -= OnTrayReleased;
-        trayInside = null;
-    }
-
     private void OnTrayReleased(PatternTray tray)
     {
-        if (tray == trayInside)
+        if (tray == deliveryTray)
             TryComplete();
+    }
+
+    // XR release and the kinematic tray update don't always happen on the same tick.
+    private void FixedUpdate()
+    {
+        if (ready) TryComplete();
+    }
+
+    private bool IsOverPlacement(PatternTray tray)
+    {
+        if (placementZone == null || snapPoint == null) return false;
+
+        Bounds zoneBounds = placementZone.bounds;
+        Bounds trayBounds = trayBody != null ? trayBody.bounds :
+            new Bounds(tray.transform.position, Vector3.zero);
+        Vector3 center = trayBounds.center;
+        const float horizontalGrace = 0.04f;
+        float height = trayBounds.min.y - snapPoint.position.y;
+        return center.x >= zoneBounds.min.x - horizontalGrace &&
+               center.x <= zoneBounds.max.x + horizontalGrace &&
+               center.z >= zoneBounds.min.z - horizontalGrace &&
+               center.z <= zoneBounds.max.z + horizontalGrace &&
+               height >= -0.12f && height <= 0.22f;
     }
 
     private void TryComplete()
     {
         WorkshopSessionManager session = WorkshopSessionManager.Instance;
+        PatternTray tray = deliveryTray;
         if (session == null || session.CurrentProcess != WorkshopProcess.Stitching ||
-            !ready || completed || trayInside == null || trayInside.IsHeld ||
-            !trayInside.HasBeenPickedUpForDelivery ||
-            trayInside.CountItems(WorkshopTrayItemStage.StitchedUpper) <
+            !ready || completed || tray == null || tray.IsHeld ||
+            !tray.HasBeenPickedUpForDelivery || !IsOverPlacement(tray) ||
+            tray.CountItems(WorkshopTrayItemStage.StitchedUpper) <
                 requiredStitchedUpperCount)
         {
             return;
         }
 
+        if (string.Equals(session.SelectedShoe?.ShoeId, "derby", StringComparison.OrdinalIgnoreCase) &&
+            (!tray.ContainsItem(WorkshopTrayItemStage.StitchedUpper, WorkshopShoeSide.Left, "derby") ||
+             !tray.ContainsItem(WorkshopTrayItemStage.StitchedUpper, WorkshopShoeSide.Right, "derby")))
+            return;
+
         completed = true;
-        trayInside.Released -= OnTrayReleased;
-        trayInside.SnapTo(snapPoint, FindSurface(trayInside));
+        StopTrackingTray();
+        tray.SnapTo(snapPoint, FindSurface(tray));
         SetReady(false);
         session.RecordEvent(
             "LastingTrayDelivered",
-            "Both stitched uppers were returned to GreenGuide (1), ready for lasting.");
+            "The Pattern Tray with stitched uppers was delivered to the Lasting Table.");
         if (session != null && session.CurrentProcess == WorkshopProcess.Stitching)
         {
             session.TryCompleteCurrentProcess(
                 true,
-                "Both stitched uppers were returned to the tray at GreenGuide (1); lasting is unlocked.");
+                "The Pattern Tray was delivered to the Lasting Table; lasting is unlocked.");
         }
     }
 
@@ -191,9 +213,13 @@ public sealed class LastingTrayPlacement : MonoBehaviour
                 guideRenderers.Add(candidate);
     }
 
-    private void OnDestroy()
+    private void StopTrackingTray()
     {
-        if (trayInside != null)
-            trayInside.Released -= OnTrayReleased;
+        if (deliveryTray != null)
+            deliveryTray.Released -= OnTrayReleased;
+        deliveryTray = null;
+        trayBody = null;
     }
+
+    private void OnDestroy() => StopTrackingTray();
 }

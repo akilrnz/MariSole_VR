@@ -183,15 +183,44 @@ public sealed class CutPatternPiece : MonoBehaviour
         if (!hasInitialPoseReference)
             CaptureInitialPoseReference(localBounds);
 
+        transform.rotation = GetFaceUpRotation(surface);
+        transform.position = targetCenter;
+
+        // Imported shoe patterns often have an off-center root pivot. Center
+        // the actual visible leather mesh over the tray zone, not merely the
+        // pattern GameObject's transform position.
+        Vector3 visualCenter = transform.TransformPoint(localBounds.center);
+        Vector3 centerCorrection = Vector3.ProjectOnPlane(
+            targetCenter - visualCenter, surface.up);
+        transform.position += centerCorrection;
+
+        float desiredBottom = Vector3.Dot(targetCenter, surface.up);
+        float actualBottom = GetMinimumVisualProjection(surface.up);
+        transform.position += surface.up * (desiredBottom - actualBottom + 0.003f);
+
+        GetVisualProjectionRange(surface.up, out float minimum, out float maximum);
+        return Mathf.Max(0.001f, maximum - minimum);
+    }
+
+    internal Matrix4x4 GetGuideProjection(Transform surface)
+    {
+        Quaternion rotation = Quaternion.Inverse(surface.rotation) * GetFaceUpRotation(surface);
+        Vector3 scale = transform.lossyScale;
+        Vector3 center = rotation * Vector3.Scale(CalculateLocalVisualBounds().center, scale);
+        return Matrix4x4.TRS(-center, rotation, scale) * transform.worldToLocalMatrix;
+    }
+
+    private Quaternion GetFaceUpRotation(Transform surface)
+    {
         Vector3 worldNormal =
             transform.TransformVector(initialFaceNormalLocal).normalized;
         if (worldNormal.sqrMagnitude < 0.0001f)
             worldNormal = transform.up;
-        transform.rotation =
-            Quaternion.FromToRotation(worldNormal, surface.up) * transform.rotation;
+        Quaternion faceUp = Quaternion.FromToRotation(worldNormal, surface.up);
+        Quaternion rotation = faceUp * transform.rotation;
 
         Vector3 worldLong = Vector3.ProjectOnPlane(
-            transform.TransformVector(initialLongAxisLocal),
+            faceUp * transform.TransformVector(initialLongAxisLocal),
             surface.up
         ).normalized;
         if (worldLong.sqrMagnitude > 0.0001f)
@@ -200,32 +229,10 @@ public sealed class CutPatternPiece : MonoBehaviour
                 worldLong,
                 surface.right,
                 surface.up);
-            transform.rotation =
-                Quaternion.AngleAxis(angle, surface.up) * transform.rotation;
+            rotation = Quaternion.AngleAxis(angle, surface.up) * rotation;
         }
 
-        transform.position = targetCenter;
-
-        // Imported shoe patterns often have an off-center root pivot. Center
-        // the actual visible leather mesh over the tray zone, not merely the
-        // pattern GameObject's transform position.
-        Vector3 visualCenter = transform.TransformPoint(localBounds.center);
-        Vector3 centerCorrection = Vector3.ProjectOnPlane(
-            targetCenter - visualCenter,
-            surface.up
-        );
-        transform.position += centerCorrection;
-
-        float desiredBottom = Vector3.Dot(targetCenter, surface.up);
-        float actualBottom = GetMinimumVisualProjection(surface.up);
-        transform.position += surface.up *
-            (desiredBottom - actualBottom + 0.003f);
-
-        GetVisualProjectionRange(
-            surface.up,
-            out float minimum,
-            out float maximum);
-        return Mathf.Max(0.001f, maximum - minimum);
+        return rotation;
     }
 
     private void CaptureInitialPoseReference(Bounds visualBounds)

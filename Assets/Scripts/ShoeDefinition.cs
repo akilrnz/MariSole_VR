@@ -51,6 +51,9 @@ public class ShoeAssemblyStepDefinition
     [SerializeField] private List<ShoeGlueRequirement> glueRequirements = new();
     [SerializeField] private GameObject outputPrefab;
     [SerializeField] private ShoeAssemblyOutputType outputType;
+    [Tooltip("Optional display reference scale in world units. Leave at zero to auto-fit the assembly.")]
+    [SerializeField] private Vector3 bondingDisplayScale;
+    [SerializeField] private float bondingDisplayYaw;
 
     public string StepId => stepId;
     public string DisplayName => string.IsNullOrWhiteSpace(displayName)
@@ -61,6 +64,8 @@ public class ShoeAssemblyStepDefinition
     public IReadOnlyList<ShoeGlueRequirement> GlueRequirements => glueRequirements;
     public GameObject OutputPrefab => outputPrefab;
     public ShoeAssemblyOutputType OutputType => outputType;
+    public Vector3 BondingDisplayScale => bondingDisplayScale;
+    public float BondingDisplayYaw => bondingDisplayYaw;
     public bool ProducesGluedUpper =>
         outputType == ShoeAssemblyOutputType.GluedUpper;
 }

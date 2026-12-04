@@ -31,35 +31,47 @@ MonoBehaviour:
     patternPrefab: {fileID: 919132149155446097, guid: 75f4b665712231145a8b6ec43b5191ed, type: 3}
   assemblySteps:
   - stepId: derby_glue_1_2
-    displayName: Glue Derby Left and Right
-    primaryInputId: dervyleft
-    secondaryInputId: dervyright
-    glueRequirements:
-    - targetInputId: dervyright
-      glueZoneId: AutoPerimeterGlue
-      requiredCoverage: 0.75
-    outputPrefab: {fileID: 100100000, guid: f72be20088cac6d49b76a65dc04c96aa, type: 3}
-    outputType: 0
-  - stepId: derby_glue_face
-    displayName: Glue Derby Face
-    primaryInputId: previous_result
-    secondaryInputId: dervyface
-    glueRequirements:
-    - targetInputId: dervyface
-      glueZoneId: AutoPerimeterGlue
-      requiredCoverage: 0.75
-    outputPrefab: {fileID: 100100000, guid: 970074d6e913bb840ba3cdec7e460344, type: 3}
-    outputType: 0
-  - stepId: derby_glued_upper
-    displayName: Glue Derby Center and Complete Upper
-    primaryInputId: previous_result
+    displayName: Glue Derby Face and Center
+    primaryInputId: dervyface
     secondaryInputId: dervycenter
     glueRequirements:
     - targetInputId: dervycenter
       glueZoneId: AutoPerimeterGlue
-      requiredCoverage: 0.75
-    outputPrefab: {fileID: 100100000, guid: 9c34acb78bd370044bd61f241f09365e, type: 3}
+      requiredCoverage: 1
+    outputPrefab: {fileID: 919132149155446097, guid: f72be20088cac6d49b76a65dc04c96aa, type: 3}
+    outputType: 0
+    bondingDisplayScale: {x: 0.31, y: 0.87482, z: 0.2920241}
+  - stepId: derby_glue_left
+    displayName: Attach Derby Left
+    primaryInputId: previous_result
+    secondaryInputId: dervyleft
+    glueRequirements:
+    - targetInputId: dervyleft
+      glueZoneId: AutoPerimeterGlue
+      requiredCoverage: 1
+    outputPrefab: {fileID: 919132149155446097, guid: 970074d6e913bb840ba3cdec7e460344, type: 3}
+    outputType: 0
+    bondingDisplayScale: {x: 0.31, y: 0.87482, z: 0.2920241}
+  - stepId: derby_glue_right
+    displayName: Attach Derby Right
+    primaryInputId: previous_result
+    secondaryInputId: dervyright
+    glueRequirements:
+    - targetInputId: dervyright
+      glueZoneId: AutoPerimeterGlue
+      requiredCoverage: 1
+    outputPrefab: {fileID: 919132149155446097, guid: 9c34acb78bd370044bd61f241f09365e, type: 3}
+    outputType: 0
+    bondingDisplayScale: {x: 0.31, y: 0.87482, z: 0.2920241}
+  - stepId: derby_glued_upper
+    displayName: Derby Glued Upper
+    primaryInputId: previous_result
+    secondaryInputId:
+    glueRequirements: []
+    outputPrefab: {fileID: 919132149155446097, guid: f3e7c9263c7ce5544bc281403f631663, type: 3}
     outputType: 1
+    bondingDisplayScale: {x: 0.08, y: 0.08, z: 0.08}
+    bondingDisplayYaw: 90
   leatherPrefab: {fileID: 0}
   leatherMaterial: {fileID: 0}
   stitchedUpperPrefab: {fileID: 0}

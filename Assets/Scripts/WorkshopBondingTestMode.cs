@@ -19,6 +19,7 @@ public sealed class WorkshopBondingTestMode : MonoBehaviour
 
     public bool StartAtBonding => startAtBonding;
 
+#if UNITY_EDITOR
     public bool TryBegin(WorkshopSessionManager session)
     {
         if (!startAtBonding || session == null)
@@ -48,6 +49,12 @@ public sealed class WorkshopBondingTestMode : MonoBehaviour
 
         patternManager.PrepareCutPiecesForHandoff();
         List<CutPatternPiece> pieces = FindPreparedPieces(shoe);
+        bool isDerby = string.Equals(shoe.ShoeId, "derby", StringComparison.OrdinalIgnoreCase);
+        if (isDerby && !TrySelectDerbyPair(shoe, pieces, out pieces))
+        {
+            patternManager.HideAllShoeContent();
+            return false;
+        }
         if (pieces.Count == 0)
         {
             Debug.LogError("Bonding Test Mode found no prepared cut pattern pieces.", this);
@@ -72,6 +79,7 @@ public sealed class WorkshopBondingTestMode : MonoBehaviour
             this);
         return true;
     }
+#endif
 
     private ShoeDefinition FindShoe(WorkshopSessionManager session)
     {
@@ -84,7 +92,43 @@ public sealed class WorkshopBondingTestMode : MonoBehaviour
                 return candidate;
         }
 
-        return session.AvailableShoes.Count > 0 ? session.AvailableShoes[0] : null;
+        return null;
+    }
+
+    private bool TrySelectDerbyPair(
+        ShoeDefinition shoe, List<CutPatternPiece> prepared, out List<CutPatternPiece> pair)
+    {
+        pair = new List<CutPatternPiece>(8);
+        foreach (ShoePatternDefinition pattern in shoe.Patterns)
+        {
+            string stableId = $"{shoe.ShoeId}_{pattern.PatternId}";
+            foreach (string name in new[] { pattern.PatternId, $"{pattern.PatternId} (1)" })
+            {
+                CutPatternPiece piece = prepared.Find(candidate =>
+                    string.Equals(candidate.name.Replace("dervy", "derby", StringComparison.OrdinalIgnoreCase),
+                        name.Replace("dervy", "derby", StringComparison.OrdinalIgnoreCase),
+                        StringComparison.OrdinalIgnoreCase) &&
+                    string.Equals(candidate.PatternId, stableId, StringComparison.OrdinalIgnoreCase));
+                if (piece == null)
+                {
+                    Debug.LogError($"Derby bonding test is missing the cutout '{name}'.", this);
+                    return false;
+                }
+                pair.Add(piece);
+            }
+        }
+
+        if (pair.Count != 8)
+        {
+            Debug.LogError($"Derby bonding test needs 8 cutouts, found {pair.Count}.", this);
+            return false;
+        }
+
+        // Keep extra authored copies intact. Hide them only in this Play Mode run.
+        foreach (CutPatternPiece piece in prepared)
+            if (!pair.Contains(piece))
+                piece.gameObject.SetActive(false);
+        return true;
     }
 
     private static List<CutPatternPiece> FindPreparedPieces(ShoeDefinition shoe)

@@ -31,6 +31,7 @@ public class WorkshopSessionManager : MonoBehaviour
 
     public IReadOnlyList<ShoeDefinition> AvailableShoes => availableShoes;
     public ShoeDefinition SelectedShoe { get; private set; }
+    public bool StopAfterBondingTrayForTesting { get; private set; }
     public string LastValidationMessage { get; private set; } = string.Empty;
     public WorkshopAssessmentTracker AssessmentTracker => assessmentTracker;
     public WorkshopProcess CurrentProcess { get; private set; } =
@@ -184,6 +185,24 @@ public class WorkshopSessionManager : MonoBehaviour
 #endif
 
 #if UNITY_EDITOR
+        if (UnityEditor.SessionState.GetBool(WorkshopStitchingTestMode.DerbyLastingHandoffTestKey, false))
+        {
+            UnityEditor.SessionState.EraseBool(WorkshopStitchingTestMode.DerbyLastingHandoffTestKey);
+            WorkshopStitchingTestMode handoffTest =
+                FindFirstObjectByType<WorkshopStitchingTestMode>(FindObjectsInactive.Include);
+            if (handoffTest != null && handoffTest.TryBeginDerbyPair(this, startAtHandoff: true))
+                return;
+        }
+
+        if (UnityEditor.SessionState.GetBool(WorkshopStitchingTestMode.DerbyPairTestKey, false))
+        {
+            UnityEditor.SessionState.EraseBool(WorkshopStitchingTestMode.DerbyPairTestKey);
+            WorkshopStitchingTestMode derbyTest =
+                FindFirstObjectByType<WorkshopStitchingTestMode>(FindObjectsInactive.Include);
+            if (derbyTest != null && derbyTest.TryBeginDerbyPair(this))
+                return;
+        }
+
         WorkshopBondingTestMode bondingTest =
             FindFirstObjectByType<WorkshopBondingTestMode>(FindObjectsInactive.Include);
         if (bondingTest != null && bondingTest.TryBegin(this))
@@ -197,9 +216,16 @@ public class WorkshopSessionManager : MonoBehaviour
         ShoeSelectionPanel.Create(this);
     }
 
-    public void BeginStitchingTestMode(ShoeDefinition shoe, GameObject bondedUpper)
+#if UNITY_EDITOR
+    internal PatternTray StitchingHandoffTestTray { get; private set; }
+#endif
+
+    public void BeginStitchingTestMode(ShoeDefinition shoe, GameObject upper, PatternTray handoffTray = null)
     {
-        if (shoe == null || bondedUpper == null) return;
+        if (shoe == null || upper == null) return;
+#if UNITY_EDITOR
+        StitchingHandoffTestTray = handoffTray;
+#endif
         SelectedShoe = shoe;
         completedProcesses.Add(WorkshopProcess.ShoeSelection);
         completedProcesses.Add(WorkshopProcess.PatternMaking);
@@ -208,18 +234,20 @@ public class WorkshopSessionManager : MonoBehaviour
         leather?.SetInteractionEnabled(false);
         eventLogger.Record(
             "StitchingTestStarted",
-            $"Started after bonding with {bondedUpper.name} already available.",
+            handoffTray != null ? "Started with both stitched uppers in the Pattern Tray."
+                : $"Started after bonding with {upper.name} already available.",
             WorkshopProcess.Stitching);
         ShoeSelected?.Invoke(shoe);
         ChangeProcess(WorkshopProcess.Stitching);
     }
 
 #if UNITY_EDITOR
-    public void BeginBondingTestMode(ShoeDefinition shoe)
+    public void BeginBondingTestMode(ShoeDefinition shoe, bool stopAfterTrayCollection = false)
     {
         if (shoe == null)
             return;
 
+        StopAfterBondingTrayForTesting = stopAfterTrayCollection;
         SelectedShoe = shoe;
         completedProcesses.Add(WorkshopProcess.ShoeSelection);
         completedProcesses.Add(WorkshopProcess.PatternMaking);
@@ -422,7 +450,10 @@ public sealed class LastingWorkflowManager : MonoBehaviour
         PullingLastSecondPass,
         ApplyingOutsoleGlue,
         WaitingForOutsole,
-        LastingComplete
+        LastingComplete,
+        WaitingForRightUpper,
+        CarryRightToStand,
+        RightStandSnapped
     }
 
     private const float UpperFitDistance = 0.24f;
@@ -459,6 +490,10 @@ public sealed class LastingWorkflowManager : MonoBehaviour
     private Transform lastingLeft;
     private Transform lastingRight;
     private Transform plainLast;
+    private Transform plainLastRight;
+    private Vector3 rightStandPosition;
+    private Quaternion rightStandRotation;
+    private Vector3 rightStandScale;
     private Transform installedMidsole;
     private Transform authoredMidsoleSource;
     private Transform finishedStretchContainer;
@@ -717,12 +752,20 @@ public sealed class LastingWorkflowManager : MonoBehaviour
         if (outsoleSource != null)
             SetBodyStationary(outsoleSource.gameObject);
         if (lastingRight != null)
+        {
+            rightStandPosition = lastingRight.position;
+            rightStandRotation = lastingRight.rotation;
+            rightStandScale = lastingRight.localScale;
             lastingRight.gameObject.SetActive(false);
+        }
 
         // The authored left last now uses the clearer ShoeLastLeft name.
         // Keep the legacy lookup as a fallback for older scene/prefab copies.
         plainLast = FindTransformByNormalizedName("ShoeLastLeft") ??
                     FindRootStartingWith("SHOELAST_DIRECT");
+        plainLastRight = FindTransformByNormalizedName("ShoeLastRight");
+        if (plainLastRight != null)
+            plainLastRight.gameObject.SetActive(false);
         Transform lastingTableRoot = FindNearestNamedTransform(
             plainLast != null ? plainLast.position : Vector3.zero,
             "LastingTable");
@@ -754,10 +797,13 @@ public sealed class LastingWorkflowManager : MonoBehaviour
 
         plainLast.gameObject.SetActive(true);
         stage = Stage.WaitingForUpper;
+        bool derby = IsDerbyLasting;
         panel?.ShowHandoff(
             "START LASTING - LEFT SHOE",
-            "The left Shoe Last is ready on the Lasting Table.",
-            "Bring <b>Oxford_StitchUpper</b> over the Shoe Last and release Grip to fit it.");
+            derby ? "Keep the right Derby upper in the tray for now." :
+                "The left Shoe Last is ready on the Lasting Table.",
+            derby ? "Take the left stitched Derby upper, bring it over the shared left Shoe Last, and release Grip." :
+                "Bring the left stitched upper over the Shoe Last and release Grip to fit it.");
         session?.RecordEvent("LastingStarted", "Left-shoe testing workflow started.");
     }
 
@@ -792,16 +838,19 @@ public sealed class LastingWorkflowManager : MonoBehaviour
             TryBindTestingUpper();
         }
 
-        if (stage != Stage.WaitingForUpper || Time.unscaledTime < nextUpperSearch)
+        bool waitingForRight = stage == Stage.WaitingForRightUpper;
+        if ((stage != Stage.WaitingForUpper && !waitingForRight) ||
+            Time.unscaledTime < nextUpperSearch)
             return;
 
         nextUpperSearch = Time.unscaledTime + 0.12f;
-        Transform upper = FindStitchedUpper();
+        Transform upper = FindStitchedUpper(waitingForRight ? WorkshopShoeSide.Right : WorkshopShoeSide.Left);
         if (upper == null || IsHeld(upper))
             return;
 
+        Transform currentLast = waitingForRight ? plainLastRight : plainLast;
         if (!TryGetRendererBounds(upper, out Bounds upperBounds) ||
-            !TryGetRendererBounds(plainLast, out Bounds lastBounds))
+            !TryGetRendererBounds(currentLast, out Bounds lastBounds))
             return;
 
         Bounds forgivingLastBounds = lastBounds;
@@ -809,7 +858,10 @@ public sealed class LastingWorkflowManager : MonoBehaviour
         if (forgivingLastBounds.Intersects(upperBounds) ||
             Vector3.Distance(upperBounds.center, lastBounds.center) <= UpperFitDistance)
         {
-            FitUpper(upper, lastBounds);
+            if (waitingForRight)
+                FitRightUpper(upper, lastBounds);
+            else
+                FitUpper(upper, lastBounds);
         }
     }
 
@@ -874,7 +926,15 @@ public sealed class LastingWorkflowManager : MonoBehaviour
         lastingLeft.gameObject.SetActive(true);
         LockNestedLastingPhysics(lastingLeft);
         HideFinishedStretchPoints();
-        ApplySelectedLeatherToLastingAssembly(stitchedUpper);
+        ApplySelectedLeatherToLastingAssembly(lastingLeft, stitchedUpper);
+        if (stitchedUpper.TryGetComponent(out WorkshopTrayItemIdentity stitchedIdentity))
+        {
+            WorkshopTrayItemIdentity assemblyIdentity =
+                lastingLeft.GetComponent<WorkshopTrayItemIdentity>() ??
+                lastingLeft.gameObject.AddComponent<WorkshopTrayItemIdentity>();
+            assemblyIdentity.Configure(stitchedIdentity.ShoeId, stitchedIdentity.ShoeSide,
+                WorkshopTrayItemStage.LastingWorkpiece);
+        }
         lastingLeft.localScale = authoredStandScale;
         lastingLeft.rotation = ResolveFittedAssemblyRotation();
         lastingLeft.position = plainLastBounds.center;
@@ -898,9 +958,9 @@ public sealed class LastingWorkflowManager : MonoBehaviour
         session?.RecordEvent("LastingUpperFitted", "Stitched upper fitted to the left Shoe Last.");
     }
 
-    private void ApplySelectedLeatherToLastingAssembly(Transform sourceUpper)
+    private void ApplySelectedLeatherToLastingAssembly(Transform assembly, Transform sourceUpper)
     {
-        if (lastingLeft == null)
+        if (assembly == null)
             return;
 
         Material leather = LeatherMaterialSelection.CurrentMaterial;
@@ -935,9 +995,9 @@ public sealed class LastingWorkflowManager : MonoBehaviour
         if (leather == null)
             return;
 
-        foreach (Renderer renderer in lastingLeft.GetComponentsInChildren<Renderer>(true))
+        foreach (Renderer renderer in assembly.GetComponentsInChildren<Renderer>(true))
         {
-            string path = NormalizeObjectName(GetRelativeTransformPath(renderer.transform, lastingLeft));
+            string path = NormalizeObjectName(GetRelativeTransformPath(renderer.transform, assembly));
             bool entirelyLeather =
                 path.Contains("unstretcheduppermesh") ||
                 path.Contains("stretchpointsfinished") ||
@@ -981,6 +1041,13 @@ public sealed class LastingWorkflowManager : MonoBehaviour
 
     private void OnLastingReleased(SelectExitEventArgs args)
     {
+        if (stage == Stage.CarryRightToStand)
+        {
+            if (lastingGrab != null && !lastingGrab.isSelected)
+                TrySnapRightAssembly();
+            return;
+        }
+
         if (stage == Stage.ReadyForDrying)
         {
             TryPlaceOnDryingRack();
@@ -1017,6 +1084,104 @@ public sealed class LastingWorkflowManager : MonoBehaviour
             "The left lasting assembly is locked on the stand.",
             "Pick up the Midsole from the Lasting Table and release it inside the green guide under the upper.");
         session?.RecordEvent("LastingStandSnapped", "Left lasting assembly snapped to its authored stand pose.");
+    }
+
+    private void BeginRightDerbyLasting()
+    {
+        // The left output remains on its authored display spot, but the
+        // pair must not advance to finishing during the right-fit test.
+        if (lastingRight == null || plainLastRight == null)
+        {
+            panel?.ShowHandoff("RIGHT LASTING SETUP INCOMPLETE",
+                "The left Derby is finished.",
+                "Check that ShoeLastRight and OxfordLastingRight are in the Workshop scene.");
+            return;
+        }
+
+        plainLastRight.gameObject.SetActive(true);
+        stage = Stage.WaitingForRightUpper;
+        GuidedToolCue.Show(plainLastRight);
+        panel?.ShowHandoff("START LASTING - RIGHT SHOE",
+            "The left Derby is finished. The right Shoe Last is ready.",
+            "Take the right stitched Derby upper from the tray, place it over the highlighted last, and release Grip.");
+        session?.RecordEvent("RightLastingStarted", "Unlocked the shared right Shoe Last for Derby.");
+    }
+
+    private void FitRightUpper(Transform stitchedUpper, Bounds plainLastBounds)
+    {
+        if (stage != Stage.WaitingForRightUpper || lastingRight == null ||
+            !stitchedUpper.TryGetComponent(out WorkshopTrayItemIdentity sourceIdentity))
+            return;
+
+        lastingRight.gameObject.SetActive(true);
+        LockNestedLastingPhysics(lastingRight);
+        Transform finishedPoints = FindDescendant(lastingRight, "StretchPointsFinished");
+        if (finishedPoints != null)
+            finishedPoints.gameObject.SetActive(false);
+        Transform midsole = FindDescendant(lastingRight, "Midsole");
+        if (midsole != null)
+            midsole.gameObject.SetActive(false);
+        ApplySelectedLeatherToLastingAssembly(lastingRight, stitchedUpper);
+        var identity = lastingRight.GetComponent<WorkshopTrayItemIdentity>() ??
+            lastingRight.gameObject.AddComponent<WorkshopTrayItemIdentity>();
+        identity.Configure(sourceIdentity.ShoeId, sourceIdentity.ShoeSide,
+            WorkshopTrayItemStage.LastingWorkpiece);
+
+        lastingRight.localScale = rightStandScale;
+        lastingRight.SetPositionAndRotation(plainLastBounds.center, rightStandRotation);
+        if (TryGetRendererBounds(lastingRight, out Bounds combinedBounds))
+            lastingRight.position += plainLastBounds.center - combinedBounds.center;
+        GuidedToolCue.Hide();
+        stitchedUpper.gameObject.SetActive(false);
+        plainLastRight.gameObject.SetActive(false);
+
+        if (lastingGrab != null)
+            lastingGrab.selectExited.RemoveListener(OnLastingReleased);
+        lastingGrab = ConfigureGrab(lastingRight.gameObject);
+        lastingGrab.selectExited.AddListener(OnLastingReleased);
+        stage = Stage.CarryRightToStand;
+
+        Vector3 fittedPosition = lastingRight.position;
+        lastingRight.position = rightStandPosition;
+        Bounds targetBounds = GetRendererBoundsOrDefault(lastingRight);
+        lastingRight.position = fittedPosition;
+        if (standGuide != null)
+            Destroy(standGuide);
+        standGuide = CreateGuide("Right Lasting Stand Guide", targetBounds,
+            new Color(0.10f, 1f, 0.28f, 0.32f));
+        panel?.ShowHandoff("RIGHT UPPER FITTED",
+            "The right Derby upper is fitted onto the shared right Shoe Last.",
+            "Grab the assembly and release it over the highlighted right stand.");
+        session?.RecordEvent("RightLastingUpperFitted", "Right Derby upper fitted to ShoeLastRight.");
+    }
+
+    private void TrySnapRightAssembly()
+    {
+        if (lastingRight == null)
+            return;
+
+        float rightDistance = Vector3.Distance(lastingRight.position, rightStandPosition);
+        if (rightDistance > 0.30f ||
+            rightDistance >= Vector3.Distance(lastingRight.position, authoredStandPosition))
+        {
+            panel?.ShowHandoff("MOVE TO THE RIGHT STAND",
+                "The right assembly is not inside its stand guide.",
+                "Move it over the highlighted right stand and release Grip.");
+            return;
+        }
+
+        lastingRight.SetPositionAndRotation(rightStandPosition, rightStandRotation);
+        lastingRight.localScale = rightStandScale;
+        SetBodyStationary(lastingRight.gameObject);
+        stage = Stage.RightStandSnapped;
+        lastingGrab.selectExited.RemoveListener(OnLastingReleased);
+        lastingGrab.enabled = false;
+        if (standGuide != null)
+            standGuide.SetActive(false);
+        panel?.ShowHandoff("RIGHT ASSEMBLY ON THE STAND",
+            "The right Derby upper is fitted and snapped to the right stand.",
+            "Stop here for this test. Right-side midsole and finishing are not enabled yet.");
+        session?.RecordEvent("RightLastingStandSnapped", "Right Derby assembly snapped to its authored stand pose.");
     }
 
     private void TryReturnToStandAfterDrying()
@@ -2591,7 +2756,17 @@ public sealed class LastingWorkflowManager : MonoBehaviour
             if (pullGrab != null)
                 pullGrab.enabled = true;
         }
-        session?.RecordEvent("LastingCompleted", "Outsole glued; finished left Oxford shoe is ready for finishing and boxing.");
+        Transform finishedShoe = finalShoeAsset != null ? finalShoeAsset : removedUpperRoot;
+        if (finishedShoe != null && lastingLeft != null &&
+            lastingLeft.TryGetComponent(out WorkshopTrayItemIdentity assemblyIdentity))
+        {
+            WorkshopTrayItemIdentity finishedIdentity = finishedShoe.GetComponent<WorkshopTrayItemIdentity>() ??
+                finishedShoe.gameObject.AddComponent<WorkshopTrayItemIdentity>();
+            finishedIdentity.Configure(assemblyIdentity.ShoeId, assemblyIdentity.ShoeSide,
+                WorkshopTrayItemStage.LastedShoe);
+        }
+        string shoeName = session?.SelectedShoe?.DisplayName ?? "shoe";
+        session?.RecordEvent("LastingCompleted", $"Outsole glued; finished left {shoeName} is ready for finishing and boxing.");
         if (session != null && session.CurrentProcess == WorkshopProcess.Lasting)
         {
             float hammerScore = lastingNailsScored > 0
@@ -2604,11 +2779,16 @@ public sealed class LastingWorkflowManager : MonoBehaviour
                 WorkshopProcess.Lasting,
                 lastingScore,
                 $"Completed lasting workflow; hammer accuracy {hammerScore:0.0}% across {lastingNailsScored} secured nail(s).");
+            if (IsDerbyLasting)
+            {
+                BeginRightDerbyLasting();
+                return;
+            }
             session.TryCompleteCurrentProcess(true, "Outsole glued and the finished left shoe is ready for finishing and boxing.");
         }
         panel?.ShowHandoff(
             "LASTING COMPLETE",
-            "The Outsole is glued. The left Oxford shoe is finished.",
+            $"The outsole is glued. The left {shoeName} is finished.",
             "The shoe is ready for the Finishing and Boxing module.");
     }
 
@@ -3492,8 +3672,25 @@ public sealed class LastingWorkflowManager : MonoBehaviour
         return grab != null && grab.isSelected;
     }
 
-    private static Transform FindStitchedUpper()
+    private bool IsDerbyLasting => string.Equals(
+        session?.SelectedShoe?.ShoeId, "derby", StringComparison.OrdinalIgnoreCase);
+
+    private Transform FindStitchedUpper(WorkshopShoeSide side)
     {
+        if (IsDerbyLasting)
+        {
+            foreach (WorkshopTrayItemIdentity identity in FindObjectsByType<WorkshopTrayItemIdentity>(
+                         FindObjectsInactive.Exclude, FindObjectsSortMode.None))
+            {
+                if (identity.Stage == WorkshopTrayItemStage.StitchedUpper &&
+                    identity.ShoeSide == side &&
+                    string.Equals(identity.ShoeId, session.SelectedShoe.ShoeId, StringComparison.OrdinalIgnoreCase) &&
+                    identity.GetComponentInParent<PatternTray>() == null)
+                    return identity.transform;
+            }
+            return null;
+        }
+
         Transform fallback = null;
         foreach (Transform candidate in FindObjectsByType<Transform>(
                      FindObjectsInactive.Exclude,

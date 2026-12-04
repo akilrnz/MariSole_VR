@@ -13,7 +13,8 @@ public enum WorkshopTrayItemStage
     GluedUpper,
     StitchedUpper,
     LastedShoe,
-    FinishedShoe
+    FinishedShoe,
+    LastingWorkpiece
 }
 
 /// <summary>
