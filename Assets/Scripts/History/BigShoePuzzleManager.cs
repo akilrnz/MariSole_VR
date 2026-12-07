@@ -358,11 +358,18 @@ public sealed class BigShoePuzzleManager : MonoBehaviour
 
         piece.localScale = entry.authoredLocalScale;
 
-        Vector3 snapPosition = slot.position;
-        piece.SetPositionAndRotation(snapPosition, slot.rotation);
+        Transform snapPose = slot.transform.Find("SlotGuide");
+        Vector3 snapPosition = snapPose != null
+            ? snapPose.position
+            : slot.position;
+        Quaternion snapRotation = snapPose != null
+            ? snapPose.rotation
+            : slot.rotation;
+
+        piece.SetPositionAndRotation(snapPosition, snapRotation);
         piece.localScale = entry.authoredLocalScale;
         entry.body.position = snapPosition;
-        entry.body.rotation = slot.rotation;
+        entry.body.rotation = snapRotation;
         entry.body.linearVelocity = Vector3.zero;
         entry.body.angularVelocity = Vector3.zero;
         entry.body.isKinematic = true;

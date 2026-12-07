@@ -99,6 +99,7 @@ public sealed class HistoryActivityFlowController : MonoBehaviour
     public event Action<HistoryActivityId> ActivityTimedOut;
     public event Action<HistoryActivityId, HistoryActivityCompletionReason> ActivityNarrationStarted;
     public event Action<HistoryActivityId> ActivityContinued;
+    public event Action ClosingNarrationRequested;
 
     private void Awake()
     {
@@ -345,6 +346,7 @@ public sealed class HistoryActivityFlowController : MonoBehaviour
 
         CurrentState = HistoryActivityState.Completed;
         HideAllPanels();
+        ClosingNarrationRequested?.Invoke();
     }
 
     public void SetObjective(string objective, string progress, string motivation)
@@ -352,6 +354,34 @@ public sealed class HistoryActivityFlowController : MonoBehaviour
         if (hudObjective != null) hudObjective.text = objective;
         if (hudProgress != null) hudProgress.text = progress;
         if (hudMotivation != null) hudMotivation.text = motivation;
+    }
+
+    public void HidePanelsForExternalNarration()
+    {
+        HideAllPanels();
+    }
+
+    public void RestorePanelsAfterExternalNarration()
+    {
+        if (CurrentState == HistoryActivityState.Ready)
+        {
+            ShowOnly(readyPanel);
+            return;
+        }
+
+        if (CurrentState == HistoryActivityState.Active)
+        {
+            ShowOnly(hudPanel);
+            return;
+        }
+
+        if (CurrentState == HistoryActivityState.Narration)
+        {
+            ShowOnly(narrationPanel);
+            return;
+        }
+
+        HideAllPanels();
     }
 
     public void PauseTimer() => timerRunning = false;

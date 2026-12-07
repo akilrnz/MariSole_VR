@@ -44,6 +44,7 @@ public sealed class ToolSortingActivity : MonoBehaviour
 
     public int CompletedCount { get; private set; }
     public int TotalCount => entries.Count;
+    public event Action<string, string> ToolRequested;
 
     private void Awake()
     {
@@ -165,6 +166,7 @@ public sealed class ToolSortingActivity : MonoBehaviour
         IsolateHistorySortingRecovery();
         ShowCurrentGuide();
         UpdateObjective();
+        RequestCurrentTool();
     }
 
     /// <summary>
@@ -238,7 +240,17 @@ public sealed class ToolSortingActivity : MonoBehaviour
 
         ShowCurrentGuide();
         UpdateObjective();
+        RequestCurrentTool();
         return true;
+    }
+
+    private void RequestCurrentTool()
+    {
+        if (currentIndex >= entries.Count)
+            return;
+
+        ToolEntry current = entries[currentIndex];
+        ToolRequested?.Invoke(current.identity.ToolId, current.categoryLabel);
     }
 
     private void PlaceEntry(ToolEntry entry)
