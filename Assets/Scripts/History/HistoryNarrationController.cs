@@ -24,6 +24,7 @@ public sealed class HistoryNarrationController : MonoBehaviour
     [SerializeField, Min(0.5f)] private float panelDistance = 1.35f;
     [SerializeField] private float panelVerticalOffset = -0.05f;
     [SerializeField, Min(0.0005f)] private float panelScale = 0.00145f;
+    [SerializeField] private HistoryMarisoleWelcomeHost marisoleHost;
 
     private Canvas canvas;
     private GameObject panel;
@@ -33,6 +34,7 @@ public sealed class HistoryNarrationController : MonoBehaviour
     private Button continueButton;
     private Button closeButton;
     private AudioSource audioSource;
+    private AudioSource externalAudioSource;
     private Camera playerCamera;
     private HistoryActivityFlowController flowController;
     private bool resumeActivityTimer;
@@ -44,6 +46,7 @@ public sealed class HistoryNarrationController : MonoBehaviour
     public NarrationState State { get; private set; } = NarrationState.Idle;
     public bool IsPlaying => State == NarrationState.Playing;
     public string CurrentNarrationId => narrationId;
+    private AudioSource ActiveAudioSource => externalAudioSource != null ? externalAudioSource : audioSource;
 
     public event Action<string> NarrationStarted;
     public event Action<string> NarrationFinished;
@@ -62,7 +65,7 @@ public sealed class HistoryNarrationController : MonoBehaviour
         if (State != NarrationState.Playing || audioSource == null)
             return;
 
-        if (audioSource.isPlaying)
+        if (ActiveAudioSource.isPlaying)
             return;
 
         if (audioOnly)
@@ -143,8 +146,9 @@ public sealed class HistoryNarrationController : MonoBehaviour
         closeButton.gameObject.SetActive(false);
         ShowPanel();
 
-        audioSource.Stop();
+        StopAudioPlayback();
         audioSource.clip = clip;
+        marisoleHost?.FacePlayerForNarration();
         State = NarrationState.Playing;
         NarrationStarted?.Invoke(narrationId);
 
@@ -164,7 +168,8 @@ public sealed class HistoryNarrationController : MonoBehaviour
 
     public bool PlayAudioOnly(
         string id,
-        AudioClip clip)
+        AudioClip clip,
+        AudioSource playbackSource = null)
     {
         if (State == NarrationState.Playing ||
             State == NarrationState.WaitingForContinue ||
@@ -176,11 +181,14 @@ public sealed class HistoryNarrationController : MonoBehaviour
         resumeActivityTimer = false;
         closeAfterNarration = false;
         HidePanel();
-        audioSource.Stop();
-        audioSource.clip = clip;
+        StopAudioPlayback();
+        externalAudioSource = playbackSource;
+        AudioSource source = ActiveAudioSource;
+        source.clip = clip;
+        marisoleHost?.FacePlayerForNarration();
         State = NarrationState.Playing;
         NarrationStarted?.Invoke(narrationId);
-        audioSource.Play();
+        source.Play();
         return true;
     }
 
@@ -200,7 +208,7 @@ public sealed class HistoryNarrationController : MonoBehaviour
             State != NarrationState.WaitingForContinue)
             return;
 
-        audioSource.Stop();
+        StopAudioPlayback();
         NarrationClosed?.Invoke(narrationId);
         FinishAndHide();
     }
@@ -210,8 +218,16 @@ public sealed class HistoryNarrationController : MonoBehaviour
         if (State == NarrationState.Idle)
             return;
 
-        audioSource.Stop();
+        StopAudioPlayback();
         FinishAndHide();
+    }
+
+    private void StopAudioPlayback()
+    {
+        AudioSource source = ActiveAudioSource;
+        if (source != null)
+            source.Stop();
+        externalAudioSource = null;
     }
 
     private void FinishAndHide()
@@ -230,6 +246,7 @@ public sealed class HistoryNarrationController : MonoBehaviour
     private void FinishAudioOnly()
     {
         audioOnly = false;
+        externalAudioSource = null;
         State = NarrationState.Closed;
         NarrationFinished?.Invoke(narrationId);
     }

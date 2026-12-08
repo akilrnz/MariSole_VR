@@ -12,6 +12,8 @@ using UnityEngine.UI;
 [DisallowMultipleComponent]
 public sealed class HistoryClosingNarration : MonoBehaviour
 {
+    private const string InteractionVoiceId = "History_Explore_NpcInteraction";
+
     [Header("Closing Narration")]
     [SerializeField] private AudioClip closingNarrationClip;
     [SerializeField, TextArea(3, 8)]
@@ -25,6 +27,8 @@ public sealed class HistoryClosingNarration : MonoBehaviour
     [SerializeField] private UnityEvent onProceedToSimulation;
     [SerializeField] private HistoryPortraitArrivalRoute simulationPortalRoute;
     [SerializeField] private HistoryMarisoleExplorer marisoleExplorer;
+    [SerializeField] private AudioClip interactionVoiceClip;
+    [SerializeField] private AudioSource marisoleVoiceSource;
 
     private HistoryActivityFlowController activityFlowController;
     private HistoryNarrationController narrationController;
@@ -105,6 +109,7 @@ public sealed class HistoryClosingNarration : MonoBehaviour
 
     public void ContinueExploring()
     {
+        StopInteractionVoice();
         HideChoices();
         marisoleExplorer?.BeginRoaming();
         onContinueExploring?.Invoke();
@@ -112,6 +117,7 @@ public sealed class HistoryClosingNarration : MonoBehaviour
 
     public void ProceedToSimulation()
     {
+        StopInteractionVoice();
         HideChoices();
         marisoleExplorer?.EndRoaming();
         simulationPortalRoute?.BeginGuidance();
@@ -126,6 +132,14 @@ public sealed class HistoryClosingNarration : MonoBehaviour
 
         marisoleExplorer.PauseForChoices();
         ShowChoices();
+        narrationController?.PlayAudioOnly(InteractionVoiceId, interactionVoiceClip, marisoleVoiceSource);
+    }
+
+    private void StopInteractionVoice()
+    {
+        if (narrationController != null && narrationController.IsPlaying &&
+            narrationController.CurrentNarrationId == InteractionVoiceId)
+            narrationController.StopNarration();
     }
 
     private void BuildChoicesPanel()

@@ -1,3 +1,4 @@
+using System;
 using UnityEngine;
 using UnityEngine.XR.Interaction.Toolkit;
 using UnityEngine.XR.Interaction.Toolkit.Interactables;
@@ -20,10 +21,16 @@ public sealed class HistoryMarisoleExplorer : MonoBehaviour
     private float waitUntil;
     private bool roaming;
 
+    public bool IsRoaming => roaming && isActiveAndEnabled;
+    public event Action<bool> RoamingChanged;
+
     private void Awake() => interactable = GetComponent<XRSimpleInteractable>();
 
     private void OnEnable()
     {
+        if (selectionCollider != null)
+            selectionCollider.enabled = true;
+        interactable.enabled = true;
         interactable.selectEntered.AddListener(HandleSelected);
         if (selectionCollider == null || playerHead == null)
             return;
@@ -34,7 +41,18 @@ public sealed class HistoryMarisoleExplorer : MonoBehaviour
             Physics.IgnoreCollision(selectionCollider, playerCollider);
     }
 
-    private void OnDisable() => interactable.selectEntered.RemoveListener(HandleSelected);
+    private void OnDisable()
+    {
+        SetRoaming(false);
+        if (interactable != null)
+        {
+            interactable.selectEntered.RemoveListener(HandleSelected);
+            interactable.enabled = false;
+        }
+
+        if (selectionCollider != null)
+            selectionCollider.enabled = false;
+    }
 
     public void BeginRoaming()
     {
@@ -45,16 +63,27 @@ public sealed class HistoryMarisoleExplorer : MonoBehaviour
         }
 
         gameObject.SetActive(true);
-        roaming = true;
+        enabled = true;
         waitUntil = Time.time + stopDuration;
+        SetRoaming(true);
     }
 
-    public void PauseForChoices() => roaming = false;
+    public void PauseForChoices() => SetRoaming(false);
 
     public void EndRoaming()
     {
-        roaming = false;
+        SetRoaming(false);
+        enabled = false;
         gameObject.SetActive(false);
+    }
+
+    private void SetRoaming(bool value)
+    {
+        if (roaming == value)
+            return;
+
+        roaming = value;
+        RoamingChanged?.Invoke(value);
     }
 
     private void HandleSelected(SelectEnterEventArgs _)

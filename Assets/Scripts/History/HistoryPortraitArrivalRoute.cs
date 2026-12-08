@@ -15,11 +15,16 @@ public sealed class HistoryPortraitArrivalRoute : MonoBehaviour
     [SerializeField] private HistoryActivityId destinationActivity = HistoryActivityId.PortraitMatching;
     [SerializeField] private bool guidanceOnly;
     [SerializeField] private HistoryMarisoleWelcomeHost welcomeHost;
+    [SerializeField] private Transform hostFlight;
 
     private bool guiding;
     private bool arrived;
     private Transform playerChevron;
     private Vector3[] pathPoints;
+    private readonly RaycastHit[] routeHits = new RaycastHit[24];
+    private Vector3 directionTarget;
+    private float nextDirectionCheck;
+    private int furthestSegment;
 
     public void BeginGuidance()
     {
@@ -35,7 +40,7 @@ public sealed class HistoryPortraitArrivalRoute : MonoBehaviour
         PrepareGuidanceVisuals();
         guiding = true;
         arrows.SetActive(true);
-        welcomeHost?.BeginPortraitTravel();
+        welcomeHost?.BeginStationTravel(hostFlight);
         UpdatePlayerChevron(true);
     }
 
@@ -54,8 +59,8 @@ public sealed class HistoryPortraitArrivalRoute : MonoBehaviour
             return;
         }
 
-        if (welcomeHost != null && welcomeHost.isActiveAndEnabled &&
-            !welcomeHost.IsReadyToWelcomePlayerAtPortraits())
+        if (hostFlight != null && welcomeHost != null && welcomeHost.isActiveAndEnabled &&
+            !welcomeHost.IsFacingAtStation())
             return;
 
         guiding = false;
@@ -108,40 +113,13 @@ public sealed class HistoryPortraitArrivalRoute : MonoBehaviour
             return;
 
         Vector3 head = playerHead.position;
-        // Route markers sit below eye height. Compare in 3D to distinguish
-        // the two floors at the simulation stairs.
-        Vector3 probe = head - Vector3.up * 0.95f;
-        int segment = 0;
-        Vector3 point = pathPoints[0];
-        float closestDistance = float.PositiveInfinity;
-        for (int i = 0; i < pathPoints.Length - 1; i++)
+        if (snap || Time.unscaledTime >= nextDirectionCheck)
         {
-            Vector3 start = pathPoints[i];
-            Vector3 delta = pathPoints[i + 1] - start;
-            float fraction = Mathf.Clamp01(Vector3.Dot(probe - start, delta) /
-                                           Mathf.Max(0.001f, delta.sqrMagnitude));
-            Vector3 candidate = start + delta * fraction;
-            float distance = (candidate - probe).sqrMagnitude;
-            if (distance >= closestDistance)
-                continue;
-
-            closestDistance = distance;
-            point = candidate;
-            segment = i;
+            directionTarget = FindDirectionTarget(head);
+            nextDirectionCheck = Time.unscaledTime + 0.12f;
         }
 
-        float lookAhead = 1.45f;
-        for (int i = segment + 1; i < pathPoints.Length; i++)
-        {
-            Vector3 next = pathPoints[i];
-            float distance = Vector3.Distance(point, next);
-            point = Vector3.MoveTowards(point, next, lookAhead);
-            if (distance >= lookAhead)
-                break;
-            lookAhead -= distance;
-        }
-
-        Vector3 direction = point - head;
+        Vector3 direction = directionTarget - head;
         direction.y = 0f;
         if (direction.sqrMagnitude < 0.001f)
             return;
@@ -155,6 +133,101 @@ public sealed class HistoryPortraitArrivalRoute : MonoBehaviour
         playerChevron.SetPositionAndRotation(
             Vector3.Lerp(playerChevron.position, target, blend),
             Quaternion.Slerp(playerChevron.rotation, rotation, blend));
+    }
+
+    private Vector3 FindDirectionTarget(Vector3 head)
+    {
+        bool grounded = TryFindFloor(head - Vector3.up * 0.45f, 1.9f, out float floor);
+        Vector3 probe = head - Vector3.up * 0.95f;
+        if (grounded)
+            probe.y = floor + 0.39f;
+
+        int closest = furthestSegment;
+        float bestDistance = float.PositiveInfinity;
+        for (int i = furthestSegment; i < pathPoints.Length - 1; i++)
+        {
+            Vector3 start = pathPoints[i];
+            Vector3 delta = pathPoints[i + 1] - start;
+            float along = Mathf.Clamp01(Vector3.Dot(probe - start, delta) /
+                                       Mathf.Max(0.001f, delta.sqrMagnitude));
+            float distance = (start + delta * along - probe).sqrMagnitude;
+            if (distance >= bestDistance)
+                continue;
+
+            closest = i;
+            bestDistance = distance;
+        }
+
+        if (bestDistance < 1.1f * 1.1f)
+            furthestSegment = closest;
+
+        int next = closest + 1;
+        // Get back onto the route if the player approached well before its first corner.
+        if (closest == 0 && (pathPoints[0] - probe).sqrMagnitude > 1.8f * 1.8f &&
+            Vector3.Dot(probe - pathPoints[0], pathPoints[1] - pathPoints[0]) < 0f)
+            next = 0;
+
+        if (grounded)
+        {
+            for (int i = pathPoints.Length - 1; i >= next; i--)
+                if (HasClearWalk(probe, floor, pathPoints[i]))
+                    return pathPoints[i];
+        }
+
+        return pathPoints[next];
+    }
+
+    private bool HasClearWalk(Vector3 from, float floor, Vector3 target)
+    {
+        if (Mathf.Abs(target.y - 0.39f - floor) > 0.32f)
+            return false; // Keep the stair and landing cues between floors.
+
+        Vector3 delta = target - from;
+        delta.y = 0f;
+        float length = delta.magnitude;
+        if (length < 0.36f || length > 9f)
+            return false;
+
+        Vector3 direction = delta / length;
+        Vector3 start = new(from.x, floor + 0.80f, from.z);
+        int hits = Physics.SphereCastNonAlloc(start, 0.18f, direction, routeHits, length,
+            Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+        if (hits == routeHits.Length)
+            return false;
+        for (int i = 0; i < hits; i++)
+            if (!routeHits[i].collider.transform.IsChildOf(playerHead.root))
+                return false;
+
+        int samples = Mathf.CeilToInt(length / 0.85f);
+        for (int i = 1; i <= samples; i++)
+        {
+            Vector3 sample = Vector3.Lerp(start, start + delta, (float)i / samples);
+            sample.y = floor + 0.38f;
+            if (!TryFindFloor(sample, 0.74f, out float support) || Mathf.Abs(support - floor) > 0.29f)
+                return false;
+        }
+
+        return true;
+    }
+
+    private bool TryFindFloor(Vector3 origin, float distance, out float floor)
+    {
+        int count = Physics.RaycastNonAlloc(origin, Vector3.down, routeHits, distance,
+            Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+        float closest = float.PositiveInfinity;
+        floor = 0f;
+        for (int i = 0; i < count; i++)
+        {
+            RaycastHit hit = routeHits[i];
+            if (hit.distance >= closest || hit.normal.y < 0.65f ||
+                hit.collider.transform.IsChildOf(playerHead.root))
+                continue;
+
+            closest = hit.distance;
+            floor = hit.point.y;
+        }
+
+        return closest < float.PositiveInfinity;
     }
 
     private void OnDisable()

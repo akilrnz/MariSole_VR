@@ -3,6 +3,7 @@ using UnityEngine;
 [DisallowMultipleComponent]
 public sealed class HistoryMarisoleFloatAnimator : MonoBehaviour
 {
+    [SerializeField] private Transform visualRoot;
     [SerializeField, Min(0f)] private float amplitude = 0.035f;
     [SerializeField, Min(0.1f)] private float frequency = 1.8f;
     [SerializeField, Min(0f)] private float rotationAmplitude = 1.5f;
@@ -14,13 +15,13 @@ public sealed class HistoryMarisoleFloatAnimator : MonoBehaviour
 
     private void Awake()
     {
-        visualParts = new Transform[transform.childCount];
+        visualParts = new Transform[visualRoot != null ? 1 : transform.childCount];
         baseLocalPositions = new Vector3[transform.childCount];        baseLocalRotations = new Quaternion[transform.childCount];
 
 
         for (int i = 0; i < transform.childCount; i++)
         {
-            visualParts[i] = transform.GetChild(i);
+            visualParts[i] = visualRoot != null ? visualRoot : transform.GetChild(i);
             baseLocalPositions[i] = visualParts[i].localPosition;            baseLocalRotations[i] = visualParts[i].localRotation;
 
         }
