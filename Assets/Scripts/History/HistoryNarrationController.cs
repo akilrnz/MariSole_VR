@@ -38,6 +38,7 @@ public sealed class HistoryNarrationController : MonoBehaviour
     private bool resumeActivityTimer;
     private bool closeAfterNarration;
     private bool audioOnly;
+    private bool autoContinueOnFinish;
     private string narrationId;
 
     public NarrationState State { get; private set; } = NarrationState.Idle;
@@ -71,9 +72,13 @@ public sealed class HistoryNarrationController : MonoBehaviour
         }
 
         State = NarrationState.WaitingForContinue;
-        continueButton.gameObject.SetActive(true);
-        closeButton.gameObject.SetActive(closeAfterNarration);
-        NarrationFinished?.Invoke(narrationId);
+        string finishedId = narrationId;
+        bool shouldContinue = autoContinueOnFinish;
+        continueButton.gameObject.SetActive(!shouldContinue);
+        closeButton.gameObject.SetActive(!shouldContinue && closeAfterNarration);
+        NarrationFinished?.Invoke(finishedId);
+        if (shouldContinue && narrationId == finishedId)
+            ContinueNarration();
     }
 
     private void LateUpdate()
@@ -107,14 +112,16 @@ public sealed class HistoryNarrationController : MonoBehaviour
         string title,
         string subtitle,
         bool pauseActivityTimer = false,
-        bool allowClose = false)
+        bool allowClose = false,
+        bool autoContinue = false)
     {
-        if (State == NarrationState.Playing ||
+        if ((State == NarrationState.Playing && !audioOnly) ||
             State == NarrationState.WaitingForContinue)
             return false;
 
         narrationId = string.IsNullOrWhiteSpace(id) ? "HistoryNarration" : id;
         audioOnly = false;
+        autoContinueOnFinish = autoContinue;
         closeAfterNarration = allowClose;
         resumeActivityTimer = pauseActivityTimer &&
                               flowController != null &&
@@ -141,13 +148,13 @@ public sealed class HistoryNarrationController : MonoBehaviour
         State = NarrationState.Playing;
         NarrationStarted?.Invoke(narrationId);
 
-        if (clip == null)
+        if (clip == null && !autoContinue)
         {
             State = NarrationState.WaitingForContinue;
             continueButton.gameObject.SetActive(true);
             closeButton.gameObject.SetActive(closeAfterNarration);
         }
-        else
+        else if (clip != null)
         {
             audioSource.Play();
         }
@@ -214,6 +221,7 @@ public sealed class HistoryNarrationController : MonoBehaviour
 
         resumeActivityTimer = false;
         audioOnly = false;
+        autoContinueOnFinish = false;
         State = NarrationState.Closed;
         HidePanel();
         flowController?.RestorePanelsAfterExternalNarration();

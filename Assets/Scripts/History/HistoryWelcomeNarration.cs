@@ -13,6 +13,7 @@ public sealed class HistoryWelcomeNarration : MonoBehaviour
     [Header("Welcome Narration")]
     [SerializeField] private bool playOnStart;
     [SerializeField, Min(0f)] private float startDelay = 2f;
+    [SerializeField] private HistoryPortraitArrivalRoute portraitRoute;
     private HistoryActivityFlowController activityFlowController;
     [SerializeField] private string narrationTitle = "WELCOME TO KAPITAN MOY'S HOUSE";
 
@@ -135,13 +136,20 @@ public sealed class HistoryWelcomeNarration : MonoBehaviour
 
     private void HandleNarrationContinued(string id)
     {
-        if (!id.StartsWith("History_Welcome_VO"))
+        if (currentStep < 0 || id != $"History_Welcome_VO0{currentStep + 1}")
             return;
 
-        if (currentStep >= 0 && currentStep < 2)
+        if (currentStep < 2)
         {
             currentStep++;
             PlayCurrentStep();
+            return;
+        }
+
+        currentStep = -1;
+        if (portraitRoute != null)
+        {
+            portraitRoute.BeginGuidance();
             return;
         }
 

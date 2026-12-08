@@ -17,7 +17,8 @@ public enum HistoryActivityState
     Ready,
     Active,
     Narration,
-    Completed
+    Completed,
+    Guiding
 }
 
 public enum HistoryActivityCompletionReason
@@ -39,6 +40,8 @@ public sealed class HistoryActivityFlowController : MonoBehaviour
     [Header("Phase 1 Safety")]
     [Tooltip("When false, the existing History Tour remains the active experience until the revised flow is explicitly started.")]
     [SerializeField] private bool autoStart;
+    [SerializeField] private HistoryPortraitArrivalRoute bigShoeArrivalRoute;
+    [SerializeField] private HistoryPortraitArrivalRoute toolsArrivalRoute;
 
     public bool AutoStart => autoStart;
 
@@ -332,21 +335,31 @@ public sealed class HistoryActivityFlowController : MonoBehaviour
             return;
 
         ActivityContinued?.Invoke(CurrentActivity);
-        if (CurrentActivity == HistoryActivityId.PortraitMatching)
+        if (CurrentActivity == HistoryActivityId.PortraitMatching ||
+            CurrentActivity == HistoryActivityId.BigShoePuzzle)
         {
-            BeginActivity(HistoryActivityId.BigShoePuzzle);
-            return;
-        }
+            bool leavingPortraits = CurrentActivity == HistoryActivityId.PortraitMatching;
+            HistoryPortraitArrivalRoute route = leavingPortraits ? bigShoeArrivalRoute : toolsArrivalRoute;
+            if (route != null)
+            {
+                BeginGuidance(route);
+                return;
+            }
 
-        if (CurrentActivity == HistoryActivityId.BigShoePuzzle)
-        {
-            BeginActivity(HistoryActivityId.ToolsHuntSorting);
+            BeginActivity(leavingPortraits ? HistoryActivityId.BigShoePuzzle : HistoryActivityId.ToolsHuntSorting);
             return;
         }
 
         CurrentState = HistoryActivityState.Completed;
         HideAllPanels();
         ClosingNarrationRequested?.Invoke();
+    }
+
+    private void BeginGuidance(HistoryPortraitArrivalRoute route)
+    {
+        CurrentState = HistoryActivityState.Guiding;
+        HideAllPanels();
+        route.BeginGuidance();
     }
 
     public void SetObjective(string objective, string progress, string motivation)

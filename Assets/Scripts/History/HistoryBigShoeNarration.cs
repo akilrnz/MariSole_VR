@@ -1,4 +1,7 @@
+using System.Collections;
+using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 /// <summary>
 /// History Module narration integration for the Big Shoe Puzzle.
@@ -12,6 +15,12 @@ public sealed class HistoryBigShoeNarration : MonoBehaviour
 {
     [Header("References")]
     [SerializeField] private GameObject bigShoeRevealRoot;
+    [SerializeField] private ParticleSystem smokeReveal;
+    [SerializeField, Min(0f)] private float smokeLeadIn = 0.65f;
+    [SerializeField, Min(0.1f)] private float shoeFadeDuration = 1.45f;
+
+    private readonly Dictionary<Renderer, Material[]> originalMaterials = new();
+    private readonly Dictionary<Material, Material> fadeMaterials = new();
 
     [Header("VO 06 - Big Shoe Introduction")]
     [SerializeField] private AudioClip vo06IntroductionClip;
@@ -33,11 +42,16 @@ public sealed class HistoryBigShoeNarration : MonoBehaviour
         "craftsmanship, and pride in shoemaking.";
 
     private HistoryActivityFlowController activityFlowController;
-    private HistoryNarrationController narrationController;
+    private HistoryNarrationController narrationController;    private HistoryMarisoleRouteController routeController;
+    private bool waitingForRoute;
+
 
     private void OnEnable()
     {
         EnsureReferences();
+        routeController ??= FindFirstObjectByType<HistoryMarisoleRouteController>();
+        if (routeController != null)
+            routeController.DestinationReached += HandleDestinationReached;
 
         if (activityFlowController != null)
         {
@@ -51,6 +65,9 @@ public sealed class HistoryBigShoeNarration : MonoBehaviour
 
     private void OnDisable()
     {
+        StopAllCoroutines();
+        RestoreShoeMaterials();
+
         if (activityFlowController != null)
         {
             activityFlowController.ActivityReady -= HandleActivityReady;
@@ -59,6 +76,9 @@ public sealed class HistoryBigShoeNarration : MonoBehaviour
 
         if (narrationController != null)
             narrationController.NarrationContinued -= HandleNarrationContinued;
+
+        if (routeController != null)
+            routeController.DestinationReached -= HandleDestinationReached;
     }
 
     private void HandleActivityReady(HistoryActivityId activity)
@@ -66,6 +86,27 @@ public sealed class HistoryBigShoeNarration : MonoBehaviour
         if (activity != HistoryActivityId.BigShoePuzzle)
             return;
 
+        EnsureReferences();
+        if (routeController != null && !routeController.IsAtDestination)
+        {
+            waitingForRoute = true;
+            return;
+        }
+
+        PlayIntroduction();
+    }
+
+    private void HandleDestinationReached(HistoryActivityId activity)
+    {
+        if (activity != HistoryActivityId.BigShoePuzzle || !waitingForRoute)
+            return;
+
+        waitingForRoute = false;
+        PlayIntroduction();
+    }
+
+    private void PlayIntroduction()
+    {
         EnsureReferences();
         narrationController?.PlayNarration(
             "History_BigShoe_VO06",
@@ -75,6 +116,7 @@ public sealed class HistoryBigShoeNarration : MonoBehaviour
             false,
             false);
     }
+
 
     private void HandleActivityNarrationStarted(
         HistoryActivityId activity,
@@ -97,14 +139,7 @@ public sealed class HistoryBigShoeNarration : MonoBehaviour
     {
         if (id == "History_BigShoe_VO07")
         {
-            ActivateBigShoe();
-            narrationController?.PlayNarration(
-                "History_BigShoe_VO08",
-                vo08DuringRevealClip,
-                "MARIKINA'S BIG SHOE",
-                vo08DuringRevealSubtitle,
-                false,
-                false);
+            StartCoroutine(RevealBigShoe());
             return;
         }
 
@@ -115,11 +150,108 @@ public sealed class HistoryBigShoeNarration : MonoBehaviour
         }
     }
 
-    private void ActivateBigShoe()
+    private IEnumerator RevealBigShoe()
     {
         EnsureReferences();
+        if (smokeReveal != null)
+        {
+            smokeReveal.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            smokeReveal.Play(true);
+            yield return new WaitForSecondsRealtime(smokeLeadIn);
+        }
+
         if (bigShoeRevealRoot != null)
+        {
+            PrepareShoeFade();
+            SetShoeOpacity(0f);
             bigShoeRevealRoot.SetActive(true);
+        }
+
+        narrationController?.PlayNarration(
+            "History_BigShoe_VO08",
+            vo08DuringRevealClip,
+            "MARIKINA'S BIG SHOE",
+            vo08DuringRevealSubtitle,
+            false,
+            false);
+
+        if (fadeMaterials.Count == 0)
+            yield break;
+
+        float start = Time.unscaledTime;
+        while (Time.unscaledTime - start < shoeFadeDuration)
+        {
+            float progress = (Time.unscaledTime - start) / shoeFadeDuration;
+            SetShoeOpacity(Mathf.SmoothStep(0f, 1f, progress));
+            yield return null;
+        }
+
+        RestoreShoeMaterials();
+    }
+
+    private void PrepareShoeFade()
+    {
+        foreach (Renderer renderer in bigShoeRevealRoot.GetComponentsInChildren<Renderer>(true))
+        {
+            Material[] authored = renderer.sharedMaterials;
+            Material[] temporarilyTransparent = (Material[])authored.Clone();
+            bool changed = false;
+            for (int i = 0; i < authored.Length; i++)
+            {
+                Material source = authored[i];
+                if (source == null || !source.HasProperty("_Surface") || !source.HasProperty("_BaseColor"))
+                    continue;
+
+                if (!fadeMaterials.TryGetValue(source, out Material fade))
+                {
+                    fade = new Material(source);
+                    fade.SetFloat("_Surface", 1f);
+                    fade.SetFloat("_Blend", 0f);
+                    fade.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
+                    fade.SetFloat("_DstBlend", (float)BlendMode.OneMinusSrcAlpha);
+                    fade.SetFloat("_SrcBlendAlpha", (float)BlendMode.One);
+                    fade.SetFloat("_DstBlendAlpha", (float)BlendMode.OneMinusSrcAlpha);
+                    fade.SetFloat("_ZWrite", 0f);
+                    fade.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+                    fade.DisableKeyword("_ALPHAPREMULTIPLY_ON");
+                    fade.SetOverrideTag("RenderType", "Transparent");
+                    fade.renderQueue = (int)RenderQueue.Transparent;
+                    fade.SetShaderPassEnabled("ShadowCaster", false);
+                    fadeMaterials.Add(source, fade);
+                }
+
+                temporarilyTransparent[i] = fade;
+                changed = true;
+            }
+
+            if (!changed)
+                continue;
+
+            originalMaterials.Add(renderer, authored);
+            renderer.sharedMaterials = temporarilyTransparent;
+        }
+    }
+
+    private void SetShoeOpacity(float opacity)
+    {
+        foreach (var pair in fadeMaterials)
+        {
+            Color color = pair.Key.GetColor("_BaseColor");
+            color.a *= opacity;
+            pair.Value.SetColor("_BaseColor", color);
+        }
+    }
+
+    private void RestoreShoeMaterials()
+    {
+        foreach (var pair in originalMaterials)
+            if (pair.Key != null)
+                pair.Key.sharedMaterials = pair.Value;
+        originalMaterials.Clear();
+
+        foreach (Material fade in fadeMaterials.Values)
+            Destroy(fade);
+        fadeMaterials.Clear();
     }
 
     private void EnsureReferences()

@@ -258,18 +258,19 @@ public sealed class ToolSortingActivity : MonoBehaviour
         if (entry == null || entry.placed)
             return;
 
+        // Release any active XR selection before locking the body at its final pose.
+        entry.interactable.enabled = false;
         Transform tool = entry.identity.transform;
-        Transform guide = entry.guide.transform;
-        tool.SetPositionAndRotation(guide.position, guide.rotation);
-        entry.body.position = guide.position;
-        entry.body.rotation = guide.rotation;
+        Pose snapPose = entry.identity.GetSnapPose(entry.guide.transform);
+        tool.SetPositionAndRotation(snapPose.position, snapPose.rotation);
+        entry.body.position = snapPose.position;
+        entry.body.rotation = snapPose.rotation;
         entry.body.linearVelocity = Vector3.zero;
         entry.body.angularVelocity = Vector3.zero;
         entry.body.isKinematic = true;
         entry.body.useGravity = false;
         WorkshopToolRecovery recovery = entry.identity.GetComponent<WorkshopToolRecovery>();
         recovery?.CommitToWorkflowPose();
-        entry.interactable.enabled = false;
         entry.identity.SetPlaced(true);
         entry.placed = true;
         entry.guide.ResetGuide();

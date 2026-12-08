@@ -30,7 +30,6 @@ public sealed class HistoryPortraitMatchingNarration : MonoBehaviour
     private void OnEnable()
     {
         EnsureReferences();
-
         if (activityFlowController != null)
         {
             activityFlowController.ActivityReady += HandleActivityReady;
@@ -51,6 +50,7 @@ public sealed class HistoryPortraitMatchingNarration : MonoBehaviour
 
         if (narrationController != null)
             narrationController.NarrationContinued -= HandleNarrationContinued;
+
     }
 
     private void HandleActivityReady(HistoryActivityId activity)
@@ -67,6 +67,7 @@ public sealed class HistoryPortraitMatchingNarration : MonoBehaviour
             false,
             false);
     }
+
 
     private void HandleActivityNarrationStarted(
         HistoryActivityId activity,

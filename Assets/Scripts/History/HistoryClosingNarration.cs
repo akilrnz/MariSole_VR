@@ -23,9 +23,12 @@ public sealed class HistoryClosingNarration : MonoBehaviour
     [Header("Choice Events")]
     [SerializeField] private UnityEvent onContinueExploring;
     [SerializeField] private UnityEvent onProceedToSimulation;
+    [SerializeField] private HistoryPortraitArrivalRoute simulationPortalRoute;
+    [SerializeField] private HistoryMarisoleExplorer marisoleExplorer;
 
     private HistoryActivityFlowController activityFlowController;
     private HistoryNarrationController narrationController;
+
     private Canvas choicesCanvas;
     private GameObject choicesPanel;
     private Camera playerCamera;
@@ -39,7 +42,6 @@ public sealed class HistoryClosingNarration : MonoBehaviour
     private void OnEnable()
     {
         EnsureReferences();
-
         if (activityFlowController != null)
             activityFlowController.ClosingNarrationRequested += PlayClosingNarration;
 
@@ -54,6 +56,7 @@ public sealed class HistoryClosingNarration : MonoBehaviour
 
         if (narrationController != null)
             narrationController.NarrationContinued -= HandleNarrationContinued;
+
     }
 
     private void LateUpdate()
@@ -93,6 +96,7 @@ public sealed class HistoryClosingNarration : MonoBehaviour
             false);
     }
 
+
     private void HandleNarrationContinued(string id)
     {
         if (id == "History_Closing")
@@ -102,13 +106,26 @@ public sealed class HistoryClosingNarration : MonoBehaviour
     public void ContinueExploring()
     {
         HideChoices();
+        marisoleExplorer?.BeginRoaming();
         onContinueExploring?.Invoke();
     }
 
     public void ProceedToSimulation()
     {
         HideChoices();
+        marisoleExplorer?.EndRoaming();
+        simulationPortalRoute?.BeginGuidance();
         onProceedToSimulation?.Invoke();
+    }
+
+    internal void ReopenExplorationChoices()
+    {
+        if (activityFlowController?.CurrentState != HistoryActivityState.Completed ||
+            choicesPanel == null || choicesPanel.activeSelf)
+            return;
+
+        marisoleExplorer.PauseForChoices();
+        ShowChoices();
     }
 
     private void BuildChoicesPanel()

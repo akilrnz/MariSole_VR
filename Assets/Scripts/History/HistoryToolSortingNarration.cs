@@ -42,7 +42,6 @@ public sealed class HistoryToolSortingNarration : MonoBehaviour
     private void OnEnable()
     {
         EnsureReferences();
-
         if (activityFlowController != null)
         {
             activityFlowController.ActivityReady += HandleActivityReady;
@@ -69,6 +68,7 @@ public sealed class HistoryToolSortingNarration : MonoBehaviour
 
         if (toolSortingActivity != null)
             toolSortingActivity.ToolRequested -= HandleToolRequested;
+
     }
 
     private void HandleActivityReady(HistoryActivityId activity)
@@ -85,6 +85,7 @@ public sealed class HistoryToolSortingNarration : MonoBehaviour
             false,
             false);
     }
+
 
     private void HandleNarrationContinued(string id)
     {
@@ -128,13 +129,15 @@ public sealed class HistoryToolSortingNarration : MonoBehaviour
             return;
 
         EnsureReferences();
+
         narrationController?.PlayNarration(
             "History_Tools_VO11",
             vo11ToolsFinishClip,
             "TOOLS SORTING COMPLETE",
             vo11ToolsFinishSubtitle,
             false,
-            false);
+            false,
+            autoContinue: true);
     }
 
     private string GetToolEducation(string toolId, string categoryLabel)
