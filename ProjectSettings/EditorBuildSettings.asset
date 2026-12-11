@@ -26,6 +26,9 @@ EditorBuildSettings:
   - enabled: 0
     path: Assets/Scenes/Sewing Machine Testing.unity
     guid: 5663109f7cc5e4d49b7b185faca8cf34
+  - enabled: 1
+    path: Assets/Scenes/MariSole Intro.unity
+    guid: b6a603421898cb247b3ddbdc78d83cd5
   m_configObjects:
     com.unity.input.settings.actions: {fileID: -944628639613478452, guid: 052faaac586de48259a63d0c4782560b, type: 3}
     com.unity.xr.management.loader_settings: {fileID: 11400000, guid: ff0bae0bc90701a42ba2ea7732fdbc68, type: 2}

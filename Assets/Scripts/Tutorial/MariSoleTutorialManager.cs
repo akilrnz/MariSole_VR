@@ -32,6 +32,7 @@ public sealed class MariSoleTutorialManager : MonoBehaviour
 
     [Header("Panel narration")]
     [SerializeField] private AudioSource narrationSource;
+    [SerializeField] private AudioSource backgroundMusic;
     [SerializeField] private AudioClip welcomeNarration;
     [SerializeField] private AudioClip highlightedAreaNarration;
     [SerializeField] private AudioClip highlightedAreaCongratsNarration;
@@ -107,6 +108,11 @@ public sealed class MariSoleTutorialManager : MonoBehaviour
         CreateFeedbackPanel();
         BindEvents();
         SetState(MariSoleTutorialState.Welcome);
+        if (backgroundMusic != null && backgroundMusic.clip != null)
+        {
+            backgroundMusic.volume = TutorialMusicVolume();
+            backgroundMusic.Play();
+        }
     }
 
     private void OnDestroy()
@@ -126,7 +132,16 @@ public sealed class MariSoleTutorialManager : MonoBehaviour
         UpdateWelcomeStep();
     }
 
-    private void LateUpdate() => FollowPlayer();
+    private void LateUpdate()
+    {
+        FollowPlayer();
+        if (backgroundMusic != null)
+            backgroundMusic.volume = Mathf.MoveTowards(
+                backgroundMusic.volume, TutorialMusicVolume(), 0.2f * Time.unscaledDeltaTime);
+    }
+
+    private float TutorialMusicVolume() =>
+        narrationSource != null && narrationSource.isPlaying ? 0.025f : 0.06f;
 
     public void ReachMarker(int markerIndex)
     {
@@ -410,8 +425,16 @@ public sealed class MariSoleTutorialManager : MonoBehaviour
 
         feedbackPanel = Instantiate(panels[0], panels[0].transform.parent);
         feedbackPanel.name = "FeedbackPanel";
+        Transform musicCredit = feedbackPanel.transform.Find("Music Credit");
+        if (musicCredit != null) musicCredit.gameObject.SetActive(false);
         feedbackTitle = feedbackPanel.transform.Find("Title")?.GetComponent<TMP_Text>();
         feedbackBody = feedbackPanel.transform.Find("Instructions")?.GetComponent<TMP_Text>();
+        TMP_Text feedbackLabel = feedbackPanel.transform.Find("Step Label")?.GetComponent<TMP_Text>();
+        if (feedbackLabel != null) feedbackLabel.text = "PROGRESS UPDATE";
+        TMP_Text feedbackHint = feedbackPanel.transform.Find("Control Hint")?.GetComponent<TMP_Text>();
+        if (feedbackHint != null) feedbackHint.text = "Listen to the voice guide";
+        foreach (Transform child in feedbackPanel.transform)
+            if (child.name.StartsWith("Lesson Progress ")) child.gameObject.SetActive(false);
         feedbackPanel.SetActive(false);
     }
 

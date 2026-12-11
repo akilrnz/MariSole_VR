@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
@@ -41,6 +42,7 @@ public sealed class StartMenuController : MonoBehaviour
     private GameObject modeDetailsPanel;
     private TMP_Text modeDetailsTitle;
     private TMP_Text modeDetailsDescription;
+    private bool loadingTutorial;
 
     private void Awake()
     {
@@ -218,6 +220,9 @@ public sealed class StartMenuController : MonoBehaviour
 
     private void LoadMode(string modeName, string sceneName)
     {
+        if (loadingTutorial)
+            return;
+
         if (string.IsNullOrWhiteSpace(sceneName) || !Application.CanStreamedLevelBeLoaded(sceneName))
         {
             Debug.LogError($"Cannot open {modeName} mode because scene '{sceneName}' is not in Build Settings.");
@@ -226,7 +231,52 @@ public sealed class StartMenuController : MonoBehaviour
 
         PlayerPrefs.SetString(SelectedModeKey, modeName);
         PlayerPrefs.Save();
+        if (modeName == "Tutorial")
+        {
+            loadingTutorial = true;
+            StartCoroutine(LoadTutorial(sceneName));
+            return;
+        }
         SceneManager.LoadScene(sceneName);
+    }
+
+    private IEnumerator LoadTutorial(string sceneName)
+    {
+        var loading = MariSoleLoadingScreen.Show(Camera.main);
+        EventSystem.current?.SetSelectedGameObject(null);
+        var menuInput = modePanel != null ? modePanel.GetComponent<CanvasGroup>() : null;
+        if (menuInput == null && modePanel != null)
+            menuInput = modePanel.AddComponent<CanvasGroup>();
+        bool wasInteractable = menuInput != null && menuInput.interactable;
+        if (menuInput != null) menuInput.interactable = false;
+
+        yield return loading.FadeIn();
+        SetPanelState(false, false, false, false);
+
+        AsyncOperation operation = SceneManager.LoadSceneAsync(sceneName);
+        if (operation == null)
+        {
+            loading.Close();
+            if (menuInput != null) menuInput.interactable = wasInteractable;
+            loadingTutorial = false;
+            ShowModeMenu();
+            yield break;
+        }
+
+        operation.allowSceneActivation = false;
+        const float revealSeconds = 3.1f;
+        float start = Time.unscaledTime;
+        float shown = 0f;
+        while (shown < 1f)
+        {
+            float time = Time.unscaledTime - start;
+            float limit = operation.progress >= 0.9f ? 1f : 0.9f;
+            shown = Mathf.Min(time / revealSeconds, limit);
+            loading.ShowProgress(shown, time);
+            yield return null;
+        }
+        yield return new WaitForSecondsRealtime(0.15f);
+        loading.ActivateAndFadeOut(operation);
     }
 
     private void BuildModeMenu()

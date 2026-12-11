@@ -198,6 +198,7 @@ public static class MariSoleTutorialSceneBuilder
 
         EnsureBuildScenes();
         ConfigureHandPokeInteractorsInternal();
+        MariSoleTutorialPanelDesign.Apply();
         EditorSceneManager.MarkSceneDirty(scene);
         EditorSceneManager.SaveScene(scene);
         Selection.activeGameObject = system;
