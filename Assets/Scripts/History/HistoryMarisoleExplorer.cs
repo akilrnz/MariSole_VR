@@ -74,7 +74,6 @@ public sealed class HistoryMarisoleExplorer : MonoBehaviour
     {
         SetRoaming(false);
         enabled = false;
-        gameObject.SetActive(false);
     }
 
     private void SetRoaming(bool value)

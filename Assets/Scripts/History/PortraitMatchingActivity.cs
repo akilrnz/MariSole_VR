@@ -96,8 +96,8 @@ public sealed class PortraitMatchingActivity : MonoBehaviour
         portraits.Clear();
         AddEntry("GervacioCarlos", gervacioCarlos, gervacioCarlosGuide);
         AddEntry("AmbrocioStaInes", ambrocioStaInes, ambrocioStaInesGuide);
-        AddEntry("TiburcioEustaquio", tiburcioEustaquio, tiburcioEustaquioGuide);
         AddEntry("LaureanoGuevara", laureanoGuevara, laureanoGuevaraGuide);
+        AddEntry("TiburcioEustaquio", tiburcioEustaquio, tiburcioEustaquioGuide);
         configured = portraits.Count == 4;
     }
 
@@ -421,9 +421,9 @@ public sealed class PortraitMatchingActivity : MonoBehaviour
             _ => portraits[currentIndex].portraitId
         };
         flowController.SetObjective(
-            $"Find and place: {name}",
-            $"Progress: {CompletedCount}/{portraits.Count}",
-            "Follow Marisole’s request and place the portrait in the altar frame.");
+            $"Find {name}",
+            $"{CompletedCount}/{portraits.Count}",
+            "Match the green frame.");
     }
 
     private void HighlightCurrentPortrait()

@@ -83,6 +83,7 @@ public sealed class HistoryActivityFlowController : MonoBehaviour
     private TMP_Text hudProgress;
     private TMP_Text hudMotivation;
     private TMP_Text hudControls;
+    private HistoryMarisoleWelcomeHost marisoleHost;
     private TMP_Text narrationTitle;
     private TMP_Text narrationBody;
     private TMP_Text narrationGuide;
@@ -106,6 +107,7 @@ public sealed class HistoryActivityFlowController : MonoBehaviour
 
     private void Awake()
     {
+        marisoleHost = FindFirstObjectByType<HistoryMarisoleWelcomeHost>();
         ConfigureSkipShortcut();
         BuildInterface();
         HideAllPanels();
@@ -196,15 +198,7 @@ public sealed class HistoryActivityFlowController : MonoBehaviour
             return;
 
         canvas.transform.localScale = Vector3.one * panelScale;
-        Transform panel = canvas.transform;
-        Vector3 forward = playerCamera.transform.forward;
-        forward.y = 0f;
-        if (forward.sqrMagnitude < 0.001f)
-            forward = playerCamera.transform.forward;
-        forward.Normalize();
-        panel.position = playerCamera.transform.position + forward * panelDistance;
-        panel.position += Vector3.up * panelVerticalOffset;
-        panel.rotation = Quaternion.LookRotation(panel.position - playerCamera.transform.position, Vector3.up);
+        HistoryVrUiFactory.PositionFloatingCanvas(canvas, playerCamera, panelDistance, panelVerticalOffset, marisoleHost);
     }
 
     private void UpdateWristCanvas()
@@ -281,16 +275,21 @@ public sealed class HistoryActivityFlowController : MonoBehaviour
         readyTitle.text = GetActivityTitle(activity);
         readyBody.text = GetReadyInstructions(activity);
         readyControls.text = GetControllerGuide(activity);
-        hudTitle.text = GetActivityTitle(activity);
+        hudTitle.text = activity switch
+        {
+            HistoryActivityId.PortraitMatching => "PORTRAITS",
+            HistoryActivityId.BigShoePuzzle => "BIG SHOE",
+            _ => "TOOL SORTING"
+        };
         hudObjective.text = GetInitialObjective(activity);
         hudProgress.text = activity switch
         {
-            HistoryActivityId.PortraitMatching => "Progress: 0/4",
-            HistoryActivityId.BigShoePuzzle => "Progress: 0/9",
-            _ => "Progress: 0/6"
+            HistoryActivityId.PortraitMatching => "0/4",
+            HistoryActivityId.BigShoePuzzle => "0/9",
+            _ => "0/6"
         };
-        hudMotivation.text = "Marisole is ready to guide you.";
-        hudControls.text = GetControllerGuide(activity);
+        hudMotivation.text = "Ready?";
+        hudControls.text = "Grip: Grab   |   B/Y: Skip";
         UpdateTimerText();
 
         ShowOnly(readyPanel);
@@ -459,13 +458,14 @@ public sealed class HistoryActivityFlowController : MonoBehaviour
         HistoryVrUiFactory.CreateButton(readyPanel.transform, "Skip Activity", "SKIP ACTIVITY", new Vector2(205f, -205f), new Vector2(330f, 80f), SkipCurrentActivity);
 
         hudPanel = CreatePanel("Activity HUD", new Vector2(900f, 620f));
-        hudTitle = HistoryVrUiFactory.CreateText(hudPanel.transform, "Activity Title", "Activity", 38f, new Vector2(0f, 230f), new Vector2(820f, 60f));
-        hudTimer = HistoryVrUiFactory.CreateText(hudPanel.transform, "Timer", "01:00", 34f, new Vector2(0f, 155f), new Vector2(820f, 55f));
-        hudObjective = HistoryVrUiFactory.CreateText(hudPanel.transform, "Objective", "Objective", 28f, new Vector2(0f, 65f), new Vector2(780f, 80f));
-        hudProgress = HistoryVrUiFactory.CreateText(hudPanel.transform, "Progress", "Progress", 26f, new Vector2(0f, -25f), new Vector2(780f, 60f));
-        hudMotivation = HistoryVrUiFactory.CreateText(hudPanel.transform, "Motivation", "Motivation", 25f, new Vector2(0f, -105f), new Vector2(780f, 60f));
-        hudControls = HistoryVrUiFactory.CreateText(hudPanel.transform, "Controller Guide", "Controller Guide", 18f, new Vector2(0f, -165f), new Vector2(820f, 62f));
-        HistoryVrUiFactory.CreateButton(hudPanel.transform, "Skip Activity", "SKIP ACTIVITY", new Vector2(0f, -245f), new Vector2(360f, 70f), SkipCurrentActivity);
+        hudTitle = HistoryVrUiFactory.CreateText(hudPanel.transform, "Activity Title", "Activity", 44f, new Vector2(0f, 230f), new Vector2(820f, 62f));
+        hudTimer = HistoryVrUiFactory.CreateText(hudPanel.transform, "Timer", "01:00", 60f, new Vector2(0f, 150f), new Vector2(820f, 78f));
+        hudObjective = HistoryVrUiFactory.CreateText(hudPanel.transform, "Objective", "Objective", 44f, new Vector2(0f, 46f), new Vector2(780f, 108f));
+        hudProgress = HistoryVrUiFactory.CreateText(hudPanel.transform, "Progress", "0/0", 40f, new Vector2(0f, -43f), new Vector2(780f, 52f));
+        hudMotivation = HistoryVrUiFactory.CreateText(hudPanel.transform, "Motivation", "", 31f, new Vector2(0f, -103f), new Vector2(780f, 48f));
+        hudControls = HistoryVrUiFactory.CreateText(hudPanel.transform, "Controller Guide", "", 30f, new Vector2(0f, -165f), new Vector2(820f, 48f));
+        HistoryVrUiFactory.CreateButton(hudPanel.transform, "Skip Activity", "SKIP", new Vector2(0f, -244f), new Vector2(360f, 70f), SkipCurrentActivity)
+            .GetComponentInChildren<TMP_Text>().fontSize = 36f;
 
         narrationPanel = CreatePanel("Narration Panel", new Vector2(900f, 620f));
         narrationTitle = HistoryVrUiFactory.CreateText(narrationPanel.transform, "Narration Title", "Narration", 40f, new Vector2(0f, 195f), new Vector2(820f, 65f));
@@ -517,9 +517,9 @@ public sealed class HistoryActivityFlowController : MonoBehaviour
 
     private string GetInitialObjective(HistoryActivityId activity) => activity switch
     {
-        HistoryActivityId.PortraitMatching => "Current objective: Awaiting portrait activity setup",
-        HistoryActivityId.BigShoePuzzle => "Current objective: Awaiting Big Shoe puzzle setup",
-        _ => "Current objective: Awaiting tool activity setup"
+        HistoryActivityId.PortraitMatching => "Match the portraits.",
+        HistoryActivityId.BigShoePuzzle => "Match any puzzle piece.",
+        _ => "Find the highlighted tool."
     };
 
     private string GetControllerGuide(HistoryActivityId activity) => activity switch
@@ -568,7 +568,7 @@ public sealed class HistoryActivityFlowController : MonoBehaviour
         if (hudTimer == null)
             return;
         int seconds = Mathf.CeilToInt(Mathf.Max(0f, remainingSeconds));
-        hudTimer.text = $"Time: {seconds / 60:00}:{seconds % 60:00}";
+        hudTimer.text = $"{seconds / 60:00}:{seconds % 60:00}";
         hudTimer.color = remainingSeconds <= 5f
             ? Color.red
             : remainingSeconds <= 15f

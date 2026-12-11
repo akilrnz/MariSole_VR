@@ -17,18 +17,20 @@ public sealed class ToolSortingActivity : MonoBehaviour
         public XRGrabInteractable interactable;
         public Rigidbody body;
         public ToolPlacementGuide guide;
+        public PortraitHighlightVisual highlight;
+        public GameObject categoryVisual;
         public string categoryLabel;
         public bool placed;
     }
 
-    private static readonly string[] ToolOrder =
+    private static readonly (string ToolId, string CategoryObjectName)[] ToolOrder =
     {
-        "TailorsChalk",
-        "Scissors",
-        "Rugby",
-        "ThreadSpool",
-        "ShoeLast",
-        "ShoePolish"
+        ("TailorsChalk", "PatternMakingandTracing"),
+        ("Scissors", "LeatherCutting"),
+        ("Rugby", "BondingandGluing"),
+        ("ThreadSpool", "Stitching"),
+        ("ShoeLast", "Lasting"),
+        ("ShoePolish", "Finishing")
     };
 
     [SerializeField] private HistoryActivityFlowController flowController;
@@ -67,6 +69,9 @@ public sealed class ToolSortingActivity : MonoBehaviour
 
     private void OnDisable()
     {
+        foreach (ToolEntry entry in entries)
+            entry.categoryVisual?.SetActive(entry.placed);
+
         if (flowController == null)
             return;
 
@@ -80,9 +85,13 @@ public sealed class ToolSortingActivity : MonoBehaviour
         entries.Clear();
         ToolSortingIdentity[] identities = GetComponentsInChildren<ToolSortingIdentity>(true);
         ToolSortingPlacement[] placements = GetComponentsInChildren<ToolSortingPlacement>(true);
+        Material highlightMaterial = FindFirstObjectByType<PortraitHighlightVisual>(FindObjectsInactive.Include)?.SharedMaterial;
 
-        foreach (string toolId in ToolOrder)
+        foreach (var (toolId, categoryObjectName) in ToolOrder)
         {
+            GameObject categoryVisual = transform.Find(categoryObjectName)?.gameObject;
+            categoryVisual?.SetActive(false);
+
             ToolSortingIdentity identity = FindIdentity(identities, toolId);
             if (identity == null)
             {
@@ -114,6 +123,8 @@ public sealed class ToolSortingActivity : MonoBehaviour
                 interactable = interactable,
                 body = body,
                 guide = guide,
+                highlight = PortraitHighlightVisual.CreateFor(identity.GetComponent<BoxCollider>(), highlightMaterial),
+                categoryVisual = categoryVisual,
                 categoryLabel = placement.CategoryLabel
             });
         }
@@ -150,6 +161,8 @@ public sealed class ToolSortingActivity : MonoBehaviour
             entry.placed = false;
             entry.identity.SetPlaced(false);
             entry.guide.ResetGuide();
+            entry.highlight?.SetVisible(false);
+            entry.categoryVisual?.SetActive(false);
             entry.interactable.enabled = true;
             entry.body.isKinematic = false;
             entry.body.useGravity = true;
@@ -274,26 +287,33 @@ public sealed class ToolSortingActivity : MonoBehaviour
         entry.identity.SetPlaced(true);
         entry.placed = true;
         entry.guide.ResetGuide();
+        entry.highlight?.SetVisible(false);
+        entry.categoryVisual?.SetActive(true);
     }
 
     private void ShowCurrentGuide()
     {
         for (int i = 0; i < entries.Count; i++)
-            entries[i].guide.SetVisible(i == currentIndex && !entries[i].placed);
+        {
+            bool requested = i == currentIndex && !entries[i].placed;
+            entries[i].guide.SetVisible(requested);
+            entries[i].highlight?.SetVisible(requested);
+            entries[i].categoryVisual?.SetActive(requested || entries[i].placed);
+        }
     }
 
     private void UpdateObjective()
     {
         if (flowController == null || currentIndex >= entries.Count)
         {
-            flowController?.SetObjective("All tools sorted.", $"Progress: {CompletedCount}/{entries.Count}", "Excellent work. You identified every shoemaking stage.");
+            flowController?.SetObjective("All tools sorted.", $"{CompletedCount}/{entries.Count}", "Well done!");
             return;
         }
 
         ToolEntry current = entries[currentIndex];
         flowController.SetObjective(
-            $"SHOEMAKING PROCESS\n{current.categoryLabel}\nTool needed: {current.identity.DisplayName}",
-            $"Progress: {CompletedCount}/{entries.Count}",
-            "Find the highlighted tool and place it in the matching category.");
+            $"Find {current.identity.DisplayName}",
+            $"{CompletedCount}/{entries.Count}",
+            current.categoryLabel);
     }
 }

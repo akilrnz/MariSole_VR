@@ -25,6 +25,16 @@ public sealed class HistoryPortraitArrivalRoute : MonoBehaviour
     private Vector3 directionTarget;
     private float nextDirectionCheck;
     private int furthestSegment;
+    private HistoryMarisoleWelcomeHost portalGuide;
+
+    public void BeginPortalGuidance(HistoryMarisoleWelcomeHost host)
+    {
+        if (guiding || arrived)
+            return;
+
+        portalGuide = host;
+        BeginGuidance();
+    }
 
     public void BeginGuidance()
     {
@@ -66,6 +76,7 @@ public sealed class HistoryPortraitArrivalRoute : MonoBehaviour
         guiding = false;
         arrived = true;
         arrows.SetActive(false);
+        portalGuide?.EndPortalGuidance();
         if (guidanceOnly)
             return;
 
@@ -133,6 +144,7 @@ public sealed class HistoryPortraitArrivalRoute : MonoBehaviour
         playerChevron.SetPositionAndRotation(
             Vector3.Lerp(playerChevron.position, target, blend),
             Quaternion.Slerp(playerChevron.rotation, rotation, blend));
+        portalGuide?.FollowPortalCue(target + direction * 0.35f, direction);
     }
 
     private Vector3 FindDirectionTarget(Vector3 head)
@@ -233,6 +245,7 @@ public sealed class HistoryPortraitArrivalRoute : MonoBehaviour
     private void OnDisable()
     {
         guiding = false;
+        portalGuide?.EndPortalGuidance();
         if (arrows != null)
             arrows.SetActive(false);
     }

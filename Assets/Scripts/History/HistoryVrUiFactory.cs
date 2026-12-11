@@ -12,6 +12,46 @@ internal static class HistoryVrUiFactory
     private static readonly Color HighlightColor = new(0.48f, 0.27f, 0.10f, 1f);
     private static readonly Color Gold = new(1f, 0.76f, 0.18f, 1f);
 
+    public static float PositionFloatingCanvas(Canvas canvas, Camera camera, float distance,
+        float verticalOffset, HistoryMarisoleWelcomeHost marisole, float? fixedSideOffset = null)
+    {
+        Transform eye = camera.transform;
+        Vector3 forward = Vector3.ProjectOnPlane(eye.forward, Vector3.up);
+        if (forward.sqrMagnitude < 0.001f)
+            forward = Vector3.Cross(eye.right, Vector3.up);
+        forward.Normalize();
+        Vector3 right = Vector3.Cross(Vector3.up, forward);
+        Vector3 center = eye.position + forward * distance + Vector3.up * verticalOffset;
+        float sideOffset = fixedSideOffset.GetValueOrDefault();
+
+        if (!fixedSideOffset.HasValue && marisole != null && marisole.TryGetVisualBounds(out Bounds bounds))
+        {
+            Vector3 relative = bounds.center - eye.position;
+            float depth = Vector3.Dot(relative, forward);
+            if (depth > 0.2f)
+            {
+                var rect = (RectTransform)canvas.transform;
+                float halfWidth = rect.rect.width * Mathf.Abs(rect.lossyScale.x) * 0.5f;
+                float halfHeight = rect.rect.height * Mathf.Abs(rect.lossyScale.y) * 0.5f;
+                float projectionScale = distance / depth;
+                float x = Vector3.Dot(relative, right) * projectionScale;
+                float y = relative.y * projectionScale - verticalOffset;
+                float marginX = halfWidth + bounds.extents.magnitude * projectionScale + 0.10f;
+                float marginY = halfHeight + bounds.extents.y * projectionScale + 0.05f;
+                if (Mathf.Abs(x) < marginX && Mathf.Abs(y) < marginY)
+                {
+                    float side = x < -0.12f ? 1f : -1f;
+                    sideOffset = side * Mathf.Clamp(marginX + side * x, 0f, 1.0f);
+                }
+            }
+        }
+
+        center += right * sideOffset;
+        Vector3 facing = Vector3.ProjectOnPlane(center - eye.position, Vector3.up);
+        canvas.transform.SetPositionAndRotation(center, Quaternion.LookRotation(facing, Vector3.up));
+        return sideOffset;
+    }
+
     public static void EnsureXrEventSystem()
     {
         EventSystem eventSystem = Object.FindFirstObjectByType<EventSystem>(FindObjectsInactive.Include);
@@ -125,7 +165,8 @@ internal static class HistoryVrUiFactory
         colors.selectedColor = HighlightColor;
         button.colors = colors;
         button.targetGraphic = image;
-        button.onClick.AddListener(action);
+        if (action != null)
+            button.onClick.AddListener(action);
 
         TMP_Text text = CreateText(buttonObject.transform, "Label", label, 27f, Vector2.zero, size - new Vector2(30f, 14f));
         text.fontStyle = FontStyles.Bold;

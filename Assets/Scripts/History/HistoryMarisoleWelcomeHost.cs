@@ -10,11 +10,34 @@ public sealed class HistoryMarisoleWelcomeHost : MonoBehaviour
     [SerializeField, Min(0.1f)] private float turnSpeed = 340f;
 
     private HistoryMarisoleExplorer explorer;
+    private HistoryMarisoleFaceAnimator faceAnimator;
+    private Renderer bodyRenderer;
     private Transform flight;
     private int nextPoint;
     private bool playerAtStation;
+    private bool followingPortal;
 
-    private void Awake() => explorer = GetComponent<HistoryMarisoleExplorer>();
+    private void Awake()
+    {
+        explorer = GetComponent<HistoryMarisoleExplorer>();
+        faceAnimator = GetComponent<HistoryMarisoleFaceAnimator>();
+        Transform visual = transform.Find("Floating Visual");
+        if (visual != null)
+            bodyRenderer = visual.GetComponentInChildren<Renderer>(true);
+    }
+
+    public bool TryGetVisualBounds(out Bounds bounds)
+    {
+        Renderer renderer = faceAnimator != null ? faceAnimator.ActiveRenderer ?? bodyRenderer : bodyRenderer;
+        if (renderer != null && renderer.enabled && renderer.gameObject.activeInHierarchy)
+        {
+            bounds = renderer.bounds;
+            return true;
+        }
+
+        bounds = default;
+        return false;
+    }
 
     public void BeginStationTravel(Transform flightPath)
     {
@@ -39,9 +62,26 @@ public sealed class HistoryMarisoleWelcomeHost : MonoBehaviour
             transform.rotation = Facing(playerHead.position);
     }
 
+    public void FollowPortalCue(Vector3 cue, Vector3 direction)
+    {
+        if (!isActiveAndEnabled || playerHead == null)
+            return;
+
+        followingPortal = true;
+        flight = null;
+        Vector3 side = Vector3.Cross(Vector3.up, direction);
+        Vector3 target = new Vector3(cue.x, playerHead.position.y + 0.08f, cue.z) + side * 0.4f;
+        float distance = Vector3.Distance(transform.position, target);
+        float speed = distance > 2f ? stationCatchUpSpeed : travelSpeed;
+        transform.position = Vector3.MoveTowards(transform.position, target, speed * Time.deltaTime);
+        TurnToward(distance > 0.5f ? target : playerHead.position);
+    }
+
+    public void EndPortalGuidance() => followingPortal = false;
+
     private void Update()
     {
-        if (explorer != null && explorer.isActiveAndEnabled)
+        if (followingPortal || (explorer != null && explorer.isActiveAndEnabled))
             return;
 
         if (flight == null)

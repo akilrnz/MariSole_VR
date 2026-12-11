@@ -16,10 +16,11 @@ public sealed class HistoryMarisoleFloatAnimator : MonoBehaviour
     private void Awake()
     {
         visualParts = new Transform[visualRoot != null ? 1 : transform.childCount];
-        baseLocalPositions = new Vector3[transform.childCount];        baseLocalRotations = new Quaternion[transform.childCount];
+        baseLocalPositions = new Vector3[visualParts.Length];
+        baseLocalRotations = new Quaternion[visualParts.Length];
 
 
-        for (int i = 0; i < transform.childCount; i++)
+        for (int i = 0; i < visualParts.Length; i++)
         {
             visualParts[i] = visualRoot != null ? visualRoot : transform.GetChild(i);
             baseLocalPositions[i] = visualParts[i].localPosition;            baseLocalRotations[i] = visualParts[i].localRotation;

@@ -36,6 +36,7 @@ public sealed class HistoryNarrationController : MonoBehaviour
     private AudioSource audioSource;
     private AudioSource externalAudioSource;
     private Camera playerCamera;
+    private float? narrationPanelSideOffset;
     private HistoryActivityFlowController flowController;
     private bool resumeActivityTimer;
     private bool closeAfterNarration;
@@ -94,19 +95,8 @@ public sealed class HistoryNarrationController : MonoBehaviour
             return;
 
         canvas.transform.localScale = Vector3.one * panelScale;
-        Vector3 forward = playerCamera.transform.forward;
-        forward.y = 0f;
-        if (forward.sqrMagnitude < 0.001f)
-            forward = playerCamera.transform.forward;
-        forward.Normalize();
-
-        canvas.transform.position =
-            playerCamera.transform.position +
-            forward * panelDistance +
-            Vector3.up * panelVerticalOffset;
-        canvas.transform.rotation = Quaternion.LookRotation(
-            canvas.transform.position - playerCamera.transform.position,
-            Vector3.up);
+        narrationPanelSideOffset = HistoryVrUiFactory.PositionFloatingCanvas(
+            canvas, playerCamera, panelDistance, panelVerticalOffset, marisoleHost, narrationPanelSideOffset);
     }
 
     public bool PlayNarration(
@@ -169,9 +159,10 @@ public sealed class HistoryNarrationController : MonoBehaviour
     public bool PlayAudioOnly(
         string id,
         AudioClip clip,
-        AudioSource playbackSource = null)
+        AudioSource playbackSource = null,
+        bool interruptAudioOnly = false)
     {
-        if (State == NarrationState.Playing ||
+        if ((State == NarrationState.Playing && (!audioOnly || !interruptAudioOnly)) ||
             State == NarrationState.WaitingForContinue ||
             clip == null)
             return false;
@@ -190,6 +181,19 @@ public sealed class HistoryNarrationController : MonoBehaviour
         NarrationStarted?.Invoke(narrationId);
         source.Play();
         return true;
+    }
+
+    public bool TryGetPlaybackTime(string id, out float seconds)
+    {
+        AudioSource source = ActiveAudioSource;
+        if (IsPlaying && narrationId == id && source != null && source.isPlaying)
+        {
+            seconds = source.time;
+            return true;
+        }
+
+        seconds = 0f;
+        return false;
     }
 
     public void ContinueNarration()
@@ -314,6 +318,8 @@ public sealed class HistoryNarrationController : MonoBehaviour
 
     private void ShowPanel()
     {
+        // Choose clearance once per cue so face swaps and floating do not move the panel.
+        narrationPanelSideOffset = null;
         panel.SetActive(true);
     }
 

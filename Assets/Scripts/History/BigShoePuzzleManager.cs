@@ -19,6 +19,7 @@ public sealed class BigShoePuzzleManager : MonoBehaviour
         public XRGrabInteractable interactable;
         public Rigidbody body;
         public BigShoePuzzleSlot slot;
+        public Transform authoredParent;
         public Vector3 authoredPosition;
         public Quaternion authoredRotation;
         public Vector3 authoredLocalScale;
@@ -140,6 +141,7 @@ public sealed class BigShoePuzzleManager : MonoBehaviour
                 interactable = interactable,
                 body = body,
                 slot = slot,
+                authoredParent = pieceTransform.parent,
                 authoredPosition = identity.transform.position,
                 authoredRotation = identity.transform.rotation,
                 authoredLocalScale = identity.transform.localScale
@@ -149,6 +151,9 @@ public sealed class BigShoePuzzleManager : MonoBehaviour
             interactable.throwOnDetach = false;
             interactable.forceGravityOnDetach = false;
             interactable.useDynamicAttach = true;
+            interactable.matchAttachRotation = false;
+            interactable.trackRotation = false;
+            interactable.trackScale = false;
             interactable.selectEntered.AddListener(OnPieceSelected);
             interactable.selectExited.AddListener(OnPieceReleased);
         }
@@ -203,8 +208,17 @@ public sealed class BigShoePuzzleManager : MonoBehaviour
             ? args.interactableObject as XRGrabInteractable
             : null;
         PieceEntry entry = FindEntry(selected);
-        if (entry != null)
-            CancelRespawn(entry);
+        if (entry == null)
+            return;
+
+        CancelRespawn(entry);
+        // XR Grab detaches the piece from its scaled parent before firing selectEntered.
+        Transform piece = entry.identity.transform;
+        if (piece.parent != entry.authoredParent)
+        {
+            piece.SetParent(entry.authoredParent, true);
+            piece.localScale = entry.authoredLocalScale;
+        }
     }
 
     private void OnPieceReleased(SelectExitEventArgs args)
@@ -385,8 +399,8 @@ public sealed class BigShoePuzzleManager : MonoBehaviour
     private void UpdateObjective()
     {
         flowController?.SetObjective(
-            "Assemble the Big Shoe pieces in any order.",
-            $"Progress: {CompletedCount}/{entries.Count}",
-            "Grab any piece and place it in its matching slot.");
+            "Match any puzzle piece.",
+            $"{CompletedCount}/{entries.Count}",
+            "Use the matching slot.");
     }
 }
