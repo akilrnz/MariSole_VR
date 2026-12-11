@@ -62,8 +62,10 @@ public sealed class StitchingTableTrayZone : MonoBehaviour
 
     private void OnTriggerExit(Collider other)
     {
+        if (other == null || trayInside == null)
+            return;
         PatternTray tray = other.GetComponentInParent<PatternTray>();
-        if (tray != trayInside)
+        if (tray == null || tray != trayInside)
             return;
 
         trayInside.Released -= OnTrayReleased;

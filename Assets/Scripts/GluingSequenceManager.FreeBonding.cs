@@ -189,7 +189,7 @@ public sealed partial class GluingSequenceManager
             {
                 WorkshopTrayAccessory accessory = upper.Result.FinishedUpper;
                 accessory.gameObject.SetActive(false);
-                accessory.DetachForBondingRetry(workSurface);
+                accessory.DetachForWorkshopRetry(workSurface);
                 freeArchivedUppers.Add((upper, accessory));
             }
             upper.Result = null;

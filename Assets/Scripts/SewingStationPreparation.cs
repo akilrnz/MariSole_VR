@@ -25,6 +25,7 @@ public sealed class SewingStationPreparation : MonoBehaviour
     private Quaternion spoolHomeRotation;
     private bool spoolStepEnabled;
     private bool spoolInstalled;
+    private bool assessmentPaused;
     private float snapStartedAt;
     private Vector3 snapFromPosition;
     private Quaternion snapFromRotation;
@@ -91,6 +92,7 @@ public sealed class SewingStationPreparation : MonoBehaviour
         CacheSpoolComponents();
         spoolStepEnabled = false;
         spoolInstalled = false;
+        assessmentPaused = false;
         if (threadString != null) threadString.SetActive(false);
         if (spool == null) return;
 
@@ -126,7 +128,7 @@ public sealed class SewingStationPreparation : MonoBehaviour
 
     public bool TryInstallSpool()
     {
-        if (!spoolStepEnabled || spoolInstalled || spool == null || spoolPin == null)
+        if (assessmentPaused || !spoolStepEnabled || spoolInstalled || spool == null || spoolPin == null)
             return false;
         if (spoolGrab != null && spoolGrab.isSelected) return false;
         Transform target = SpoolTarget;
@@ -134,6 +136,8 @@ public sealed class SewingStationPreparation : MonoBehaviour
         InstallSpool();
         return true;
     }
+
+    internal void SetAssessmentPaused(bool paused) => assessmentPaused = paused;
 
     public void HideGuides()
     {
@@ -143,8 +147,6 @@ public sealed class SewingStationPreparation : MonoBehaviour
     private void OnSpoolReleased(SelectExitEventArgs args)
     {
         if (TryInstallSpool()) return;
-        if (spoolStepEnabled && spool != null && !args.isCanceled)
-            WorkshopUnguidedAssist.RejectedRelease(spool, spool.position);
         ReturnSpoolToContainer();
     }
 

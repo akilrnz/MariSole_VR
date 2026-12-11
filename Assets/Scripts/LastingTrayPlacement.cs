@@ -184,6 +184,7 @@ public sealed class LastingTrayPlacement : MonoBehaviour
         completed = true;
         StopTrackingTray();
         tray.SnapTo(snapPoint, FindSurface(tray), unlockStitchedUppers: true);
+        LabelDeliveredUppers(tray);
         SetReady(false);
         session.RecordEvent(
             "LastingTrayDelivered",
@@ -193,6 +194,27 @@ public sealed class LastingTrayPlacement : MonoBehaviour
             session.TryCompleteCurrentProcess(
                 true,
                 "The Pattern Tray was delivered to the Lasting Table; lasting is unlocked.");
+        }
+    }
+
+    private static void LabelDeliveredUppers(PatternTray tray)
+    {
+        foreach (WorkshopTrayItemIdentity item in tray.GetComponentsInChildren<WorkshopTrayItemIdentity>(true))
+        {
+            if (item.Stage != WorkshopTrayItemStage.StitchedUpper ||
+                !item.TryGetComponent(out WorkshopTrayAccessory accessory) || !accessory.IsInTray)
+                continue;
+
+            string label = item.ShoeSide switch
+            {
+                WorkshopShoeSide.Left => "Left Stitched Upper",
+                WorkshopShoeSide.Right => "Right Stitched Upper",
+                _ => null
+            };
+            if (label == null) continue;
+            item.gameObject.name = label;
+            if (item.TryGetComponent(out WorkshopItemHoverLabel hover))
+                hover.SetDisplayName(label);
         }
     }
 
@@ -221,6 +243,7 @@ public sealed class LastingTrayPlacement : MonoBehaviour
     internal void StageDeliveredTrayForTest(PatternTray tray)
     {
         tray.SnapTo(snapPoint, FindSurface(tray), unlockStitchedUppers: true);
+        LabelDeliveredUppers(tray);
         SetReady(false);
     }
 #endif

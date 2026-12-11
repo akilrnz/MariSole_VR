@@ -120,6 +120,8 @@ public sealed class WorkshopItemHoverLabelSystem : MonoBehaviour
         else if (name.Contains("shoepolish") || name == "polish") label = "Shoe Polish";
         else if (name.Contains("shoelastdirect") || name == "shoelast") label = "Shoe Last";
         else if (name.Contains("gluedupper") || name.Contains("bondedupper")) label = "Glued Upper";
+        else if (name == "leftstitchedupper") label = "Left Stitched Upper";
+        else if (name == "rightstitchedupper") label = "Right Stitched Upper";
         else if (name.Contains("stitchedupper") || name.Contains("stitchupper")) label = "Stitched Upper";
         else if (name.Contains("lastedshoe")) label = "Lasted Shoe";
         else if (name.Contains("oxfordfinal") || name.Contains("finishedshoe")) label = "Finished Shoe";
@@ -162,6 +164,8 @@ public sealed class WorkshopItemHoverLabel : MonoBehaviour
 
     public bool IsConfiguredFor(WorkshopHoverLabelPresenter labelPresenter) =>
         configured && presenter == labelPresenter;
+
+    internal void SetDisplayName(string itemName) => displayName = itemName;
 
     public void Configure(string itemName, WorkshopHoverLabelPresenter labelPresenter)
     {

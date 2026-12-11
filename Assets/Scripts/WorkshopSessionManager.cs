@@ -566,7 +566,7 @@ public class WorkshopSessionManager : MonoBehaviour
 /// artists can reposition the model/stand without copying coordinates here.
 /// </summary>
 [DisallowMultipleComponent]
-public sealed class LastingWorkflowManager : MonoBehaviour
+public sealed partial class LastingWorkflowManager : MonoBehaviour
 {
     private sealed class StretchPair
     {
@@ -717,6 +717,8 @@ public sealed class LastingWorkflowManager : MonoBehaviour
     private GameObject dryingBarFill;
     private TMP_Text dryingCountdownText;
     private Vector3 dryingBarCenter;
+    private static readonly Quaternion DryingBarRotation = Quaternion.AngleAxis(90f, Vector3.up);
+    private static readonly Vector3 DryingBarFillAxis = DryingBarRotation * Vector3.right;
     private float dryingStartedAt;
     private float nextDryingPanelUpdate;
     private AudioSource dryingTickSource;
@@ -789,6 +791,8 @@ public sealed class LastingWorkflowManager : MonoBehaviour
         // Let all runtime tool bootstraps finish their first-frame setup before
         // replacing the normal sequence with the beginning-of-lasting test state.
         yield return null;
+        if (unguidedPairFittingActive)
+            yield break;
 
         panel ??= CuttingAssessmentPanel.Create();
         if (lastingLeft == null || plainLast == null)
@@ -815,6 +819,7 @@ public sealed class LastingWorkflowManager : MonoBehaviour
     {
         if (session != null)
             session.ProcessChanged -= OnProcessChanged;
+        UnbindUnguidedFitting();
         if (lastingGrab != null)
             lastingGrab.selectExited.RemoveListener(OnLastingReleased);
         if (midsoleGrab != null)
@@ -952,13 +957,14 @@ public sealed class LastingWorkflowManager : MonoBehaviour
         shoe.gameObject.SetActive(false);
     }
 
-    private void BindLastingAssemblyDetails(Transform assembly)
+    private void BindLastingAssemblyDetails(Transform assembly, bool captureNails = true)
     {
         nailPlacementTemplate = FindDescendant(assembly, "NailPlacement");
         pokedNailPlacementTemplate = FindDescendant(assembly, "NailPlacementPokedVisuals");
         pullRoot = FindDescendant(assembly, "PullFromLasting");
         pullPart = null;
-        CaptureAuthoredNailPoses();
+        if (captureNails)
+            CaptureAuthoredNailPoses();
         CapturePullSetup();
     }
 
@@ -966,6 +972,8 @@ public sealed class LastingWorkflowManager : MonoBehaviour
     {
         if (process == WorkshopProcess.Lasting)
             BeginLasting();
+        else
+            UnbindUnguidedFitting();
     }
 
     private void BeginLasting()
@@ -983,6 +991,10 @@ public sealed class LastingWorkflowManager : MonoBehaviour
             Debug.LogError($"Lasting cannot start. Missing {missing}.", this);
             return;
         }
+
+        if (!WorkshopGuidanceMode.IsGuided && session?.UsesPairedShoeHandoff == true &&
+            BeginUnguidedPairFitting())
+            return;
 
         plainLast.gameObject.SetActive(true);
         stage = Stage.WaitingForUpper;
@@ -1005,6 +1017,19 @@ public sealed class LastingWorkflowManager : MonoBehaviour
         if (UnityEngine.InputSystem.Keyboard.current?.f9Key.wasPressedThisFrame == true)
             StartAtHeelPullForTesting();
 #endif
+
+        if (unguidedPairFittingActive)
+        {
+            UpdateUnguidedPairFitting();
+            return;
+        }
+        if (unguidedPreparationActive)
+        {
+            if (unguidedPairMidsoleActive)
+                TryMidsoleProximityGrip();
+            UpdateUnguidedPreparation();
+            return;
+        }
 
         if (stage == Stage.ReadyForDrying || stage == Stage.Drying ||
             stage == Stage.DryingComplete)
@@ -1269,6 +1294,12 @@ public sealed class LastingWorkflowManager : MonoBehaviour
         lastingGrab.enabled = false;
         if (standGuide != null)
             standGuide.SetActive(false);
+        if (workingOnRight && unguidedRightMount?.MidsoleInstalled == true)
+        {
+            session?.RecordEvent("RightLastingStandSnapped", "Continued with the mounted right assembly and its installed midsole.");
+            BeginLastingGlue();
+            return;
+        }
         stage = Stage.WaitingForMidsole;
         panel?.ShowHandoff(
             "PLACE THE MIDSOLE",
@@ -1287,6 +1318,8 @@ public sealed class LastingWorkflowManager : MonoBehaviour
     {
         if (upper != null && stage == Stage.WaitingForUpper && plainLast != null && lastingLeft != null)
         {
+            // This older shortcut deliberately starts at the left midsole.
+            UnbindUnguidedFitting();
             FitUpper(upper, GetRendererBoundsOrDefault(plainLast));
             SnapActiveAssemblyForMidsole();
         }
@@ -1318,6 +1351,14 @@ public sealed class LastingWorkflowManager : MonoBehaviour
             panel?.ShowHandoff("RIGHT LASTING SETUP INCOMPLETE",
                 "The left shoe is finished.",
                 "Check that ShoeLastRight and OxfordLastingRight are in the Workshop scene.");
+            return;
+        }
+
+        if (unguidedRightMount?.IsMounted == true)
+        {
+            AttachActiveLastingGrab(unguidedRightMount.Grab);
+            session?.RecordEvent("RightLastingStarted", "Continued Lasting with the already mounted right upper.");
+            StartRightAssemblyOnStand();
             return;
         }
 
@@ -1407,10 +1448,16 @@ public sealed class LastingWorkflowManager : MonoBehaviour
         installedMidsole = FindDescendant(lastingRight, "Midsole");
         authoredMidsoleSource = null;
         finishedStretchContainer = FindDescendant(lastingRight, "StretchPointsFinished");
-        BindLastingAssemblyDetails(lastingRight);
+        bool alreadyPrepared = unguidedRightMount?.Preparation?.IsReady == true;
+        BindLastingAssemblyDetails(lastingRight, !alreadyPrepared);
         ConfigureFinalShoeReference(finalRightShoeAsset);
         removedUpperRoot = null;
         waitingForStretchRelease = false;
+        if (alreadyPrepared)
+        {
+            ResumeUnguidedPreparedShoe(unguidedRightMount.Preparation);
+            return;
+        }
         SnapActiveAssemblyForMidsole();
     }
 
@@ -1461,7 +1508,7 @@ public sealed class LastingWorkflowManager : MonoBehaviour
 
     private void SetupMidsoleDispenser()
     {
-        if (installedMidsole == null)
+        if (GetMidsoleDispenseTemplate() == null)
         {
             CreateMidsoleSource(); // Reports the missing installed reference.
             return;
@@ -1504,7 +1551,7 @@ public sealed class LastingWorkflowManager : MonoBehaviour
         midsoleDispenser.enabled = true;
         SetBodyStationary(midsoleContainer.gameObject);
         midsoleInteractors = FindObjectsByType<XRBaseInputInteractor>(FindObjectsInactive.Include, FindObjectsSortMode.None);
-        ShowMidsoleGuide();
+        if (!unguidedPairMidsoleActive) ShowMidsoleGuide();
         GuidedToolCue.Show(midsoleContainer, false);
         Debug.Log($"MidsoleContainer ready: {midsoleDispenser.colliders.Count} pickup collider(s).", midsoleContainer);
     }
@@ -1557,13 +1604,19 @@ public sealed class LastingWorkflowManager : MonoBehaviour
             midsoleDispensing = false;
             yield break; // Never take a different object out of the user's hand.
         }
+        Transform template = GetMidsoleDispenseTemplate();
+        if (template == null)
+        {
+            midsoleDispensing = false;
+            yield break;
+        }
         if (midsoleSource != null) Destroy(midsoleSource.gameObject);
-        GameObject clone = Instantiate(installedMidsole.gameObject, installedMidsole.parent);
+        GameObject clone = Instantiate(template.gameObject, template.parent);
         clone.name = "Midsole (Dispensed)";
         midsoleSource = clone.transform;
         midsoleSource.SetParent(null, true);
         clone.SetActive(true);
-        Quaternion rotation = installedMidsole.rotation;
+        Quaternion rotation = template.rotation;
         Transform hand = interactor.GetAttachTransform(midsoleDispenser);
         Vector3 position = hand != null && Vector3.Distance(hand.position, interactor.transform.position) < 0.35f
             ? hand.position : interactor.transform.position;
@@ -1657,6 +1710,11 @@ public sealed class LastingWorkflowManager : MonoBehaviour
 
     private void OnMidsoleReleased(SelectExitEventArgs args)
     {
+        if (unguidedPairMidsoleActive)
+        {
+            QueueUnguidedMidsoleDrop(args);
+            return;
+        }
         if (stage != Stage.WaitingForMidsole || midsoleSource == null || installedMidsole == null)
             return;
 
@@ -1920,18 +1978,7 @@ public sealed class LastingWorkflowManager : MonoBehaviour
         WorkshopNailPickup.PickedUpAny += OnLastingNailPickedUp;
         GuidedToolCue.Hide();
 
-        hammer = FindFirstObjectByType<WorkshopHammerController>(FindObjectsInactive.Include);
-        if (hammer == null)
-        {
-            Transform hammerTransform = FindTransformByNormalizedName("Hammer");
-            if (hammerTransform != null)
-            {
-                XRGrabInteractable grab = hammerTransform.GetComponent<XRGrabInteractable>() ??
-                                          ConfigureGrab(hammerTransform.gameObject);
-                hammer = hammerTransform.gameObject.AddComponent<WorkshopHammerController>();
-                hammer.Configure(grab);
-            }
-        }
+        ResolveLastingHammer();
 
         if (NailTargetCount == 0)
         {
@@ -3685,12 +3732,20 @@ public sealed class LastingWorkflowManager : MonoBehaviour
         authoredNailPoses.Clear();
         pokedNailPoses.Clear();
         lockedNailPoses.Clear();
+        CaptureAuthoredNailPoses(lastingLeft, nailPlacementTemplate, pokedNailPlacementTemplate,
+            authoredNailPoses, pokedNailPoses, lockedNailPoses);
+    }
+
+    private static void CaptureAuthoredNailPoses(Transform assembly, Transform nailPlacementTemplate,
+        Transform pokedNailPlacementTemplate, List<Transform> authoredNailPoses, List<Transform> pokedNailPoses,
+        List<LockedNailPose> lockedNailPoses)
+    {
         if (nailPlacementTemplate == null)
             return;
 
         nailPlacementTemplate.gameObject.SetActive(true);
-        if (lastingLeft != null && nailPlacementTemplate.parent != lastingLeft)
-            nailPlacementTemplate.SetParent(lastingLeft, true);
+        if (assembly != null && nailPlacementTemplate.parent != assembly)
+            nailPlacementTemplate.SetParent(assembly, true);
 
         foreach (Transform child in nailPlacementTemplate)
         {
@@ -3779,6 +3834,9 @@ public sealed class LastingWorkflowManager : MonoBehaviour
     }
 
     private Transform FindAuthoredNailGuideFor(Transform nailVisual)
+        => FindAuthoredNailGuideFor(nailVisual, nailPlacementTemplate);
+
+    private static Transform FindAuthoredNailGuideFor(Transform nailVisual, Transform nailPlacementTemplate)
     {
         if (nailVisual == null || nailPlacementTemplate == null ||
             !TryReadTrailingNumber(nailVisual.name, out int nailNumber))
@@ -3816,13 +3874,16 @@ public sealed class LastingWorkflowManager : MonoBehaviour
     }
 
     private Quaternion AlignNailToLasting(Transform nail)
+        => AlignNailToLasting(nail, lastingLeft);
+
+    private static Quaternion AlignNailToLasting(Transform nail, Transform assembly)
     {
         Bounds local = CalculateLocalRendererBounds(nail);
         Vector3 axis = local.size.x >= local.size.y && local.size.x >= local.size.z
             ? Vector3.right
             : local.size.y >= local.size.z ? Vector3.up : Vector3.forward;
         Vector3 currentWorldAxis = nail.TransformDirection(axis).normalized;
-        Vector3 desired = -lastingLeft.up.normalized;
+        Vector3 desired = -assembly.up.normalized;
         return Quaternion.FromToRotation(currentWorldAxis, desired) * nail.rotation;
     }
 
@@ -3836,8 +3897,10 @@ public sealed class LastingWorkflowManager : MonoBehaviour
             new Color(0.08f, 0.08f, 0.08f, 0.72f));
         dryingBarFill = CreateGuide(
             "Drying Progress Fill",
-            new Bounds(dryingBarCenter - Vector3.right * 0.165f, new Vector3(0.01f, 0.032f, 0.03f)),
+            new Bounds(dryingBarCenter - DryingBarFillAxis * 0.165f, new Vector3(0.01f, 0.032f, 0.03f)),
             new Color(0.1f, 0.75f, 1f, 0.9f));
+        dryingBarBackground.transform.rotation = DryingBarRotation;
+        dryingBarFill.transform.rotation = DryingBarRotation;
 
         GameObject countdownObject = new("Drying Countdown");
         TextMeshPro countdown = countdownObject.AddComponent<TextMeshPro>();
@@ -3894,7 +3957,7 @@ public sealed class LastingWorkflowManager : MonoBehaviour
             return;
         float width = Mathf.Max(0.01f, 0.33f * progress);
         dryingBarFill.transform.localScale = new Vector3(width, 0.032f, 0.03f);
-        dryingBarFill.transform.position = dryingBarCenter + Vector3.right * (-0.165f + width * 0.5f);
+        dryingBarFill.transform.position = dryingBarCenter + DryingBarFillAxis * (-0.165f + width * 0.5f);
         if (dryingCountdownText != null)
         {
             float remaining = Mathf.Max(0f, DryingDuration - (Time.time - dryingStartedAt));
@@ -4307,8 +4370,11 @@ public sealed class LastingWorkflowManager : MonoBehaviour
         Rigidbody body = target.GetComponent<Rigidbody>();
         if (body == null)
             return;
-        body.linearVelocity = Vector3.zero;
-        body.angularVelocity = Vector3.zero;
+        if (!body.isKinematic)
+        {
+            body.linearVelocity = Vector3.zero;
+            body.angularVelocity = Vector3.zero;
+        }
         body.useGravity = false;
         body.isKinematic = true;
     }
@@ -4322,8 +4388,11 @@ public sealed class LastingWorkflowManager : MonoBehaviour
         {
             if (nestedBody.transform == lastingRoot)
                 continue;
-            nestedBody.linearVelocity = Vector3.zero;
-            nestedBody.angularVelocity = Vector3.zero;
+            if (!nestedBody.isKinematic)
+            {
+                nestedBody.linearVelocity = Vector3.zero;
+                nestedBody.angularVelocity = Vector3.zero;
+            }
             nestedBody.useGravity = false;
             nestedBody.isKinematic = true;
             nestedBody.detectCollisions = true;

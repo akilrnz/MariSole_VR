@@ -664,7 +664,7 @@ public sealed class WorkshopTrayAccessory : MonoBehaviour
     public bool IsHeld => grab != null && grab.isSelected;
     public bool CanCollectOnTriggerEnter => !needsPlacementRelease || Time.time - lastPlacementReleaseAt <= 0.20f;
 
-    internal void DetachForBondingRetry(Transform storage)
+    internal void DetachForWorkshopRetry(Transform storage)
     {
         IsInTray = false;
         transform.SetParent(storage, true);
