@@ -10,7 +10,7 @@ using UnityEngine.UI;
 [DisallowMultipleComponent]
 public sealed class HistoryClosingNarration : MonoBehaviour
 {
-    private const string InteractionVoiceId = "History_Explore_NpcInteraction";
+    internal const string InteractionVoiceId = "History_Explore_NpcInteraction";
     private const string StandVoiceId = "History_Explore_Stand";
     private const float StandExitGraceSeconds = 0.5f;
 
@@ -33,6 +33,7 @@ public sealed class HistoryClosingNarration : MonoBehaviour
     private HistoryActivityFlowController activityFlowController;
     private HistoryNarrationController narrationController;
     private HistoryMarisoleWelcomeHost marisoleHost;
+    private HistoryMarisoleTrivia marisoleTrivia;
 
     private Canvas choicesCanvas;
     private GameObject choicesPanel;
@@ -49,12 +50,14 @@ public sealed class HistoryClosingNarration : MonoBehaviour
     private AudioClip standClip;
     private HistoryExplorationStandContent.SubtitleCue[] standSubtitles;
     private List<HistoryExplorationExhibit> explorationExhibits;
+    private List<Renderer> explorationGuideMarkers;
+    private Material explorationGuideMaterial;
     private HistoryExplorationExhibit selectedExhibit;
     private int standPage;
     private float standExitTime = -1f;
     private bool explorationStarted;
     private bool exhibitInteractionsAvailable;
-    private bool waitingForInteractionVoice;
+    private string pendingInteractionVoiceId;
     private Camera playerCamera;
 
     private void Awake()
@@ -62,7 +65,10 @@ public sealed class HistoryClosingNarration : MonoBehaviour
         marisoleHost = marisoleExplorer != null
             ? marisoleExplorer.GetComponent<HistoryMarisoleWelcomeHost>()
             : null;
+        if (marisoleExplorer != null)
+            marisoleTrivia = marisoleExplorer.GetComponent<HistoryMarisoleTrivia>();
         BuildPanels();
+        ConfigureExplorationGuides();
         HideChoices();
         explorationInstructions.SetActive(false);
         HideStandInfo();
@@ -94,6 +100,13 @@ public sealed class HistoryClosingNarration : MonoBehaviour
         StopInteractionVoice();
         HideStandInfo();
         SetStandInteractions(false);
+        SetExplorationGuidesVisible(false);
+    }
+
+    private void OnDestroy()
+    {
+        if (explorationGuideMaterial != null)
+            Destroy(explorationGuideMaterial);
     }
 
     private void LateUpdate()
@@ -140,9 +153,9 @@ public sealed class HistoryClosingNarration : MonoBehaviour
         if (id == StandVoiceId)
             ResetStandPlaybackUi();
 
-        if (id == InteractionVoiceId && waitingForInteractionVoice)
+        if (pendingInteractionVoiceId != null && id == pendingInteractionVoiceId)
         {
-            waitingForInteractionVoice = false;
+            pendingInteractionVoiceId = null;
             ShowChoices();
         }
     }
@@ -150,7 +163,9 @@ public sealed class HistoryClosingNarration : MonoBehaviour
     public void ContinueExploring()
     {
         StopInteractionVoice();
+        simulationPortalRoute?.PausePortalGuidance(resetProgress: true);
         HideChoices();
+        SetExplorationGuidesVisible(true);
         if (!explorationStarted)
         {
             explorationInstructions.SetActive(true);
@@ -187,32 +202,38 @@ public sealed class HistoryClosingNarration : MonoBehaviour
         explorationInstructions.SetActive(false);
         HideStandInfo();
         SetStandInteractions(false);
-        marisoleExplorer?.EndRoaming();
+        SetExplorationGuidesVisible(false);
+        marisoleExplorer?.BeginPortalInteraction();
         simulationPortalRoute?.BeginPortalGuidance(marisoleHost);
         onProceedToSimulation?.Invoke();
     }
 
     internal void ReopenExplorationChoices()
     {
-        if (!isActiveAndEnabled || !explorationStarted || waitingForInteractionVoice ||
+        if (!isActiveAndEnabled || marisoleExplorer == null || !marisoleExplorer.CanOpenChoices || pendingInteractionVoiceId != null ||
             activityFlowController?.CurrentState != HistoryActivityState.Completed ||
             choicesPanel == null || choicesPanel.activeSelf)
             return;
 
+        bool offerTrivia = marisoleExplorer.IsRoaming;
         HideStandInfo();
+        simulationPortalRoute?.PausePortalGuidance();
         marisoleExplorer.PauseForChoices();
         SetStandInteractions(false);
-        waitingForInteractionVoice = true;
-        if (narrationController?.PlayAudioOnly(InteractionVoiceId, interactionVoiceClip, marisoleVoiceSource) != true)
-        {
-            waitingForInteractionVoice = false;
+        SetExplorationGuidesVisible(false);
+        if (offerTrivia)
+            pendingInteractionVoiceId = marisoleTrivia?.PlayRandomTrivia();
+        if (pendingInteractionVoiceId == null &&
+            narrationController?.PlayAudioOnly(InteractionVoiceId, interactionVoiceClip, marisoleVoiceSource) == true)
+            pendingInteractionVoiceId = InteractionVoiceId;
+        if (pendingInteractionVoiceId == null)
             ShowChoices();
-        }
     }
 
     private void StopInteractionVoice()
     {
-        waitingForInteractionVoice = false;
+        marisoleTrivia?.StopTrivia();
+        pendingInteractionVoiceId = null;
         if (narrationController != null && narrationController.IsPlaying &&
             narrationController.CurrentNarrationId == InteractionVoiceId)
             narrationController.StopNarration();
@@ -233,6 +254,52 @@ public sealed class HistoryClosingNarration : MonoBehaviour
                 if (exhibit.Interactable != null)
                     exhibit.Interactable.enabled = false;
         }
+    }
+
+    private void ConfigureExplorationGuides()
+    {
+        explorationGuideMarkers = HistoryExplorationExhibit.FindGuideMarkers(gameObject.scene);
+        foreach (Renderer marker in explorationGuideMarkers)
+        {
+            marker.enabled = false;
+            if (marker.TryGetComponent(out Collider collider))
+                collider.enabled = false;
+            if (explorationGuideMaterial == null && marker.sharedMaterial != null)
+                explorationGuideMaterial = CreateExplorationGuideMaterial(marker.sharedMaterial);
+            if (explorationGuideMaterial != null)
+                marker.sharedMaterial = explorationGuideMaterial;
+            marker.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            marker.receiveShadows = false;
+        }
+    }
+
+    private static Material CreateExplorationGuideMaterial(Material source)
+    {
+        var material = new Material(source) { name = "Exploration Guide Green" };
+        material.SetColor("_BaseColor", new Color(0.14f, 0.92f, 0.25f, 0.25f));
+        material.SetTexture("_BaseMap", null);
+        material.SetFloat("_Surface", 1f);
+        material.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
+        material.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+        material.SetInt("_SrcBlendAlpha", (int)UnityEngine.Rendering.BlendMode.One);
+        material.SetInt("_DstBlendAlpha", (int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+        material.SetInt("_ZWrite", 0);
+        material.SetOverrideTag("RenderType", "Transparent");
+        material.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+        material.DisableKeyword("_ALPHATEST_ON");
+        material.DisableKeyword("_ALPHAPREMULTIPLY_ON");
+        material.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+        return material;
+    }
+
+    private void SetExplorationGuidesVisible(bool visible)
+    {
+        if (explorationGuideMarkers == null)
+            return;
+
+        foreach (Renderer marker in explorationGuideMarkers)
+            if (marker != null)
+                marker.enabled = visible;
     }
 
     private void ShowStandInfo(HistoryExplorationExhibit exhibit)
@@ -428,8 +495,9 @@ public sealed class HistoryClosingNarration : MonoBehaviour
         HistoryVrUiFactory.CreateText(
             explorationInstructions.transform,
             "Exploration Instructions",
-            "Step into an exhibit area, then point at an information sign and press the controller trigger. " +
-            "Select Play Narration to listen. Explore in any order.",
+            "Enter the green guide to hear about an exhibit.\n" +
+            "Point at its information sign and press the controller trigger, then select Play Narration. " +
+            "Explore in any order.",
             30f,
             new Vector2(0f, 35f),
             new Vector2(780f, 180f));

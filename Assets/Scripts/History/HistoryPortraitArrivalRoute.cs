@@ -36,6 +36,20 @@ public sealed class HistoryPortraitArrivalRoute : MonoBehaviour
         BeginGuidance();
     }
 
+    public void PausePortalGuidance(bool resetProgress = false)
+    {
+        if (!guidanceOnly)
+            return;
+
+        guiding = false;
+        arrived = false;
+        portalGuide?.EndPortalGuidance();
+        if (arrows != null)
+            arrows.SetActive(false);
+        if (resetProgress)
+            furthestSegment = 0;
+    }
+
     public void BeginGuidance()
     {
         if (guiding || arrived || !isActiveAndEnabled)

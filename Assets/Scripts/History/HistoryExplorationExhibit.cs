@@ -5,13 +5,13 @@ using UnityEngine.XR.Interaction.Toolkit.Interactables;
 
 internal sealed class HistoryExplorationExhibit
 {
-    private static readonly (string GroupName, int[] Entries)[] Definitions =
+    private static readonly (string GroupName, string GuidePath, int[] Entries)[] Definitions =
     {
-        ("ALTAR OF PORTRAITS", new[] { 5, 4, 3, 2 }),
-        ("WELL", new[] { 1 }),
-        ("SHOE RACKS", new[] { 7, 8 }),
-        ("MARCOS", new[] { 9 }),
-        ("Marikina Giant Shoe", new[] { 14 })
+        ("ALTAR OF PORTRAITS", "AIS_NarrationTrigger", new[] { 5, 4, 3, 2 }),
+        ("WELL", "WIS_NarrationTrigger/triggerpoint", new[] { 1 }),
+        ("SHOE RACKS", "SIS_NarrationTrigger", new[] { 7, 8 }),
+        ("MARCOS", "MIS_NarrationTrigger", new[] { 9 }),
+        ("Marikina Giant Shoe", "MG_NarratonTrigger", new[] { 14 })
     };
 
     private readonly BoxCollider zone;
@@ -36,33 +36,57 @@ internal sealed class HistoryExplorationExhibit
     public static List<HistoryExplorationExhibit> CreateAll(Scene scene)
     {
         var exhibits = new List<HistoryExplorationExhibit>();
-        foreach (GameObject root in scene.GetRootGameObjects())
+        Transform infoStands = FindInfoStands(scene);
+        if (infoStands == null)
         {
-            if (root.name != "Environment")
-                continue;
-
-            Transform infoStands = root.transform.Find("KapitanMoy/INFOSTAND");
-            if (infoStands == null)
-                break;
-
-            foreach (var definition in Definitions)
-            {
-                Transform group = infoStands.Find(definition.GroupName);
-                HistoryExplorationExhibit exhibit = group == null ? null : Create(group, definition.Entries);
-                if (exhibit != null)
-                    exhibits.Add(exhibit);
-                else
-                    Debug.LogWarning($"Free Exploration has no selectable signs for {definition.GroupName}.", infoStands);
-            }
-
+            Debug.LogWarning("Free Exploration could not find Environment/KapitanMoy/INFOSTAND.");
             return exhibits;
         }
 
-        Debug.LogWarning("Free Exploration could not find Environment/KapitanMoy/INFOSTAND.");
+        foreach (var definition in Definitions)
+        {
+            Transform group = infoStands.Find(definition.GroupName);
+            HistoryExplorationExhibit exhibit = group == null
+                ? null
+                : Create(group, definition.Entries, group.Find(definition.GuidePath)?.GetComponent<Renderer>());
+            if (exhibit != null)
+                exhibits.Add(exhibit);
+            else
+                Debug.LogWarning($"Free Exploration has no selectable signs for {definition.GroupName}.", infoStands);
+        }
+
         return exhibits;
     }
 
-    private static HistoryExplorationExhibit Create(Transform group, int[] displayNumbers)
+    public static List<Renderer> FindGuideMarkers(Scene scene)
+    {
+        var markers = new List<Renderer>();
+        Transform infoStands = FindInfoStands(scene);
+        if (infoStands == null)
+            return markers;
+
+        foreach (var definition in Definitions)
+        {
+            Renderer marker = infoStands.Find(definition.GroupName + "/" + definition.GuidePath)?.GetComponent<Renderer>();
+            if (marker != null)
+                markers.Add(marker);
+        }
+
+        return markers;
+    }
+
+    private static Transform FindInfoStands(Scene scene)
+    {
+        foreach (GameObject root in scene.GetRootGameObjects())
+        {
+            if (root.name == "Environment")
+                return root.transform.Find("KapitanMoy/INFOSTAND");
+        }
+
+        return null;
+    }
+
+    private static HistoryExplorationExhibit Create(Transform group, int[] displayNumbers, Renderer guide)
     {
         var entries = new List<HistoryTourStop>();
         var signs = new List<Collider>();
@@ -90,6 +114,8 @@ internal sealed class HistoryExplorationExhibit
         Bounds bounds = signs[0].bounds;
         foreach (Collider sign in signs)
             bounds.Encapsulate(sign.bounds);
+        if (guide != null)
+            bounds.Encapsulate(guide.bounds);
 
         foreach (HistoryNarrationTrigger legacy in group.GetComponentsInChildren<HistoryNarrationTrigger>(true))
         {

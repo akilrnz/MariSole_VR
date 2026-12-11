@@ -12,6 +12,9 @@ using UnityEngine.UI;
 [DisallowMultipleComponent]
 public sealed class HistoryNarrationController : MonoBehaviour
 {
+    private const float SameStationDistance = 0.35f;
+    private const float MarisolePanelClearance = 0.40f;
+
     public enum NarrationState
     {
         Idle,
@@ -36,7 +39,8 @@ public sealed class HistoryNarrationController : MonoBehaviour
     private AudioSource audioSource;
     private AudioSource externalAudioSource;
     private Camera playerCamera;
-    private float? narrationPanelSideOffset;
+    private Vector3? panelStationPosition;
+    private bool panelPositioned;
     private HistoryActivityFlowController flowController;
     private bool resumeActivityTimer;
     private bool closeAfterNarration;
@@ -87,7 +91,13 @@ public sealed class HistoryNarrationController : MonoBehaviour
 
     private void LateUpdate()
     {
-        if (canvas == null || !panel.activeSelf)
+        if (canvas != null && panel.activeSelf && !panelPositioned)
+            PositionNarrationPanel();
+    }
+
+    private void PositionNarrationPanel()
+    {
+        if (panelPositioned)
             return;
 
         playerCamera ??= Camera.main;
@@ -95,8 +105,40 @@ public sealed class HistoryNarrationController : MonoBehaviour
             return;
 
         canvas.transform.localScale = Vector3.one * panelScale;
-        narrationPanelSideOffset = HistoryVrUiFactory.PositionFloatingCanvas(
-            canvas, playerCamera, panelDistance, panelVerticalOffset, marisoleHost, narrationPanelSideOffset);
+        if (marisoleHost == null || !marisoleHost.isActiveAndEnabled)
+        {
+            panelStationPosition = null;
+            HistoryVrUiFactory.PositionFloatingCanvas(canvas, playerCamera, panelDistance, panelVerticalOffset, null);
+        }
+        else
+        {
+            Vector3 station = marisoleHost.transform.position;
+            if (!panelStationPosition.HasValue ||
+                (station - panelStationPosition.Value).sqrMagnitude > SameStationDistance * SameStationDistance)
+            {
+                AnchorBesideMarisole(station);
+                panelStationPosition = station;
+            }
+        }
+
+        panelPositioned = true;
+    }
+
+    private void AnchorBesideMarisole(Vector3 station)
+    {
+        Transform eye = playerCamera.transform;
+        Vector3 towardNpc = Vector3.ProjectOnPlane(station - eye.position, Vector3.up);
+        if (towardNpc.sqrMagnitude < 0.01f)
+            towardNpc = Vector3.Cross(eye.right, Vector3.up);
+        towardNpc.Normalize();
+
+        Vector3 right = Vector3.Cross(Vector3.up, towardNpc);
+        var rect = (RectTransform)canvas.transform;
+        float halfWidth = rect.rect.width * Mathf.Abs(rect.lossyScale.x) * 0.5f;
+        Vector3 position = station + right * (halfWidth + MarisolePanelClearance) +
+            Vector3.up * panelVerticalOffset - towardNpc * 0.12f;
+        Vector3 facing = Vector3.ProjectOnPlane(position - eye.position, Vector3.up);
+        canvas.transform.SetPositionAndRotation(position, Quaternion.LookRotation(facing, Vector3.up));
     }
 
     public bool PlayNarration(
@@ -318,8 +360,9 @@ public sealed class HistoryNarrationController : MonoBehaviour
 
     private void ShowPanel()
     {
-        // Choose clearance once per cue so face swaps and floating do not move the panel.
-        narrationPanelSideOffset = null;
+        // A new cue reuses the world pose until Marisole changes stations.
+        panelPositioned = false;
+        PositionNarrationPanel();
         panel.SetActive(true);
     }
 

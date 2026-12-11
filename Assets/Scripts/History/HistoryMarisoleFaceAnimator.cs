@@ -8,7 +8,9 @@ public sealed class HistoryMarisoleFaceAnimator : MonoBehaviour
     [SerializeField] private Renderer eyesClosedMouthClosed;
     [SerializeField] private Renderer eyesClosedMouthOpen;
     [SerializeField] private Renderer sadExpression;
+    [SerializeField] private Renderer sadMouthOpen;
     [SerializeField] private Renderer amazedExpression;
+    [SerializeField] private Renderer amazedMouthOpen;
 
     [Header("Idle Blink")]
     [SerializeField, Min(0.1f)] private float minimumBlinkInterval = 2.5f;
@@ -20,7 +22,6 @@ public sealed class HistoryMarisoleFaceAnimator : MonoBehaviour
 
     private HistoryMarisoleExplorer explorer;
     private HistoryNarrationController narration;
-    private Renderer[] talkingSequence;
     private bool idle;
     private float nextBlink;
 
@@ -38,19 +39,19 @@ public sealed class HistoryMarisoleFaceAnimator : MonoBehaviour
 
         explorer = GetComponent<HistoryMarisoleExplorer>();
         narration = FindFirstObjectByType<HistoryNarrationController>();
-        talkingSequence = new[]
-        {
-            eyesOpenMouthClosed, eyesOpenMouthOpen
-        };
-        foreach (Renderer state in talkingSequence)
-            state.gameObject.SetActive(state == eyesOpenMouthClosed);
+        eyesOpenMouthClosed.gameObject.SetActive(true);
+        eyesOpenMouthOpen.gameObject.SetActive(false);
         eyesClosedMouthClosed.gameObject.SetActive(false);
         if (eyesClosedMouthOpen != null)
             eyesClosedMouthOpen.gameObject.SetActive(false);
         if (sadExpression != null)
             sadExpression.gameObject.SetActive(false);
+        if (sadMouthOpen != null)
+            sadMouthOpen.gameObject.SetActive(false);
         if (amazedExpression != null)
             amazedExpression.gameObject.SetActive(false);
+        if (amazedMouthOpen != null)
+            amazedMouthOpen.gameObject.SetActive(false);
         ActiveRenderer = eyesOpenMouthClosed;
     }
 
@@ -58,19 +59,25 @@ public sealed class HistoryMarisoleFaceAnimator : MonoBehaviour
 
     private void Update()
     {
+        string narrationId = narration != null ? narration.CurrentNarrationId : null;
+        float elapsed = 0f;
+        bool speaking = narration != null && narration.TryGetPlaybackTime(narrationId, out elapsed);
+        bool mouthOpen = speaking && Mathf.FloorToInt(elapsed / talkingStateDuration) % 2 == 1;
         if (explorer != null && explorer.isActiveAndEnabled)
         {
             idle = false;
-            SetFace(eyesOpenMouthClosed);
+            bool npcVoice = narrationId == HistoryClosingNarration.InteractionVoiceId ||
+                narrationId?.StartsWith(HistoryMarisoleTrivia.NarrationIdPrefix, System.StringComparison.Ordinal) == true;
+            SetFace(npcVoice && mouthOpen ? eyesOpenMouthOpen : eyesOpenMouthClosed);
             return;
         }
 
-        string narrationId = narration != null ? narration.CurrentNarrationId : null;
         // The narration ID remains current through Continue, so expressions hold across pauses.
         Renderer emotion = narrationId switch
         {
-            "History_Welcome_VO02" => sadExpression,
-            "History_Portrait_VO05" or "History_BigShoe_VO08" or "History_Tools_VO11" => amazedExpression,
+            "History_Welcome_VO02" => mouthOpen ? sadMouthOpen ?? sadExpression : sadExpression,
+            "History_Portrait_VO05" or "History_BigShoe_VO08" or "History_Tools_VO11"
+                => mouthOpen ? amazedMouthOpen ?? amazedExpression : amazedExpression,
             _ => null
         };
         if (emotion != null)
@@ -80,11 +87,10 @@ public sealed class HistoryMarisoleFaceAnimator : MonoBehaviour
             return;
         }
 
-        if (narration != null && narration.TryGetPlaybackTime(narrationId, out float elapsed))
+        if (speaking)
         {
             idle = false;
-            int state = Mathf.FloorToInt(elapsed / talkingStateDuration) % talkingSequence.Length;
-            SetFace(talkingSequence[state]);
+            SetFace(mouthOpen ? eyesOpenMouthOpen : eyesOpenMouthClosed);
             return;
         }
 

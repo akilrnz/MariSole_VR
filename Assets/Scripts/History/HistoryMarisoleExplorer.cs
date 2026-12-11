@@ -1,4 +1,4 @@
-using System;
+using TMPro;
 using UnityEngine;
 using UnityEngine.XR.Interaction.Toolkit;
 using UnityEngine.XR.Interaction.Toolkit.Interactables;
@@ -15,14 +15,22 @@ public sealed class HistoryMarisoleExplorer : MonoBehaviour
     [SerializeField, Min(0.1f)] private float speed = 0.65f;
     [SerializeField, Min(0f)] private float stopDuration = 1.1f;
 
+    private const float StopForPlayerDistance = 2f;
+    private const float ResumeRoamingDistance = 2.35f;
+    private const float TriviaHintScale = 0.001f;
+
     private XRSimpleInteractable interactable;
     private int nextPoint;
     private int travelDirection = 1;
     private float waitUntil;
     private bool roaming;
+    private bool guidingToPortal;
+    private bool nearPlayer;
+    private RectTransform triviaHint;
+    private Camera hintCamera;
 
     public bool IsRoaming => roaming && isActiveAndEnabled;
-    public event Action<bool> RoamingChanged;
+    public bool CanOpenChoices => isActiveAndEnabled && (roaming || guidingToPortal);
 
     private void Awake() => interactable = GetComponent<XRSimpleInteractable>();
 
@@ -43,6 +51,7 @@ public sealed class HistoryMarisoleExplorer : MonoBehaviour
 
     private void OnDisable()
     {
+        guidingToPortal = false;
         SetRoaming(false);
         if (interactable != null)
         {
@@ -54,6 +63,12 @@ public sealed class HistoryMarisoleExplorer : MonoBehaviour
             selectionCollider.enabled = false;
     }
 
+    private void OnDestroy()
+    {
+        if (triviaHint != null)
+            Destroy(triviaHint.gameObject);
+    }
+
     public void BeginRoaming()
     {
         if (waypoints == null || waypoints.Length < 2 || playerHead == null || choices == null)
@@ -63,12 +78,24 @@ public sealed class HistoryMarisoleExplorer : MonoBehaviour
         }
 
         gameObject.SetActive(true);
+        guidingToPortal = false;
         enabled = true;
         waitUntil = Time.time + stopDuration;
         SetRoaming(true);
     }
 
-    public void PauseForChoices() => SetRoaming(false);
+    public void BeginPortalInteraction()
+    {
+        guidingToPortal = true;
+        enabled = true;
+        SetRoaming(false);
+    }
+
+    public void PauseForChoices()
+    {
+        guidingToPortal = false;
+        SetRoaming(false);
+    }
 
     public void EndRoaming()
     {
@@ -78,22 +105,35 @@ public sealed class HistoryMarisoleExplorer : MonoBehaviour
 
     private void SetRoaming(bool value)
     {
-        if (roaming == value)
-            return;
-
         roaming = value;
-        RoamingChanged?.Invoke(value);
+        if (!value)
+        {
+            nearPlayer = false;
+            if (triviaHint != null)
+                triviaHint.gameObject.SetActive(false);
+        }
     }
 
     private void HandleSelected(SelectEnterEventArgs _)
     {
-        if (roaming)
-            choices.ReopenExplorationChoices();
+        if (CanOpenChoices)
+            choices?.ReopenExplorationChoices();
     }
 
     private void Update()
     {
+        if (guidingToPortal || playerHead == null)
+            return;
+
         if (!roaming)
+        {
+            TurnToward(playerHead.position);
+            return;
+        }
+
+        float range = nearPlayer ? ResumeRoamingDistance : StopForPlayerDistance;
+        nearPlayer = (playerHead.position - transform.position).sqrMagnitude <= range * range;
+        if (nearPlayer)
         {
             TurnToward(playerHead.position);
             return;
@@ -115,6 +155,42 @@ public sealed class HistoryMarisoleExplorer : MonoBehaviour
 
         nextPoint += travelDirection;
         waitUntil = Time.time + stopDuration;
+    }
+
+    private void LateUpdate()
+    {
+        if (!IsRoaming || !nearPlayer)
+        {
+            if (triviaHint != null)
+                triviaHint.gameObject.SetActive(false);
+            return;
+        }
+
+        hintCamera ??= playerHead.GetComponent<Camera>() ?? Camera.main;
+        if (hintCamera == null)
+            return;
+
+        if (triviaHint == null)
+            BuildTriviaHint();
+
+        Transform eye = hintCamera.transform;
+        Vector3 corner = hintCamera.ViewportToWorldPoint(new Vector3(0.94f, 0.12f, 1.2f));
+        Vector3 inset = eye.right * (triviaHint.rect.width * TriviaHintScale * 0.5f);
+        triviaHint.SetPositionAndRotation(corner - inset, eye.rotation);
+        triviaHint.gameObject.SetActive(true);
+    }
+
+    private void BuildTriviaHint()
+    {
+        var hint = new GameObject("Marisole Trivia Hint", typeof(RectTransform), typeof(Canvas));
+        hint.GetComponent<Canvas>().renderMode = RenderMode.WorldSpace;
+        triviaHint = hint.GetComponent<RectTransform>();
+        triviaHint.sizeDelta = new Vector2(700f, 64f);
+        triviaHint.localScale = Vector3.one * TriviaHintScale;
+        var text = HistoryVrUiFactory.CreateText(triviaHint, "Trivia Hint Text",
+            "Select Marisole to hear a random trivia fact.", 30f, Vector2.zero, triviaHint.sizeDelta);
+        text.alignment = TextAlignmentOptions.MidlineRight;
+        text.raycastTarget = false;
     }
 
     private void TurnToward(Vector3 position)

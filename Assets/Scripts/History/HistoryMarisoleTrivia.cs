@@ -5,6 +5,8 @@ using UnityEngine;
 [DisallowMultipleComponent]
 public sealed class HistoryMarisoleTrivia : MonoBehaviour
 {
+    internal const string NarrationIdPrefix = "History_Explore_Trivia_";
+
     [System.Serializable]
     private struct TriviaLine
     {
@@ -12,37 +14,28 @@ public sealed class HistoryMarisoleTrivia : MonoBehaviour
         [TextArea] public string caption;
     }
 
-    [SerializeField] private HistoryMarisoleExplorer explorer;
     [SerializeField] private HistoryNarrationController narration;
     [SerializeField] private AudioSource voiceSource;
     [SerializeField] private Transform playerHead;
     [SerializeField] private GameObject speechCloud;
     [SerializeField] private TMP_Text caption;
     [SerializeField] private TriviaLine[] trivia;
-    [SerializeField, Min(0f)] private float openingDelay = 2f;
-    [SerializeField, Min(0f)] private float gapSeconds = 10f;
-
-    private int nextLine;
-    private float secondsRemaining;
+    private int lastLine = -1;
     private string playingId;
 
     private void Awake()
     {
-        secondsRemaining = openingDelay;
         speechCloud.SetActive(false);
     }
 
     private void OnEnable()
     {
-        explorer.RoamingChanged += HandleRoamingChanged;
         narration.NarrationFinished += HandleNarrationFinished;
         narration.NarrationStarted += HandleNarrationStarted;
     }
 
     private void OnDisable()
     {
-        if (explorer != null)
-            explorer.RoamingChanged -= HandleRoamingChanged;
         if (narration != null)
         {
             narration.NarrationFinished -= HandleNarrationFinished;
@@ -51,24 +44,35 @@ public sealed class HistoryMarisoleTrivia : MonoBehaviour
         StopTrivia();
     }
 
-    private void Update()
+    public string PlayRandomTrivia()
     {
-        if (!explorer.IsRoaming || playingId != null || nextLine >= trivia.Length)
-            return;
+        if (!isActiveAndEnabled || playingId != null)
+            return null;
 
-        secondsRemaining -= Time.unscaledDeltaTime;
-        if (secondsRemaining > 0f)
-            return;
+        int selected = -1;
+        int choices = 0;
+        for (int i = 0; i < trivia.Length; i++)
+        {
+            if (i != lastLine && trivia[i].clip != null && Random.Range(0, ++choices) == 0)
+                selected = i;
+        }
 
-        TriviaLine line = trivia[nextLine];
-        string id = $"History_Explore_Trivia_{nextLine + 1}";
+        if (selected < 0)
+            selected = lastLine;
+        if (selected < 0)
+            return null;
+
+        TriviaLine line = trivia[selected];
+        string id = NarrationIdPrefix + (selected + 1);
         if (!narration.PlayAudioOnly(id, line.clip, voiceSource))
-            return;
+            return null;
 
+        lastLine = selected;
         playingId = id;
         caption.text = line.caption;
         PositionCloud();
         speechCloud.SetActive(true);
+        return id;
     }
 
     private void LateUpdate()
@@ -90,12 +94,6 @@ public sealed class HistoryMarisoleTrivia : MonoBehaviour
             position, Quaternion.LookRotation(viewDirection, Vector3.up));
     }
 
-    private void HandleRoamingChanged(bool roaming)
-    {
-        if (!roaming)
-            StopTrivia();
-    }
-
     private void HandleNarrationStarted(string id)
     {
         if (playingId != null && id != playingId)
@@ -109,11 +107,9 @@ public sealed class HistoryMarisoleTrivia : MonoBehaviour
 
         playingId = null;
         speechCloud.SetActive(false);
-        nextLine++;
-        secondsRemaining = gapSeconds;
     }
 
-    private void StopTrivia()
+    public void StopTrivia()
     {
         if (playingId == null)
             return;
@@ -122,7 +118,6 @@ public sealed class HistoryMarisoleTrivia : MonoBehaviour
             narration.StopNarration();
 
         playingId = null;
-        secondsRemaining = openingDelay;
         if (speechCloud != null)
             speechCloud.SetActive(false);
     }
