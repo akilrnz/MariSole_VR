@@ -1,0 +1,9 @@
+Music credit
+
+"Laid Back Guitars" by Kevin MacLeod (incompetech.com)
+Licensed under Creative Commons Attribution 4.0 International (CC BY 4.0).
+https://creativecommons.org/licenses/by/4.0/
+Source: https://incompetech.com/music/royalty-free/index.html?Search=Search&isrc=USUAN1100181
+
+Audio is unedited. In-game playback loops at AudioSource volume 0.06.
+A music credit is displayed on the workshop shoe-selection board.
