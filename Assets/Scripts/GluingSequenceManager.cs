@@ -43,8 +43,8 @@ public sealed class GluingSequenceManager : MonoBehaviour
     private float completedGlueCoverageTotal;
     private int completedGlueZoneCount;
     private int activeUpperBatchIndex;
-    private BoxCollider upperSetAsideZone;
-    private Renderer upperSetAsideGuide;
+    private Transform upperSetAsideZone;
+    private Bounds upperSetAsideBounds;
     private Vector3 upperSetAsideRestPoint;
     private Quaternion upperSetAsideRestRotation;
     private WorkshopTrayAccessory pendingSetAsideUpper;
@@ -288,8 +288,7 @@ public sealed class GluingSequenceManager : MonoBehaviour
     {
         slots.Clear();
         Transform editableGuides = ResolveSelectedShoeGuideRoot();
-        if (editableGuides != null)
-            editableGuides.gameObject.SetActive(false);
+        SetGuideChildrenVisible(editableGuides, false);
 
         Transform oldRoot = workSurface.Find("Runtime Pattern Placement Slots");
         if (oldRoot != null)
@@ -566,6 +565,7 @@ public sealed class GluingSequenceManager : MonoBehaviour
             !string.Equals(piece.PatternId, slot.ExpectedPatternId,
                 StringComparison.OrdinalIgnoreCase))
         {
+            WorkshopUnguidedAssist.RejectedRelease(piece.transform, slot.transform.position, slot.PlacementGuide);
             session?.RecordEvent(
                 "GluingSequenceViolation",
                 $"Expected {requiredPiece.PatternId}, received {piece.PatternId}.");
@@ -762,8 +762,17 @@ public sealed class GluingSequenceManager : MonoBehaviour
         Transform preview = workSurface != null
             ? workSurface.Find(EditableGuideRootName)
             : null;
-        if (preview != null)
-            preview.gameObject.SetActive(visible);
+        SetGuideChildrenVisible(preview, visible);
+    }
+
+    private static void SetGuideChildrenVisible(Transform root, bool visible)
+    {
+        if (root == null) return;
+        foreach (Transform child in root)
+            child.gameObject.SetActive(visible);
+        // Keep the container active so the existing FinishedBondZone can be
+        // shown on its own without exposing the pattern previews.
+        root.gameObject.SetActive(true);
     }
 
     private IEnumerator AdvanceToNextGlueStageAfterDelay()
@@ -876,6 +885,7 @@ public sealed class GluingSequenceManager : MonoBehaviour
 
         if (!IsInsideAssemblyTarget(piece))
         {
+            WorkshopUnguidedAssist.RejectedRelease(piece.transform, piece.transform.position);
             if (assemblyGuide != null)
                 GluingPatternSlot.SetGuideColor(
                     assemblyGuide,
@@ -1049,6 +1059,7 @@ public sealed class GluingSequenceManager : MonoBehaviour
         GluingPatternSlot.SetGuideColor(
             assemblyGuide,
             new Color(0.10f, 0.75f, 1f, 0.38f));
+        WorkshopUnguidedAssist.SetGuide(assemblyGuide, true);
     }
 
     private bool IsInsideAssemblyTarget(CutPatternPiece piece)
@@ -1486,37 +1497,39 @@ public sealed class GluingSequenceManager : MonoBehaviour
             return;
         }
 
-        Transform authoredZone = assemblySurface.Find($"{EditableGuideRootName}/FinishedBondZone");
-        Vector3 footprint = new(0.42f, 0.16f, 0.34f);
-        upperSetAsideRestPoint = assemblySurface.position + assemblySurface.right * 0.48f;
-        upperSetAsideRestRotation = completedUpper.transform.rotation;
-        if (TryGetZoneBounds(authoredZone, out Bounds zoneBounds))
+        Transform selectedGuides = ResolveSelectedShoeGuideRoot();
+        Transform authoredZone = selectedGuides?.Find("FinishedBondZone") ??
+            assemblySurface.Find($"{EditableGuideRootName}/FinishedBondZone") ??
+            Array.Find(assemblySurface.GetComponentsInChildren<Transform>(true),
+                child => child.name.Equals("FinishedBondZone", StringComparison.OrdinalIgnoreCase));
+        if (authoredZone == null ||
+            (!authoredZone.TryGetComponent(out MeshFilter _) && !authoredZone.TryGetComponent(out BoxCollider _)))
         {
-            upperSetAsideRestPoint = assemblySurface.TransformPoint(
-                new Vector3(zoneBounds.center.x, zoneBounds.max.y, zoneBounds.center.z));
-            Vector3 surfaceScale = assemblySurface.lossyScale;
-            footprint.x = zoneBounds.size.x * Mathf.Abs(surfaceScale.x);
-            footprint.z = zoneBounds.size.z * Mathf.Abs(surfaceScale.z);
+            FailAssemblyStep("FinishedBondZone is missing a placement mesh or BoxCollider.");
+            return;
         }
-
-        GameObject zoneObject = new("First Glued Upper Set Aside Zone");
-        zoneObject.transform.SetPositionAndRotation(upperSetAsideRestPoint, assemblySurface.rotation);
-        upperSetAsideZone = zoneObject.AddComponent<BoxCollider>();
-        upperSetAsideZone.isTrigger = true;
-        upperSetAsideZone.center = Vector3.up * 0.07f;
-        upperSetAsideZone.size = footprint;
-        GameObject guideObject = GameObject.CreatePrimitive(PrimitiveType.Cube);
-        guideObject.name = "Finished Upper Placement Guide";
-        guideObject.transform.SetParent(zoneObject.transform, false);
-        guideObject.transform.localPosition = Vector3.up * 0.004f;
-        guideObject.transform.localScale = new Vector3(footprint.x, 0.004f, footprint.z);
-        Collider guideCollider = guideObject.GetComponent<Collider>();
-        guideCollider.enabled = false;
-        Destroy(guideCollider);
-        upperSetAsideGuide = guideObject.GetComponent<Renderer>();
-        GluingPatternSlot.SetGuideColor(
-            upperSetAsideGuide,
-            new Color(0.10f, 1f, 0.28f, 0.45f));
+        Mesh mesh = authoredZone.GetComponent<MeshFilter>()?.sharedMesh;
+        BoxCollider authoredCollider = authoredZone.GetComponent<BoxCollider>();
+        Bounds surface = mesh != null ? mesh.bounds : authoredCollider != null
+            ? new Bounds(authoredCollider.center, authoredCollider.size) : default;
+        if (surface.size.x <= 0f || surface.size.z <= 0f)
+        {
+            FailAssemblyStep("FinishedBondZone does not have a usable placement footprint.");
+            return;
+        }
+        upperSetAsideZone = authoredZone;
+        upperSetAsideRestRotation = completedUpper.transform.rotation;
+        float surfaceY = surface.max.y;
+        upperSetAsideRestPoint = authoredZone.TransformPoint(new Vector3(surface.center.x, surfaceY, surface.center.z));
+        float inverseY = 1f / Mathf.Max(0.0001f, authoredZone.TransformVector(Vector3.up).magnitude);
+        upperSetAsideBounds = surface;
+        Vector3 min = surface.min;
+        Vector3 max = surface.max;
+        min.y = surfaceY - 0.02f * inverseY;
+        max.y = surfaceY + 0.18f * inverseY;
+        upperSetAsideBounds.SetMinMax(min, max);
+        authoredZone.gameObject.SetActive(true);
+        WorkshopUnguidedAssist.SetGuide(authoredZone.gameObject, true);
 
         pendingSetAsideUpper = accessory;
         pendingSetAsideUpper.Released -= OnSetAsideUpperReleased;
@@ -1546,31 +1559,31 @@ public sealed class GluingSequenceManager : MonoBehaviour
         }
 
         GameObject firstUpper = accessory.gameObject;
-        bool inside = FitsInsideSetAsideZone(firstUpper.transform);
+        bool inside = IsUpperReleasedOverSetAsideZone(firstUpper.transform);
         if (inside)
         {
             Vector3 releasePosition = firstUpper.transform.position;
             Quaternion releaseRotation = firstUpper.transform.rotation;
-            SnapUpperToSetAside(firstUpper);
+            SnapUpperToSetAside(accessory);
             inside = FitsInsideSetAsideZone(firstUpper.transform);
+            if (!inside)
+            {
+                // The Oxford footprint can fit better lengthwise than it
+                // does in the orientation of the bonding layout.
+                SnapUpperToSetAside(accessory, 90f);
+                inside = FitsInsideSetAsideZone(firstUpper.transform);
+            }
             if (!inside)
                 firstUpper.transform.SetPositionAndRotation(releasePosition, releaseRotation);
         }
 
         if (!inside)
         {
-            GluingPatternSlot.SetGuideColor(
-                upperSetAsideGuide,
-                new Color(1f, 0.18f, 0.12f, 0.55f));
+            WorkshopUnguidedAssist.RejectedRelease(accessory.transform, accessory.transform.position);
             assistantPanel?.ShowHandoff(
                 "PLACE THE UPPER IN THE GREEN ZONE",
                 "The first upper is not yet in its set-aside area.",
-                "Keep the entire upper inside the highlighted zone before releasing Grip.");
-            yield return new WaitForSeconds(0.45f);
-            if (upperSetAsideGuide != null)
-                GluingPatternSlot.SetGuideColor(
-                    upperSetAsideGuide,
-                    new Color(0.10f, 1f, 0.28f, 0.45f));
+                "Release the upper over the green FinishedBondZone to snap it into place.");
             pendingAssemblyAdvance = null;
             yield break;
         }
@@ -1599,8 +1612,8 @@ public sealed class GluingSequenceManager : MonoBehaviour
 
     private bool FitsInsideSetAsideZone(Transform upper)
     {
-        Bounds zone = new(upperSetAsideZone.center, upperSetAsideZone.size);
-        Matrix4x4 worldToZone = upperSetAsideZone.transform.worldToLocalMatrix;
+        Bounds zone = upperSetAsideBounds;
+        Matrix4x4 worldToZone = upperSetAsideZone.worldToLocalMatrix;
         bool hasVisibleMesh = false;
         float bottom = float.PositiveInfinity;
         float top = float.NegativeInfinity;
@@ -1630,19 +1643,32 @@ public sealed class GluingSequenceManager : MonoBehaviour
         return hasVisibleMesh && bottom <= zone.max.y && top >= zone.min.y;
     }
 
-    private void SnapUpperToSetAside(GameObject upper)
+    private bool IsUpperReleasedOverSetAsideZone(Transform upper)
     {
-        if (upper == null || upperSetAsideZone == null)
+        if (!TryGetRendererBounds(upper, out Bounds bounds)) return false;
+        Vector3 local = upperSetAsideZone.InverseTransformPoint(bounds.center);
+        Bounds zone = upperSetAsideBounds;
+        return local.x >= zone.min.x && local.x <= zone.max.x &&
+               local.z >= zone.min.z && local.z <= zone.max.z &&
+               local.y >= zone.min.y && local.y <= zone.max.y;
+    }
+
+    private void SnapUpperToSetAside(WorkshopTrayAccessory accessory, float yaw = 0f)
+    {
+        if (accessory == null || upperSetAsideZone == null)
             return;
-        upper.transform.SetPositionAndRotation(
-            upperSetAsideRestPoint,
-            upperSetAsideRestRotation);
-        if (!TryGetRendererBounds(upper.transform, out Bounds bounds))
-            return;
-        Vector3 up = assemblySurface.up;
-        upper.transform.position += Vector3.ProjectOnPlane(
-            upperSetAsideRestPoint - bounds.center, up) +
-            up * (Vector3.Dot(up, upperSetAsideRestPoint - bounds.min) + 0.004f);
+        accessory.transform.SetPositionAndRotation(upperSetAsideRestPoint, upperSetAsideRestRotation);
+        accessory.LayFlatOnSurface(upperSetAsideZone, upperSetAsideRestPoint, yaw);
+        if (accessory.TryGetComponent(out Rigidbody body))
+        {
+            if (!body.isKinematic)
+            {
+                body.linearVelocity = Vector3.zero;
+                body.angularVelocity = Vector3.zero;
+            }
+            body.isKinematic = true;
+            body.useGravity = false;
+        }
     }
 
     private void ClearUpperSetAsideZone()
@@ -1650,15 +1676,11 @@ public sealed class GluingSequenceManager : MonoBehaviour
         if (pendingSetAsideUpper != null)
             pendingSetAsideUpper.Released -= OnSetAsideUpperReleased;
         pendingSetAsideUpper = null;
-        upperSetAsideGuide = null;
         if (upperSetAsideZone == null)
             return;
-        GameObject zoneObject = upperSetAsideZone.gameObject;
+        WorkshopUnguidedAssist.SetGuide(upperSetAsideZone.gameObject, false);
+        upperSetAsideZone.gameObject.SetActive(false);
         upperSetAsideZone = null;
-        if (Application.isPlaying)
-            Destroy(zoneObject);
-        else
-            DestroyImmediate(zoneObject);
     }
 
     private void FailAssemblyStep(string reason)

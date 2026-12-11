@@ -21,12 +21,16 @@ public sealed class PatternTray : MonoBehaviour
     private float occupiedStackHeight;
     private bool hasProductionUpperTrayRotation;
     private bool deliveryArmed;
+    private bool collectionCueArmed;
+    private bool allowStitchedUpperRemoval;
+    private bool holdLastedShoesForDelivery;
     private Quaternion productionUpperTrayRotation;
 
     public int PieceCount => pieces.Count;
     public int ExpectedPieceCount => expectedPieceCount;
     public bool AllCollected => expectedPieceCount > 0 && pieces.Count >= expectedPieceCount;
     public bool IsHeld => grab != null && grab.isSelected;
+    internal bool NeedsDelivery => deliveryArmed;
     public bool HasBeenPickedUpForDelivery { get; private set; }
 
     public bool ContainsItem(
@@ -93,6 +97,8 @@ public sealed class PatternTray : MonoBehaviour
         pieces.Clear();
         occupiedStackHeight = 0f;
         deliveryArmed = false;
+        collectionCueArmed = false;
+        allowStitchedUpperRemoval = false;
         HasBeenPickedUpForDelivery = false;
         PieceCountChanged?.Invoke(0, expectedPieceCount);
     }
@@ -123,30 +129,28 @@ public sealed class PatternTray : MonoBehaviour
         bool isProductionUpper = identity != null &&
             (identity.Stage == WorkshopTrayItemStage.GluedUpper ||
              identity.Stage == WorkshopTrayItemStage.StitchedUpper);
-        Vector3 placement = isProductionUpper
-            ? CalculateProductionItemPosition()
+        bool isLastedShoe = identity != null && identity.Stage == WorkshopTrayItemStage.LastedShoe;
+        bool isShoe = isLastedShoe || (identity != null && identity.Stage == WorkshopTrayItemStage.FinishedShoe);
+        Vector3 placement = isShoe ? CalculateLastedShoePosition(identity.ShoeSide) : isProductionUpper
+            ? CalculateProductionItemPosition(accessory, identity.Stage)
             : CalculateAccessoryPosition(accessories.Count - 1);
-        accessory.PlaceInTray(transform, placement);
-        if (isProductionUpper && identity.Stage == WorkshopTrayItemStage.GluedUpper)
-        {
-            productionUpperTrayRotation = accessory.transform.rotation;
-            hasProductionUpperTrayRotation = true;
-        }
-        else if (isProductionUpper &&
-                 identity.Stage == WorkshopTrayItemStage.StitchedUpper &&
-                 hasProductionUpperTrayRotation)
+        accessory.PlaceInTray(transform, placement, allowStitchedUpperRemoval);
+        accessory.SetLastedShoeDeliveryLock(holdLastedShoesForDelivery);
+        if (isProductionUpper && identity.Stage == WorkshopTrayItemStage.StitchedUpper &&
+            hasProductionUpperTrayRotation)
         {
             accessory.MatchTrayPose(
                 transform,
                 placement,
-                productionUpperTrayRotation);
+                transform.rotation * productionUpperTrayRotation);
+        }
+        if (isProductionUpper) TryTurnUpperToFit(accessory, placement);
+        if (isProductionUpper && identity.Stage == WorkshopTrayItemStage.GluedUpper)
+        {
+            productionUpperTrayRotation = Quaternion.Inverse(transform.rotation) * accessory.transform.rotation;
+            hasProductionUpperTrayRotation = true;
         }
         KeepInsideCollectionZone(accessory.transform);
-        if (isProductionUpper)
-            occupiedStackHeight += Mathf.Clamp(
-                GetProjectedThickness(accessory.transform, transform.up) + 0.004f,
-                0.008f,
-                0.045f);
 
         if (identity != null && identity.Stage == WorkshopTrayItemStage.GluedUpper)
         {
@@ -154,6 +158,9 @@ public sealed class PatternTray : MonoBehaviour
                 "BondedUpperPlacedInTray",
                 $"The {identity.ShoeSide} glued upper was placed in the PatternTray.");
         }
+        if (isLastedShoe)
+            WorkshopSessionManager.Instance?.RecordEvent("LastedShoeParkedInTray",
+                $"The {identity.ShoeSide} lasted shoe was placed in the Pattern Tray.");
         if (identity != null)
             ProductionItemAccepted?.Invoke(identity);
     }
@@ -161,9 +168,25 @@ public sealed class PatternTray : MonoBehaviour
     public void PrepareForNextDelivery()
     {
         deliveryArmed = true;
+        collectionCueArmed = false;
         HasBeenPickedUpForDelivery = false;
         if (grab != null)
             grab.enabled = true;
+        if (!IsHeld) GuidedToolCue.Show(transform, false);
+    }
+
+    public void ShowCollectionCue()
+    {
+        collectionCueArmed = true;
+        if (!IsHeld) GuidedToolCue.Show(transform, false);
+    }
+
+    public void HoldLastedShoesForDelivery(bool locked)
+    {
+        holdLastedShoesForDelivery = locked;
+        foreach (WorkshopTrayAccessory accessory in accessories)
+            if (accessory != null && accessory.IsInTray)
+                accessory.SetLastedShoeDeliveryLock(locked);
     }
 
     private void EnsureInteractable()
@@ -245,16 +268,36 @@ public sealed class PatternTray : MonoBehaviour
         return transform.InverseTransformPoint(stackedWorld);
     }
 
-    private Vector3 CalculateProductionItemPosition()
+    private Vector3 CalculateProductionItemPosition(WorkshopTrayAccessory incoming, WorkshopTrayItemStage stage)
     {
+        float stack = 0f;
+        foreach (WorkshopTrayAccessory item in accessories)
+            if (item != null && item != incoming && item.IsInTray &&
+                item.TryGetComponent(out WorkshopTrayItemIdentity identity) && identity.Stage == stage)
+                stack += GetProjectedThickness(item.transform, transform.up) + 0.003f;
+
         if (collectionTrigger == null)
-            return transform.position + transform.up * (0.01f + occupiedStackHeight);
+            return transform.position + transform.up * (0.01f + stack);
         Vector3 zoneSurfaceLocal = collectionTrigger.center -
             Vector3.up * (collectionTrigger.size.y * 0.5f);
         Vector3 zoneSurfaceWorld = collectionTrigger.transform.TransformPoint(zoneSurfaceLocal);
         // Completed uppers stack at the centre. This guarantees their centres
         // cannot drift outside the authored Piece Collection Zone.
-        return zoneSurfaceWorld + transform.up * (0.006f + occupiedStackHeight);
+        return zoneSurfaceWorld + transform.up * (0.006f + stack);
+    }
+
+    private Vector3 CalculateLastedShoePosition(WorkshopShoeSide side)
+    {
+        float sign = side == WorkshopShoeSide.Left ? -1f : side == WorkshopShoeSide.Right ? 1f : 0f;
+        if (collectionTrigger == null)
+            return transform.position + transform.right * (sign * 0.13f) + transform.up * 0.03f;
+
+        Vector3 surface = collectionTrigger.transform.TransformPoint(
+            collectionTrigger.center - Vector3.up * (collectionTrigger.size.y * 0.5f));
+        Vector3 right = transform.right;
+        Vector3 extents = collectionTrigger.bounds.extents;
+        float halfWidth = Vector3.Dot(extents, new Vector3(Mathf.Abs(right.x), Mathf.Abs(right.y), Mathf.Abs(right.z)));
+        return surface + right * (sign * halfWidth * 0.48f) + transform.up * 0.006f;
     }
 
     private static float GetProjectedThickness(Transform root, Vector3 axis)
@@ -263,6 +306,7 @@ public sealed class PatternTray : MonoBehaviour
         float maximum = float.NegativeInfinity;
         foreach (Renderer renderer in root.GetComponentsInChildren<Renderer>(true))
         {
+            if (!IsVisibleTrayRenderer(renderer)) continue;
             Bounds bounds = renderer.bounds;
             float center = Vector3.Dot(bounds.center, axis);
             float radius = Mathf.Abs(axis.x) * bounds.extents.x +
@@ -276,16 +320,8 @@ public sealed class PatternTray : MonoBehaviour
 
     private void KeepInsideCollectionZone(Transform item)
     {
-        if (collectionTrigger == null || item == null)
-            return;
-        Renderer[] renderers = item.GetComponentsInChildren<Renderer>(true);
-        if (renderers.Length == 0)
-            return;
-        Bounds itemBounds = renderers[0].bounds;
-        for (int i = 1; i < renderers.Length; i++)
-            itemBounds.Encapsulate(renderers[i].bounds);
-        Bounds zoneBounds = collectionTrigger.bounds;
-
+        if (collectionTrigger == null || !TryGetCollectionVisualBounds(item, out Bounds itemBounds)) return;
+        Bounds zoneBounds = new(collectionTrigger.center, collectionTrigger.size);
         Vector3 correction = Vector3.zero;
         correction.x = itemBounds.size.x >= zoneBounds.size.x
             ? zoneBounds.center.x - itemBounds.center.x
@@ -299,8 +335,49 @@ public sealed class PatternTray : MonoBehaviour
                 ? zoneBounds.min.z - itemBounds.min.z
                 : itemBounds.max.z > zoneBounds.max.z
                     ? zoneBounds.max.z - itemBounds.max.z : 0f;
-        item.position += correction;
+        item.position += collectionTrigger.transform.TransformVector(correction);
     }
+
+    private void TryTurnUpperToFit(WorkshopTrayAccessory item, Vector3 placement)
+    {
+        if (collectionTrigger == null || !TryGetCollectionVisualBounds(item.transform, out Bounds first)) return;
+        Vector3 limit = collectionTrigger.size;
+        float firstOverhang = Mathf.Max(0f, first.size.x - limit.x) + Mathf.Max(0f, first.size.z - limit.z);
+        if (firstOverhang <= 0f) return;
+        Quaternion original = item.transform.rotation;
+        Quaternion quarterTurn = Quaternion.AngleAxis(90f, transform.up) * original;
+        item.MatchTrayPose(transform, placement, quarterTurn);
+        if (!TryGetCollectionVisualBounds(item.transform, out Bounds turned) ||
+            Mathf.Max(0f, turned.size.x - limit.x) + Mathf.Max(0f, turned.size.z - limit.z) >= firstOverhang)
+            item.MatchTrayPose(transform, placement, original);
+    }
+
+    private bool TryGetCollectionVisualBounds(Transform item, out Bounds itemBounds)
+    {
+        itemBounds = default;
+        if (item == null || collectionTrigger == null) return false;
+        bool found = false;
+        foreach (Renderer renderer in item.GetComponentsInChildren<Renderer>(true))
+        {
+            if (!IsVisibleTrayRenderer(renderer)) continue;
+            Bounds mesh = renderer.localBounds;
+            Matrix4x4 toZone = collectionTrigger.transform.worldToLocalMatrix * renderer.localToWorldMatrix;
+            for (int i = 0; i < 8; i++)
+            {
+                Vector3 point = toZone.MultiplyPoint3x4(new Vector3(
+                    (i & 1) == 0 ? mesh.min.x : mesh.max.x,
+                    (i & 2) == 0 ? mesh.min.y : mesh.max.y,
+                    (i & 4) == 0 ? mesh.min.z : mesh.max.z));
+                if (found) itemBounds.Encapsulate(point);
+                else { itemBounds = new Bounds(point, Vector3.zero); found = true; }
+            }
+        }
+        return found;
+    }
+
+    internal static bool IsVisibleTrayRenderer(Renderer renderer) =>
+        renderer != null && renderer.enabled && renderer.gameObject.activeInHierarchy &&
+        !PatternGlueZone.IsGlueMarker(renderer.transform);
 
     private Vector3 CalculateAccessoryPosition(int index)
     {
@@ -323,13 +400,19 @@ public sealed class PatternTray : MonoBehaviour
                transform.up * (0.004f + occupiedStackHeight);
     }
 
-    private void OnReleased(SelectExitEventArgs args) => Released?.Invoke(this);
+    private void OnReleased(SelectExitEventArgs args)
+    {
+        if ((deliveryArmed || collectionCueArmed) && !args.isCanceled)
+            GuidedToolCue.Show(transform, false);
+        Released?.Invoke(this);
+    }
 
     private void OnGrabbed(SelectEnterEventArgs args)
     {
         // Later stations validate their own cargo; a stitching test has no cut pieces.
         if (AllCollected || deliveryArmed)
             HasBeenPickedUpForDelivery = true;
+        GuidedToolCue.HideFor(transform);
     }
 
     public void SnapTo(Transform snapPoint)
@@ -337,12 +420,16 @@ public sealed class PatternTray : MonoBehaviour
         SnapTo(snapPoint, snapPoint != null ? snapPoint.position : transform.position);
     }
 
-    public void SnapTo(Transform snapPoint, Vector3 physicalSurfacePoint)
+    public void SnapTo(
+        Transform snapPoint, Vector3 physicalSurfacePoint, bool unlockStitchedUppers = false, bool keepExactPose = false)
     {
         if (snapPoint == null)
             return;
 
         deliveryArmed = false;
+        collectionCueArmed = false;
+        GuidedToolCue.HideFor(transform);
+        allowStitchedUpperRemoval = unlockStitchedUppers;
         if (grab != null)
             grab.enabled = false;
         Rigidbody body = GetComponent<Rigidbody>();
@@ -357,7 +444,7 @@ public sealed class PatternTray : MonoBehaviour
             body.useGravity = false;
         }
         transform.SetPositionAndRotation(snapPoint.position, snapPoint.rotation);
-        AlignVisibleTrayBottomTo(physicalSurfacePoint, snapPoint.up);
+        if (!keepExactPose) AlignVisibleTrayBottomTo(physicalSurfacePoint, snapPoint.up);
 
         // The tray is now at the next workstation. Pieces remain children
         // during transport, then become individually grabbable for gluing.
@@ -370,8 +457,11 @@ public sealed class PatternTray : MonoBehaviour
 
         foreach (WorkshopTrayAccessory accessory in accessories)
         {
-            if (accessory != null)
-                accessory.EnableRemovalFromTray();
+            if (accessory != null && accessory.IsInTray)
+            {
+                accessory.SetTrayRemovalAllowed(allowStitchedUpperRemoval);
+                accessory.SetLastedShoeDeliveryLock(holdLastedShoesForDelivery);
+            }
         }
     }
 
@@ -442,7 +532,7 @@ public sealed class PatternTrayTrigger : MonoBehaviour
 
         accessory.Released -= OnAccessoryReleased;
         accessory.Released += OnAccessoryReleased;
-        if (!accessory.IsHeld)
+        if (!accessory.IsHeld && accessory.CanCollectOnTriggerEnter)
             QueueAccessoryAcceptance(accessory);
     }
 
@@ -553,9 +643,13 @@ public sealed class WorkshopTrayAccessory : MonoBehaviour
     private bool hasAuthoredPoseReference;
     private Vector3 authoredFaceNormalLocal;
     private Vector3 authoredLongAxisLocal;
+    private Quaternion lastedShoeUprightRotation;
+    private bool needsPlacementRelease;
+    private float lastPlacementReleaseAt = float.NegativeInfinity;
 
     public bool IsInTray { get; private set; }
     public bool IsHeld => grab != null && grab.isSelected;
+    public bool CanCollectOnTriggerEnter => !needsPlacementRelease || Time.time - lastPlacementReleaseAt <= 0.20f;
 
     public void Configure(XRGrabInteractable interactable)
     {
@@ -568,6 +662,12 @@ public sealed class WorkshopTrayAccessory : MonoBehaviour
 
         body = GetComponent<Rigidbody>();
         CaptureAuthoredPoseReference();
+        if (TryGetComponent(out WorkshopTrayItemIdentity identity) &&
+            (identity.Stage == WorkshopTrayItemStage.LastedShoe || identity.Stage == WorkshopTrayItemStage.FinishedShoe))
+        {
+            needsPlacementRelease = true;
+            lastedShoeUprightRotation = transform.rotation;
+        }
     }
 
     private void OnEnable()
@@ -579,44 +679,63 @@ public sealed class WorkshopTrayAccessory : MonoBehaviour
 
     private void OnDisable() => Unsubscribe();
 
-    public void PlaceInTray(Transform tray, Vector3 targetWorldPosition)
+    public void PlaceInTray(Transform tray, Vector3 targetWorldPosition, bool allowStitchedUpperRemoval)
     {
         if (tray == null)
             return;
 
         IsInTray = true;
-        if (grab != null)
-            // Tools may be transported in the tray, but they must remain
-            // retrievable if the user changes their mind or the tray is
-            // already sitting at a workstation.
-            grab.enabled = true;
+        SetTrayRemovalAllowed(allowStitchedUpperRemoval);
         if (body != null)
         {
             body.linearVelocity = Vector3.zero;
             body.angularVelocity = Vector3.zero;
             body.useGravity = false;
             body.isKinematic = true;
-            body.detectCollisions = true;
         }
 
         transform.SetParent(tray, true);
         transform.position = targetWorldPosition;
         WorkshopTrayItemIdentity identity =
             GetComponent<WorkshopTrayItemIdentity>();
-        if (identity != null &&
+        if (identity != null && (identity.Stage == WorkshopTrayItemStage.LastedShoe || identity.Stage == WorkshopTrayItemStage.FinishedShoe))
+        {
+            Quaternion upright = lastedShoeUprightRotation;
+            if (hasAuthoredPoseReference)
+            {
+                Vector3 heading = Vector3.ProjectOnPlane(upright * authoredLongAxisLocal, tray.up);
+                if (heading.sqrMagnitude > 0.001f)
+                    upright = Quaternion.AngleAxis(Vector3.SignedAngle(heading, tray.forward, tray.up), tray.up) * upright;
+            }
+            MatchTrayPose(tray, targetWorldPosition, upright);
+        }
+        else if (identity != null &&
             (identity.Stage == WorkshopTrayItemStage.GluedUpper ||
              identity.Stage == WorkshopTrayItemStage.StitchedUpper))
-            LayFlatOnTray(tray, targetWorldPosition);
+            LayFlatOnSurface(tray, targetWorldPosition);
         else
             RestVisualBottomOn(targetWorldPosition, tray.up);
     }
 
-    public void EnableRemovalFromTray()
+    public void SetTrayRemovalAllowed(bool allowStitchedUpperRemoval)
     {
-        // A station snap unlocks the grab, not the tray membership. The
-        // selection event detaches the object when the player actually lifts it.
+        WorkshopTrayItemIdentity identity = GetComponent<WorkshopTrayItemIdentity>();
+        bool lockedForDelivery = !allowStitchedUpperRemoval && identity != null &&
+                                 identity.Stage == WorkshopTrayItemStage.StitchedUpper;
+        // Keep the upper parented, but prevent it from intercepting a grab or
+        // blocking the ray that should hit the tray. Other cargo is unchanged.
         if (grab != null)
-            grab.enabled = true;
+            grab.enabled = !lockedForDelivery;
+        if (body != null)
+            body.detectCollisions = !lockedForDelivery;
+    }
+
+    public void SetLastedShoeDeliveryLock(bool locked)
+    {
+        if (!TryGetComponent(out WorkshopTrayItemIdentity identity) || identity.Stage != WorkshopTrayItemStage.LastedShoe)
+            return;
+        if (grab != null) grab.enabled = !locked;
+        if (body != null) body.detectCollisions = !locked;
     }
 
     public void MatchTrayPose(
@@ -639,7 +758,7 @@ public sealed class WorkshopTrayAccessory : MonoBehaviour
         float minimum = float.PositiveInfinity;
         foreach (Renderer renderer in GetComponentsInChildren<Renderer>(true))
         {
-            if (renderer == null)
+            if (!PatternTray.IsVisibleTrayRenderer(renderer))
                 continue;
             Bounds bounds = renderer.bounds;
             Vector3 center = bounds.center;
@@ -680,7 +799,7 @@ public sealed class WorkshopTrayAccessory : MonoBehaviour
         hasAuthoredPoseReference = true;
     }
 
-    private void LayFlatOnTray(Transform tray, Vector3 surfacePoint)
+    internal void LayFlatOnSurface(Transform tray, Vector3 surfacePoint, float yawOffset = 0f)
     {
         CaptureAuthoredPoseReference();
         if (!hasAuthoredPoseReference)
@@ -699,7 +818,7 @@ public sealed class WorkshopTrayAccessory : MonoBehaviour
         if (currentLong.sqrMagnitude > 0.0001f)
         {
             float angle = Vector3.SignedAngle(currentLong, tray.right, tray.up);
-            transform.rotation = Quaternion.AngleAxis(angle, tray.up) *
+            transform.rotation = Quaternion.AngleAxis(angle + yawOffset, tray.up) *
                                  transform.rotation;
         }
 
@@ -718,7 +837,7 @@ public sealed class WorkshopTrayAccessory : MonoBehaviour
         bool found = false;
         foreach (Renderer renderer in GetComponentsInChildren<Renderer>(true))
         {
-            if (renderer == null)
+            if (!PatternTray.IsVisibleTrayRenderer(renderer))
                 continue;
             foreach (Vector3 corner in BoundsCorners(renderer.localBounds))
             {
@@ -741,7 +860,7 @@ public sealed class WorkshopTrayAccessory : MonoBehaviour
         bool found = false;
         foreach (Renderer renderer in GetComponentsInChildren<Renderer>(true))
         {
-            if (renderer == null)
+            if (!PatternTray.IsVisibleTrayRenderer(renderer))
                 continue;
             if (!found)
             {
@@ -804,5 +923,10 @@ public sealed class WorkshopTrayAccessory : MonoBehaviour
         transform.SetParent(null, true);
     }
 
-    private void OnReleased(SelectExitEventArgs args) => Released?.Invoke(this);
+    private void OnReleased(SelectExitEventArgs args)
+    {
+        if (needsPlacementRelease && args.isCanceled) return;
+        lastPlacementReleaseAt = Time.time;
+        Released?.Invoke(this);
+    }
 }

@@ -17,8 +17,6 @@ public sealed class SewingWorkflowManager : MonoBehaviour
 
     private const int PointsPerSeam = 12;
     private const float RequiredCoverage = 1.00f;
-    private const int MaximumOffPath = 12;
-    private const float RecommendedSeamTime = 75f;
     private const float PointRadius = 0.040f;
     private const float NeedleVerticalTolerance = 0.080f;
     private const float NeedleHandSafetyRadius = 0.025f;
@@ -67,12 +65,13 @@ public sealed class SewingWorkflowManager : MonoBehaviour
     private bool pointIsRed;
     private bool started;
     private bool usingImportedStitchingPrefab;
+    private bool hasOxfordFaceRotation;
+    private Quaternion oxfordFaceRotation;
     private bool constrainWorkpieceToMatte;
     private bool handSafetyWarningShown;
     private bool hasSewingHomePose;
-    private bool waitingForNeedleExit;
-    private bool hasDerbyNeedleSample;
-    private Vector3 previousDerbyNeedleLocal;
+    private bool hasNeedleSample;
+    private Vector3 previousNeedleLocal;
     private bool standaloneMode;
     private GameObject standaloneUpper;
     private readonly List<GameObject> pairUppers = new();
@@ -167,47 +166,25 @@ public sealed class SewingWorkflowManager : MonoBehaviour
             return;
         }
 
-        Transform currentPoint = activePath.ActivePoint;
-        bool needleAligned = IsNeedleAlignedWithPoint(currentPoint);
-        // Alignment beneath the needle tip is the authoritative stitch hit.
-        // Contact registers immediately; the user does not need to dwell on it.
         if (!canOperate)
         {
             ResetNeedleContactProgress();
             return;
         }
 
-        if (IsDerby)
-        {
-            if (!RegisterDerbyPass())
-                RecordOffPathStitch();
-            return;
-        }
-
-        if (waitingForNeedleExit)
-        {
-            if (!needleAligned) waitingForNeedleExit = false;
-            return;
-        }
-
-        if (needleAligned)
-        {
-            waitingForNeedleExit = true;
-            RegisterPoint();
-        }
-        else
+        if (!RegisterSeamPass())
             RecordOffPathStitch();
     }
 
-    private bool RegisterDerbyPass()
+    private bool RegisterSeamPass()
     {
         StitchPathZone path = activePath;
         Transform workpiece = upper.transform;
         Vector3 needle = machineController.NeedleContactPosition;
-        Vector3 previous = hasDerbyNeedleSample
-            ? workpiece.TransformPoint(previousDerbyNeedleLocal) : needle;
-        previousDerbyNeedleLocal = workpiece.InverseTransformPoint(needle);
-        hasDerbyNeedleSample = true;
+        Vector3 previous = hasNeedleSample
+            ? workpiece.TransformPoint(previousNeedleLocal) : needle;
+        previousNeedleLocal = workpiece.InverseTransformPoint(needle);
+        hasNeedleSample = true;
 
         // Measure the needle's sweep relative to the moving leather. Adjacent
         // points use separate contact areas and are accepted in order.
@@ -274,8 +251,7 @@ public sealed class SewingWorkflowManager : MonoBehaviour
 
     private void ResetNeedleContactProgress()
     {
-        waitingForNeedleExit = false;
-        hasDerbyNeedleSample = false;
+        hasNeedleSample = false;
     }
 
     private bool IsNeedleAlignedWithPoint(Transform point)
@@ -369,6 +345,15 @@ public sealed class SewingWorkflowManager : MonoBehaviour
             pairUppers.Add(standaloneUpper);
         else
             pairUppers.AddRange(FindStitchingUppers());
+        if (standaloneUpper == null && session?.UsesPairedShoeHandoff == true &&
+            (!pairUppers.Exists(item => item.GetComponent<WorkshopTrayItemIdentity>().ShoeSide == WorkshopShoeSide.Left) ||
+             !pairUppers.Exists(item => item.GetComponent<WorkshopTrayItemIdentity>().ShoeSide == WorkshopShoeSide.Right)))
+        {
+            panel.ShowHandoff("BOTH UPPERS NEEDED", "Stitching needs the left and right bonded uppers.",
+                "Deliver both glued uppers in the Pattern Tray before starting stitching.");
+            Debug.LogError("Sewing handoff is missing a left or right glued upper.", this);
+            return;
+        }
         activePairUpperIndex = 0;
         upper = pairUppers.Count > 0 ? pairUppers[0] : null;
         if (machine == null || playerMark == null || upper == null)
@@ -444,6 +429,7 @@ public sealed class SewingWorkflowManager : MonoBehaviour
 
     private void ConfigureUpper(string objectName)
     {
+        hasOxfordFaceRotation = false;
         upper.name = objectName;
         foreach (Collider c in upper.GetComponentsInChildren<Collider>(true)) c.enabled = true;
         if (upper.GetComponent<Collider>() == null) AddBoundsCollider(upper);
@@ -459,26 +445,26 @@ public sealed class SewingWorkflowManager : MonoBehaviour
         upperGrab.movementType = XRBaseInteractable.MovementType.Kinematic;
         upperGrab.selectMode = InteractableSelectMode.Multiple;
         upperGrab.throwOnDetach = false;
+        upperGrab.retainTransformParent = false;
+        upperGrab.trackPosition = true;
+        upperGrab.trackRotation = true;
+        upperGrab.trackScale = false;
+        upperGrab.smoothPosition = false;
+        upperGrab.smoothRotation = false;
+        upperGrab.predictedVisualsTransform = null;
         upperGrab.useDynamicAttach = true;
         upperGrab.matchAttachPosition = true;
         upperGrab.matchAttachRotation = false;
         upperGrab.snapToColliderVolume = true;
-        upperGrab.reinitializeDynamicAttachEverySingleGrab = true;
         upperGrab.attachEaseInTime = 0f;
-        upperGripTransformer = null;
-        if (IsDerby)
-        {
-            // Keep the same positional tracking rule whether one or two
-            // hands are holding the upper. The default multi-grab transformer
-            // can shift its pivot and rotate the offset around the hands.
-            upperGrab.reinitializeDynamicAttachEverySingleGrab = false;
-            upperGrab.addDefaultGrabTransformers = false;
-            upperGrab.ClearSingleGrabTransformers();
-            upperGrab.ClearMultipleGrabTransformers();
-            upperGripTransformer = new SewingUpperGripTransformer();
-            upperGrab.AddSingleGrabTransformer(upperGripTransformer);
-            upperGrab.AddMultipleGrabTransformer(upperGripTransformer);
-        }
+        // Use the same continuous baseline when hands join or leave for every shoe.
+        upperGrab.reinitializeDynamicAttachEverySingleGrab = false;
+        upperGrab.addDefaultGrabTransformers = false;
+        upperGrab.ClearSingleGrabTransformers();
+        upperGrab.ClearMultipleGrabTransformers();
+        upperGripTransformer = new SewingUpperGripTransformer();
+        upperGrab.AddSingleGrabTransformer(upperGripTransformer);
+        upperGrab.AddMultipleGrabTransformer(upperGripTransformer);
         upperGrabInteractionLayers = upperGrab.interactionLayers;
         upperGrabInteractionLayersCached = true;
         RefreshGrabColliders(upperGrab, upper);
@@ -602,7 +588,12 @@ public sealed class SewingWorkflowManager : MonoBehaviour
 
     private void OnUpperReleased(SelectExitEventArgs args)
     {
-        if (upperGrab != null && upperGrab.isSelected) return;
+        if (upperGrab != null && upperGrab.isSelected)
+        {
+            upperGripTransformer?.HoldVisiblePose(upperGrab);
+            ResetNeedleContactProgress();
+            return;
+        }
         if (stage == Stage.Assessment)
         {
             CompleteStitching();
@@ -622,6 +613,7 @@ public sealed class SewingWorkflowManager : MonoBehaviour
         if (stage != Stage.WaitingForPlacement) return;
         if (!IsUpperInsideZone())
         {
+            WorkshopUnguidedAssist.RejectedRelease(upper.transform, upper.transform.position);
             SetSnapGuide(true, true);
             panel?.ShowHandoff("UPPER NOT YET ON THE SEWING MAT", "The upper is still outside the SewingMat placement area.", "Move it over the red upper-shaped guide and release Grip again. Rotation will align automatically.");
             return;
@@ -629,6 +621,13 @@ public sealed class SewingWorkflowManager : MonoBehaviour
         SnapUpper();
         upperGripTransformer?.SetRotationLocked(true);
         PrepareImportedStitchingUpper();
+        if (!IsDerby)
+        {
+            // Oxford may acquire its actual surface and markers only when
+            // the stitch model is loaded. Align using those, not its proxy.
+            hasOxfordFaceRotation = false;
+            SnapUpper();
+        }
         SetSnapGuide(false, false);
         if (!BuildPaths())
             return;
@@ -695,8 +694,10 @@ public sealed class SewingWorkflowManager : MonoBehaviour
 
     private void OnUpperGrabbed(SelectEnterEventArgs args)
     {
+        if (upperGrab != null) upperGripTransformer?.HoldVisiblePose(upperGrab);
+        ResetNeedleContactProgress();
         if (stage != Stage.SewingLeft && stage != Stage.SewingRight && stage != Stage.SewingVertical) return;
-        if (IsDerby && upperGrab.interactorsSelecting.Count > 1) return;
+        if (upperGrab.interactorsSelecting.Count > 1) return;
         machineController?.PulseHaptics();
         panel?.ShowHandoff(
             $"{ShoeLabel.ToUpperInvariant()} UPPER SECURED",
@@ -745,7 +746,7 @@ public sealed class SewingWorkflowManager : MonoBehaviour
         upperGripTransformer?.RebaseOnNextUpdate();
         sewingPlaneY = sewingHomePosition.y;
         sewingPlaneRotation = sewingHomeRotation;
-        waitingForNeedleExit = false;
+        ResetNeedleContactProgress();
         leftPath?.RefreshProgressVisuals(activePath == leftPath);
         rightPath?.RefreshProgressVisuals(activePath == rightPath);
         verticalPath?.RefreshProgressVisuals(activePath == verticalPath);
@@ -766,16 +767,18 @@ public sealed class SewingWorkflowManager : MonoBehaviour
         return Mathf.Min(Vector3.Angle(a, b), Vector3.Angle(-a, b)) <= 80f;
     }
 
-    private void SnapUpper(Quaternion? rotation = null)
+    private void SnapUpper(Quaternion? rotation = null, bool keepPlanarPosition = false)
     {
         if (upperBody != null && !upperBody.isKinematic)
         {
             upperBody.linearVelocity = Vector3.zero;
             upperBody.angularVelocity = Vector3.zero;
         }
+        Vector3 center = keepPlanarPosition && TryGetRendererBounds(upper.transform, out Bounds before)
+            ? before.center : snapAnchor.position;
         upper.transform.rotation = rotation ?? GetSewingSurfaceRotation();
         if (!TryGetRendererBounds(upper.transform, out Bounds bounds)) { upper.transform.position = snapAnchor.position; return; }
-        upper.transform.position += Vector3.ProjectOnPlane(snapAnchor.position - bounds.center, Vector3.up);
+        upper.transform.position += Vector3.ProjectOnPlane(center - bounds.center, Vector3.up);
         TryGetRendererBounds(upper.transform, out bounds);
         upper.transform.position += Vector3.up * (snapAnchor.position.y - bounds.min.y + 0.004f);
     }
@@ -790,25 +793,43 @@ public sealed class SewingWorkflowManager : MonoBehaviour
             List<Transform> outerPoints = GetImportedStitchPoints(upper.transform)
                 .FindAll(point => !IsDerbyCenterPoint(point));
             if (outerPoints.Count > 1)
-                return GetDerbyPassRotation(outerPoints[0].position, outerPoints[^1].position);
+                return GetSeamFeedRotation(outerPoints[0].position, outerPoints[^1].position);
             return snapAnchor.rotation;
         }
 
-        // The imported Oxford upper's visible/stitchable face is opposite its
-        // root local-up axis. Flip around local forward while preserving the
-        // matte's authored heading so the seam face stays upward.
-        return snapAnchor.rotation * Quaternion.Euler(0f, 0f, 180f);
+        if (hasOxfordFaceRotation) return oxfordFaceRotation;
+
+        Quaternion faceUp = snapAnchor.rotation;
+        List<Transform> markers = GetImportedStitchPoints(upper.transform);
+        if (markers.Count >= 28 && TryGetRendererBounds(upper.transform, out Bounds body))
+        {
+            Vector3 localCenter = upper.transform.InverseTransformPoint(body.center);
+            float height = 0f;
+            for (int i = 0; i < 28; i++)
+            {
+                Vector3 delta = upper.transform.InverseTransformPoint(markers[i].position) - localCenter;
+                height += (faceUp * Vector3.Scale(delta, upper.transform.lossyScale)).y;
+            }
+            if (height < -0.0001f) faceUp *= Quaternion.Euler(0f, 0f, 180f);
+            oxfordFaceRotation = faceUp;
+            hasOxfordFaceRotation = true;
+        }
+        return faceUp;
     }
 
-    private Quaternion GetDerbyPassRotation(Vector3 firstPoint, Vector3 lastPoint)
+    private Quaternion GetSeamFeedRotation(Vector3 firstPoint, Vector3 lastPoint)
     {
+        Quaternion baseRotation = IsDerby ? snapAnchor.rotation : GetSewingSurfaceRotation();
         Vector3 localPass = upper.transform.InverseTransformDirection(lastPoint - firstPoint);
-        Vector3 passAtMat = Vector3.ProjectOnPlane(snapAnchor.rotation * localPass, Vector3.up);
-        if (passAtMat.sqrMagnitude < 0.000001f)
-            return snapAnchor.rotation;
-        // A quarter-turn from the initial Derby feed alignment, not a flip.
-        float yaw = Vector3.SignedAngle(passAtMat, snapAnchor.right, Vector3.up);
-        return Quaternion.AngleAxis(yaw, Vector3.up) * snapAnchor.rotation;
+        Vector3 passAtMat = Vector3.ProjectOnPlane(baseRotation * localPass, Vector3.up);
+        Vector3 feed = Vector3.ProjectOnPlane(snapAnchor.right, Vector3.up);
+        if (passAtMat.sqrMagnitude < 0.000001f || feed.sqrMagnitude < 0.000001f)
+            return baseRotation;
+        // Both directions along the feed axis are valid; for non-Derby use
+        // the shorter turn and retain Oxford's authored face-up correction.
+        if (!IsDerby && Vector3.Dot(passAtMat, feed) < 0f) feed = -feed;
+        float yaw = Vector3.SignedAngle(passAtMat, feed, Vector3.up);
+        return Quaternion.AngleAxis(yaw, Vector3.up) * baseRotation;
     }
 
     private void PrepareImportedStitchingUpper()
@@ -867,12 +888,13 @@ public sealed class SewingWorkflowManager : MonoBehaviour
             if (TryGetImportedPointIndex(importedRenderer.transform.name, out _)) continue;
             ApplyMaterial(importedRenderer, sourceLeatherMaterial);
             stitchedModelRenderers.Add(importedRenderer);
-            importedRenderer.enabled = false;
         }
 
-        // Keep the original, already registered XRGrabInteractable root. Only
-        // the StitchPoint guides are added during sewing. The glued visual stays
-        // visible and is not renamed until all StitchPoints are completed.
+        // Keep the original grab root, but display the mesh the markers were
+        // authored for. The bonded proxy can otherwise cover the markers.
+        if (stitchedModelRenderers.Count > 0)
+            foreach (Renderer renderer in gluedUpperRenderers)
+                if (renderer != null) renderer.enabled = false;
         source.name = "Oxford_GluedUpper";
         upper = source;
         usingImportedStitchingPrefab = true;
@@ -1016,7 +1038,7 @@ public sealed class SewingWorkflowManager : MonoBehaviour
             points[i].SetParent(go.transform, true);
         StitchPathZone path = go.AddComponent<StitchPathZone>();
         path.ConfigureExisting(display, points, RequiredCoverage,
-            drawThreadLine: !IsDerby, raisedGuides: IsDerby);
+            drawThreadLine: false, raisedGuides: true);
         return path;
     }
 
@@ -1048,10 +1070,10 @@ public sealed class SewingWorkflowManager : MonoBehaviour
                 IsDerby ? "Check the numbered markers in DERBYSTITCH." : "Confirm that Oxford(1-3)Stitch contains StitchPoint01 through StitchPoint28.");
             return;
         }
-        if (IsDerby && activePath != path && path.TryGetPassEndpoints(out Vector3 first, out Vector3 last))
+        if (snapAnchor != null && activePath != path && path.TryGetPassEndpoints(out Vector3 first, out Vector3 last))
         {
-            SnapUpper(GetDerbyPassRotation(first, last));
-            upperGripTransformer?.RebaseOnNextUpdate();
+            SnapUpper(GetSeamFeedRotation(first, last), keepPlanarPosition: !IsDerby && activePath != null);
+            if (upperGrab != null) upperGripTransformer?.HoldVisiblePose(upperGrab);
             sewingHomePosition = upper.transform.position;
             sewingPlaneY = sewingHomePosition.y;
             sewingHomeRotation = upper.transform.rotation;
@@ -1095,8 +1117,8 @@ public sealed class SewingWorkflowManager : MonoBehaviour
     {
         machineController?.SetOperating(false);
         float elapsed = Time.time - seamStartedAt;
-        bool passed = activePath.Coverage >= RequiredCoverage &&
-            (IsDerby || (seamOffPath <= MaximumOffPath && elapsed <= RecommendedSeamTime));
+        // A complete pass advances the seam. Time/off-path are still scored.
+        bool passed = activePath.Coverage >= RequiredCoverage;
         session?.RecordEvent("StitchingSeamAssessed", $"{activePath.SeamDisplayName}: {activePath.CoveragePercent:0}%, off-path {seamOffPath}, {elapsed:0.0}s, passed {passed}.");
         if (!passed) { StartCoroutine(RetrySeam(elapsed)); return; }
 
@@ -1274,7 +1296,7 @@ public sealed class SewingWorkflowManager : MonoBehaviour
         seamOffPath = 0;
         totalOffPath = 0;
         pointIsRed = false;
-        waitingForNeedleExit = false;
+        ResetNeedleContactProgress();
         constrainWorkpieceToMatte = false;
         hasSewingHomePose = false;
 
@@ -1320,7 +1342,7 @@ public sealed class SewingWorkflowManager : MonoBehaviour
     private void ShowLastingTrayHandoff(int requiredUpperCount)
     {
         LastingTrayPlacement lastingZone =
-            FindFirstObjectByType<LastingTrayPlacement>(FindObjectsInactive.Include);
+            LastingTrayPlacement.FindLastingStation();
         if (handoffTray == null || lastingZone == null)
         {
             Debug.LogError(
@@ -1369,6 +1391,7 @@ public sealed class SewingWorkflowManager : MonoBehaviour
     {
         if (snapGuideRoot == null) return;
         snapGuideRoot.SetActive(visible);
+        WorkshopUnguidedAssist.SetGuide(snapGuideRoot, visible);
         if (!visible) return;
         Color color = accepted
             ? new Color(0.1f, 1f, 0.28f, 0.48f)
@@ -1406,6 +1429,7 @@ public sealed class SewingWorkflowManager : MonoBehaviour
         {
             if (renderer == null) continue;
             renderer.enabled = visible;
+            WorkshopUnguidedAssist.SetGuide(renderer, visible);
             if (visible)
                 GluingPatternSlot.SetGuideColor(renderer, new Color(0.12f, 1f, 0.28f, 0.42f));
         }
@@ -1456,22 +1480,7 @@ public sealed class SewingWorkflowManager : MonoBehaviour
         upperGrab.selectEntered.RemoveListener(OnUpperGrabbed);
     }
 
-    private static GameObject FindStitchingUpper()
-    {
-        List<GameObject> candidates = FindStitchingUppers();
-        if (candidates.Count > 0)
-            return candidates[0];
-
-        foreach (Transform t in FindObjectsByType<Transform>(FindObjectsInactive.Include, FindObjectsSortMode.None))
-            if (t != null && t.gameObject.activeInHierarchy &&
-                (t.name.Equals("Oxford_StitchUpper", StringComparison.OrdinalIgnoreCase) ||
-                 t.name.StartsWith("Oxford_GluedUpper", StringComparison.OrdinalIgnoreCase) ||
-                 t.name.Contains("Glued Upper Shoe", StringComparison.OrdinalIgnoreCase)))
-                return t.gameObject;
-        return null;
-    }
-
-    private static List<GameObject> FindStitchingUppers()
+    private List<GameObject> FindStitchingUppers()
     {
         List<GameObject> results = new();
         foreach (WorkshopTrayItemIdentity identity in
@@ -1481,7 +1490,8 @@ public sealed class SewingWorkflowManager : MonoBehaviour
         {
             if (identity == null ||
                 identity.Stage != WorkshopTrayItemStage.GluedUpper ||
-                !identity.gameObject.activeInHierarchy)
+                !identity.gameObject.activeInHierarchy ||
+                !string.Equals(identity.ShoeId, session?.SelectedShoe?.ShoeId, StringComparison.OrdinalIgnoreCase))
             {
                 continue;
             }
@@ -1556,9 +1566,17 @@ internal sealed class SewingUpperGripTransformer : IXRGrabTransformer
     public void OnUnlink(XRGrabInteractable grab) => anchoredHands.Clear();
     public void OnGrab(XRGrabInteractable grab) => RebaseOnNextUpdate();
     public void OnGrabCountChanged(XRGrabInteractable grab, Pose pose, Vector3 scale) =>
-        RebaseOnNextUpdate();
+        HoldVisiblePose(grab);
 
     public void RebaseOnNextUpdate() => needsAnchor = true;
+
+    public void HoldVisiblePose(XRGrabInteractable grab)
+    {
+        // Discard the queued target from the previous hand set. Continue
+        // from what the user can actually see, not an old attach transform.
+        grab.SetTargetPose(new Pose(grab.transform.position, grab.transform.rotation));
+        RebaseOnNextUpdate();
+    }
 
     public void SetRotationLocked(bool locked)
     {
@@ -1716,12 +1734,14 @@ public sealed class StitchPathZone : MonoBehaviour
             }
             Shader guideShader = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Sprites/Default");
             guideRenderer.sharedMaterial = new Material(guideShader);
+            if (guideRenderer.sharedMaterial.HasProperty("_Cull"))
+                guideRenderer.sharedMaterial.SetFloat("_Cull", 0f);
 
             if (raisedGuides)
             {
                 if (sourceFilter != null && sourceFilter.sharedMesh != null)
                     SizeRaisedGuide(visual.transform, sourceFilter.sharedMesh.bounds.size);
-                visual.transform.position += transform.up * 0.0025f;
+                visual.transform.position += Vector3.up * 0.005f;
             }
 
             // Raised overlays are visual only: the needle still targets the

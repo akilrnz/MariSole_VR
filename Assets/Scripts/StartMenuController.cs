@@ -94,14 +94,14 @@ public sealed class StartMenuController : MonoBehaviour
 
     public void StartGuidedSimulation()
     {
-        PlayerPrefs.SetString("SimulationGuidance", "Guided");
+        WorkshopGuidanceMode.Select(true);
         PlayerPrefs.Save();
         ShowWorkshopPreview();
     }
 
     public void StartUnguidedSimulation()
     {
-        PlayerPrefs.SetString("SimulationGuidance", "Unguided");
+        WorkshopGuidanceMode.Select(false);
         PlayerPrefs.Save();
         LoadMode("Simulation", simulationSceneName);
     }

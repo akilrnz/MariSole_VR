@@ -7,18 +7,256 @@ using UnityEngine.XR.Interaction.Toolkit.Interactables;
 using UnityEngine.XR.Interaction.Toolkit.Interactors;
 
 /// <summary>
-/// First half of Finishing & Boxing: receives the lasted shoe, cleans it,
-/// applies and buffs polish, then dispenses and attaches the insole.
-/// Lacing and boxing intentionally remain locked for the next implementation pass.
+/// Receives lasted shoes, guides cleaning and polishing, then dispenses the
+/// insole before handing completed work to boxing. Lacing is deferred.
 /// </summary>
 public sealed class FinishingBoxingWorkflowManager : MonoBehaviour
 {
+#if UNITY_EDITOR
+    internal const string DerbyFinishingTestKey = "MariSole.Test.DerbyFinishingOnce";
+    internal const string DerbyBoxingTestKey = "MariSole.Test.DerbyBoxingOnce";
+    internal const string OxfordFinishingTestKey = "MariSole.Test.OxfordFinishingOnce";
+    private const string DerbyFinishingMenu = "MariSole/Workshop/Test Derby Finishing";
+    private const string DerbyBoxingMenu = "MariSole/Workshop/Test Derby Boxing";
+    private const string OxfordFinishingMenu = "MariSole/Workshop/Test Oxford Finishing";
+    private const string DerbyFinishingDefaultMenu = "MariSole/Workshop/Start Play at Derby Finishing";
+    private const string DerbyBoxingDefaultMenu = "MariSole/Workshop/Start Play at Derby Boxing";
+    private const string OxfordFinishingDefaultMenu = "MariSole/Workshop/Start Play at Oxford Finishing";
+    private const string ShoeSelectionDefaultMenu = "MariSole/Workshop/Start Play at Shoe Selection";
+    private static string DerbyFinishingPreference => "MariSole.Editor.StartDerbyFinishing:" + Application.dataPath;
+    private static string DerbyBoxingPreference => "MariSole.Editor.StartDerbyBoxing:" + Application.dataPath;
+    private static string OxfordFinishingPreference => "MariSole.Editor.StartOxfordFinishing:" + Application.dataPath;
+    private static string ShoeSelectionPreference => "MariSole.Editor.StartShoeSelection:" + Application.dataPath;
+    private const string CaptureTrayMenu = "MariSole/Workshop/Capture Finishing Tray Pose";
+    private bool startWithTrayDelivered;
+    private bool startAtBoxingForTest;
+    private Material finishingTestLeather;
+
+    internal static bool UseDerbyFinishingForRegularPlay => WorkshopStitchingTestMode.OpenedDirectlyInWorkshop &&
+        UnityEditor.EditorPrefs.GetBool(DerbyFinishingPreference, false);
+    internal static bool UseDerbyBoxingForRegularPlay => WorkshopStitchingTestMode.OpenedDirectlyInWorkshop &&
+        UnityEditor.EditorPrefs.GetBool(DerbyBoxingPreference, false);
+    internal static bool UseOxfordFinishingForRegularPlay => WorkshopStitchingTestMode.OpenedDirectlyInWorkshop &&
+        UnityEditor.EditorPrefs.GetBool(OxfordFinishingPreference, false);
+    internal static bool UseShoeSelectionForRegularPlay => WorkshopStitchingTestMode.OpenedDirectlyInWorkshop &&
+        UnityEditor.EditorPrefs.GetBool(ShoeSelectionPreference, false);
+
+    [UnityEditor.MenuItem(DerbyFinishingDefaultMenu)]
+    private static void ToggleDerbyFinishingDefault() =>
+        TogglePlayDefault(DerbyFinishingPreference, DerbyBoxingPreference, OxfordFinishingPreference, ShoeSelectionPreference);
+
+    [UnityEditor.MenuItem(DerbyBoxingDefaultMenu)]
+    private static void ToggleDerbyBoxingDefault() =>
+        TogglePlayDefault(DerbyBoxingPreference, DerbyFinishingPreference, OxfordFinishingPreference, ShoeSelectionPreference);
+
+    [UnityEditor.MenuItem(OxfordFinishingDefaultMenu)]
+    private static void ToggleOxfordFinishingDefault() =>
+        TogglePlayDefault(OxfordFinishingPreference, DerbyFinishingPreference, DerbyBoxingPreference, ShoeSelectionPreference);
+
+    [UnityEditor.MenuItem(OxfordFinishingDefaultMenu, true)]
+    private static bool ValidateOxfordFinishingDefault()
+    {
+        UnityEditor.Menu.SetChecked(OxfordFinishingDefaultMenu,
+            UnityEditor.EditorPrefs.GetBool(OxfordFinishingPreference, false));
+        return !UnityEditor.EditorApplication.isPlayingOrWillChangePlaymode;
+    }
+
+    [UnityEditor.MenuItem(ShoeSelectionDefaultMenu)]
+    private static void ToggleShoeSelectionDefault() =>
+        TogglePlayDefault(ShoeSelectionPreference, DerbyFinishingPreference, DerbyBoxingPreference, OxfordFinishingPreference);
+
+    [UnityEditor.MenuItem(ShoeSelectionDefaultMenu, true)]
+    private static bool ValidateShoeSelectionDefault()
+    {
+        UnityEditor.Menu.SetChecked(ShoeSelectionDefaultMenu,
+            UnityEditor.EditorPrefs.GetBool(ShoeSelectionPreference, false));
+        return !UnityEditor.EditorApplication.isPlayingOrWillChangePlaymode;
+    }
+
+    private static void TogglePlayDefault(string preference, params string[] otherPreferences)
+    {
+        bool enabled = !UnityEditor.EditorPrefs.GetBool(preference, false);
+        UnityEditor.EditorPrefs.SetBool(preference, enabled);
+        if (enabled)
+            foreach (string other in otherPreferences)
+                UnityEditor.EditorPrefs.SetBool(other, false);
+    }
+
+    [UnityEditor.MenuItem(DerbyFinishingDefaultMenu, true)]
+    private static bool ValidateDerbyFinishingDefault()
+    {
+        UnityEditor.Menu.SetChecked(DerbyFinishingDefaultMenu,
+            UnityEditor.EditorPrefs.GetBool(DerbyFinishingPreference, false));
+        return !UnityEditor.EditorApplication.isPlayingOrWillChangePlaymode;
+    }
+
+    [UnityEditor.MenuItem(DerbyBoxingDefaultMenu, true)]
+    private static bool ValidateDerbyBoxingDefault()
+    {
+        UnityEditor.Menu.SetChecked(DerbyBoxingDefaultMenu,
+            UnityEditor.EditorPrefs.GetBool(DerbyBoxingPreference, false));
+        return !UnityEditor.EditorApplication.isPlayingOrWillChangePlaymode;
+    }
+
+    [UnityEditor.MenuItem(CaptureTrayMenu)]
+    private static void CaptureFinishingTrayPose()
+    {
+        if (UnityEditor.EditorApplication.isPlayingOrWillChangePlaymode) return;
+        PatternTray tray = FindFirstObjectByType<PatternTray>(FindObjectsInactive.Include);
+        Transform zone = FindTransform("FinishingTableTrayZone");
+        if (tray == null || zone == null || Vector3.Distance(tray.transform.position, zone.position) > 2f)
+        {
+            Debug.LogError("Place PatternTray at the intended FinishingTableTrayZone pose in Edit Mode before capturing it.");
+            return;
+        }
+        Transform pose = FindDirectOrNested(zone, "Finishing Tray Snap Pose");
+        if (pose == null)
+        {
+            GameObject marker = new("Finishing Tray Snap Pose");
+            UnityEditor.Undo.RegisterCreatedObjectUndo(marker, "Capture finishing tray pose");
+            UnityEditor.Undo.SetTransformParent(marker.transform, zone, "Parent finishing tray pose");
+            pose = marker.transform;
+        }
+        UnityEditor.Undo.RecordObject(pose, "Capture finishing tray pose");
+        pose.SetPositionAndRotation(tray.transform.position, tray.transform.rotation);
+        UnityEditor.SceneManagement.EditorSceneManager.MarkSceneDirty(zone.gameObject.scene);
+        UnityEditor.Selection.activeTransform = pose;
+        Debug.Log($"Captured Finishing Tray Snap Pose at {pose.position.ToString("F5")}, rotation {pose.eulerAngles.ToString("F3")}. Save the scene to keep it.", pose);
+    }
+
+    [UnityEditor.MenuItem(DerbyFinishingMenu, true)]
+    [UnityEditor.MenuItem(DerbyBoxingMenu, true)]
+    [UnityEditor.MenuItem(OxfordFinishingMenu, true)]
+    private static bool CanPlayDerbyFinishing() =>
+        !UnityEditor.EditorApplication.isPlayingOrWillChangePlaymode &&
+        UnityEngine.SceneManagement.SceneManager.GetActiveScene().name == "Workshop Module";
+
+    [UnityEditor.MenuItem(DerbyFinishingMenu)]
+    private static void PlayDerbyFinishing()
+    {
+        UnityEditor.SessionState.SetBool(DerbyFinishingTestKey, true);
+        UnityEditor.EditorApplication.EnterPlaymode();
+    }
+
+    [UnityEditor.MenuItem(DerbyBoxingMenu)]
+    private static void PlayDerbyBoxing()
+    {
+        UnityEditor.SessionState.SetBool(DerbyBoxingTestKey, true);
+        UnityEditor.EditorApplication.EnterPlaymode();
+    }
+
+    [UnityEditor.MenuItem(OxfordFinishingMenu)]
+    private static void PlayOxfordFinishing()
+    {
+        UnityEditor.SessionState.SetBool(OxfordFinishingTestKey, true);
+        UnityEditor.EditorApplication.EnterPlaymode();
+    }
+
+    internal bool TrySeedFinishingTray(ShoeDefinition shoe, bool skipToBoxing, Material testLeather = null)
+    {
+        Transform left = FindTransform("OxfordFinalLeft");
+        Transform right = FindTransform("OxfordFinalRight");
+        InitializeSceneReferences();
+        if (shoe == null || !initialized || finishingShoeLeft == null || finishingShoeRight == null ||
+            finishingTray == null || finishingTraySnap == null || (!skipToBoxing && (left == null || right == null)))
+        {
+            Debug.LogError("Finishing test needs both final shoe meshes, the Pattern Tray, and the FinishingTableTrayZone.", this);
+            return false;
+        }
+
+        finishingTray.gameObject.SetActive(true);
+        finishingTray.SnapTo(finishingTraySnap, finishingTraySnap.position, keepExactPose: true);
+        if (skipToBoxing)
+        {
+            startAtBoxingForTest = true;
+            return true;
+        }
+        finishingTestLeather = testLeather;
+        SeedLastedShoe(left, finishingTray, shoe.ShoeId, WorkshopShoeSide.Left, testLeather);
+        SeedLastedShoe(right, finishingTray, shoe.ShoeId, WorkshopShoeSide.Right, testLeather);
+        startWithTrayDelivered = true;
+        return true;
+    }
+
+    private void BeginBoxingTest()
+    {
+        startAtBoxingForTest = false;
+        SetFinishingTrayGuide(false);
+        foreach (WorkshopShoeSide side in new[] { WorkshopShoeSide.Left, WorkshopShoeSide.Right })
+        {
+            Transform shoe = side == WorkshopShoeSide.Left ? finishingShoeLeft : finishingShoeRight;
+            BindFinishingShoe(shoe);
+            shoe.gameObject.SetActive(true);
+            if (installedInsole != null) installedInsole.gameObject.SetActive(true);
+            if (laces != null) laces.gameObject.SetActive(false);
+            MakeFinishedShoeCollectable(shoe.gameObject, side);
+            finishingTray.AcceptAccessory(shoe.GetComponent<WorkshopTrayAccessory>());
+        }
+        session.RecordEvent("FinishingInsoleAttached", "Boxing test: both shoes are pre-finished.");
+        BeginBoxingFromLoadedTray();
+        StartCoroutine(PositionPlayerAtFinishingForTest());
+        Debug.Log($"Derby boxing test: {finishingTray.CountItems(WorkshopTrayItemStage.FinishedShoe)} finished shoes in the Pattern Tray, snapped at the Finishing Table.", this);
+    }
+
+    private IEnumerator PositionPlayerAtFinishingForTest()
+    {
+        yield return null;
+        // LeatherRespawn.Start may clear the previous choice during scene
+        // initialization. Apply the test selection once startup has finished.
+        if (finishingTestLeather != null)
+            LeatherMaterialSelection.Select(finishingTestLeather, finishingTestLeather.name);
+        var origin = FindFirstObjectByType<Unity.XR.CoreUtils.XROrigin>();
+        if (origin == null || origin.Camera == null) yield break;
+        Vector3 centre = Vector3.Lerp((leftWorkTarget.position + rightWorkTarget.position) * 0.5f,
+            finishingTraySnap.position, 0.25f);
+        Vector3 position = centre + Vector3.left * 0.90f;
+        AlignFinishingTestCamera(origin, position);
+        // OpenXR can apply its initial tracking pose after the scene starts.
+        yield return new WaitForSecondsRealtime(0.4f);
+        if (origin != null && origin.Camera != null &&
+            Vector3.ProjectOnPlane(position - origin.Camera.transform.position, Vector3.up).sqrMagnitude > 0.25f)
+            AlignFinishingTestCamera(origin, position);
+    }
+
+    private static void AlignFinishingTestCamera(Unity.XR.CoreUtils.XROrigin origin, Vector3 position)
+    {
+        origin.MatchOriginUpCameraForward(Vector3.up, Vector3.right);
+        Transform rig = origin.Origin != null ? origin.Origin.transform : origin.transform;
+        rig.position += Vector3.ProjectOnPlane(position - origin.Camera.transform.position, Vector3.up);
+    }
+
+    private static void SeedLastedShoe(Transform shoe, PatternTray tray, string shoeId, WorkshopShoeSide side, Material testLeather)
+    {
+        shoe.gameObject.SetActive(true);
+        if (testLeather != null)
+            foreach (Renderer renderer in shoe.GetComponentsInChildren<Renderer>(true))
+                if (renderer.name == "Plane.009" || renderer.name.IndexOf("Upper", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    Material[] materials = renderer.sharedMaterials;
+                    for (int i = 0; i < materials.Length; i++)
+                        if (materials[i] != null && materials[i].name.IndexOf("Leather", StringComparison.OrdinalIgnoreCase) >= 0)
+                            materials[i] = testLeather;
+                    renderer.sharedMaterials = materials;
+                }
+        XRGrabInteractable grab = ConfigureGrab(shoe.gameObject, false);
+        if (!shoe.TryGetComponent(out WorkshopTrayItemIdentity identity))
+            identity = shoe.gameObject.AddComponent<WorkshopTrayItemIdentity>();
+        identity.Configure(shoeId, side, WorkshopTrayItemStage.LastedShoe);
+        if (!shoe.TryGetComponent(out WorkshopTrayAccessory accessory))
+            accessory = shoe.gameObject.AddComponent<WorkshopTrayAccessory>();
+        accessory.Configure(grab);
+        tray.AcceptAccessory(accessory);
+    }
+#endif
+
     private const string LeftIndexCreamAnchorName = "hands:b_l_index_ignore";
     private const string RightIndexCreamAnchorName = "hands:b_r_index_ignore";
 
     private enum Stage
     {
         Dormant,
+        ReceiveTray,
+        StagePair,
         ReceiveShoe,
         Cleaning,
         RemovePolishLid,
@@ -26,6 +264,7 @@ public sealed class FinishingBoxingWorkflowManager : MonoBehaviour
         BuffPolish,
         DispenseInsole,
         AttachInsole,
+        ReturnFinishedShoe,
         InsoleComplete
     }
 
@@ -34,11 +273,21 @@ public sealed class FinishingBoxingWorkflowManager : MonoBehaviour
         public string Name;
         public Transform Root;
         public Renderer[] Renderers;
-        public Color[] OriginalColors;
         public float CleanProgress;
         public float PolishProgress;
         public GameObject CreamPatch;
     }
+
+    private sealed class FinishingLeatherSlot
+    {
+        public Material BaseMaterial;
+        public Material Appearance;
+        public Color CleanColor;
+        public float CleanSmoothness;
+    }
+
+    private const float UnbrushedBrightness = 0.62f;
+    private readonly Dictionary<Renderer, FinishingLeatherSlot[]> finishingLeather = new();
 
     [Header("Interaction tuning")]
     [SerializeField] private float cleaningDistanceRequired = 0.28f;
@@ -72,6 +321,18 @@ public sealed class FinishingBoxingWorkflowManager : MonoBehaviour
     private Quaternion finishingRotation;
     private Vector3 finishingScale;
     private GameObject shoePlacementGuide;
+    private PatternTray finishingTray;
+    private Transform finishingTrayZone;
+    private Transform finishingTraySnap;
+    private Renderer[] trayGuideRenderers = Array.Empty<Renderer>();
+    private Transform rightWorkTarget;
+    private Transform leftWorkTarget;
+    private GameObject leftWorkGuide;
+    private GameObject rightWorkGuide;
+    private bool[] stagedPair = new bool[2];
+    private bool finishingPair;
+    private WorkshopShoeSide activeFinishingSide = WorkshopShoeSide.Left;
+    private float nextHandoffCheck;
 
     private Transform shoeBrush;
     private XRGrabInteractable shoeBrushGrab;
@@ -112,7 +373,15 @@ public sealed class FinishingBoxingWorkflowManager : MonoBehaviour
 
 #if UNITY_EDITOR
         Transform testMarker = FindTransform("FinishingStartForTesting");
-        if (testMarker != null && testMarker.gameObject.activeInHierarchy)
+        if (testMarker != null && testMarker.gameObject.activeInHierarchy &&
+            !WorkshopGuidanceMode.IsUnguidedEditorTest &&
+            !UseDerbyFinishingForRegularPlay &&
+            !UseDerbyBoxingForRegularPlay &&
+            !UseOxfordFinishingForRegularPlay &&
+            !UseShoeSelectionForRegularPlay &&
+            !UnityEditor.SessionState.GetBool(DerbyBoxingTestKey, false) &&
+            !UnityEditor.SessionState.GetBool(DerbyFinishingTestKey, false) &&
+            !UnityEditor.SessionState.GetBool(OxfordFinishingTestKey, false))
             StartCoroutine(AutoStartAtLastingCompleteForTesting());
 #endif
 
@@ -142,6 +411,19 @@ public sealed class FinishingBoxingWorkflowManager : MonoBehaviour
             wipingClothGrab.selectEntered.RemoveListener(OnWipingClothGrabbed);
         if (shoeBrushGrab != null)
             shoeBrushGrab.selectEntered.RemoveListener(OnShoeBrushGrabbed);
+        if (finishingTray != null)
+        {
+            finishingTray.Released -= OnFinishingTrayReleased;
+            finishingTray.ProductionItemAccepted -= OnFinishedShoeReturned;
+        }
+    }
+
+    private void OnDestroy()
+    {
+        foreach (FinishingLeatherSlot[] slots in finishingLeather.Values)
+            foreach (FinishingLeatherSlot slot in slots)
+                if (slot?.Appearance != null) Destroy(slot.Appearance);
+        finishingLeather.Clear();
     }
 
     private void Update()
@@ -166,6 +448,9 @@ public sealed class FinishingBoxingWorkflowManager : MonoBehaviour
                 break;
             case Stage.AttachInsole:
                 UpdateInsoleAttachment();
+                break;
+            case Stage.StagePair:
+                UpdatePairPlacement();
                 break;
         }
 
@@ -236,6 +521,15 @@ public sealed class FinishingBoxingWorkflowManager : MonoBehaviour
         finishingShoeLeft = FindTransform("OxfordFinishingShoeLeft");
         finishingShoeRight = FindTransform("OxfordFinishingShoeRight");
         finishingShoe = finishingShoeLeft ?? finishingShoeRight;
+        finishingTray = FindFirstObjectByType<PatternTray>(FindObjectsInactive.Include);
+        finishingTrayZone = FindTransform("FinishingTableTrayZone");
+        if (finishingTrayZone != null)
+        {
+            finishingTraySnap = FindDirectOrNested(finishingTrayZone, "Finishing Tray Snap Pose") ??
+                               FindDirectOrNested(finishingTrayZone, "Lasting Tray Snap Point") ?? finishingTrayZone;
+            trayGuideRenderers = finishingTrayZone.GetComponentsInChildren<Renderer>(true);
+            SetFinishingTrayGuide(false);
+        }
         // The authored visible shoe brush model was originally named
         // BISECTEDBRUSH; the old ShoeBrush object is only an empty placeholder.
         shoeBrush = FindTransform("BISECTEDBRUSH") ?? FindTransform("ShoeBrush");
@@ -259,37 +553,11 @@ public sealed class FinishingBoxingWorkflowManager : MonoBehaviour
         }
 
         SetupShoePlacementTarget();
+        leftWorkTarget = CreateWorkTarget(finishingShoeLeft, "Left Finishing Work Pose");
+        rightWorkTarget = CreateWorkTarget(finishingShoeRight, "Right Finishing Work Pose");
         finishingPosition = shoePlacementTarget != null ? shoePlacementTarget.position : finishingShoe.position;
         finishingRotation = shoePlacementTarget != null ? shoePlacementTarget.rotation : finishingShoe.rotation;
-        finishingScale = finishingShoe.localScale;
-        installedInsole = FindDirectOrNested(finishingShoe, "Insole");
-        laces = FindDirectOrNested(finishingShoe, "Laces");
-        CreateInsolePlacementHighlight();
-        ApplySelectedLeatherToFinishingSections();
-
-        string[] names = { "Top", "Highmid", "LowMid", "Heel" };
-        foreach (string sectionName in names)
-        {
-            Transform root = FindDirectOrNested(finishingShoe, sectionName);
-            if (root == null)
-            {
-                Debug.LogWarning($"Finishing workflow: section '{sectionName}' was not found.", finishingShoe);
-                continue;
-            }
-
-            Renderer[] renderers = root.GetComponentsInChildren<Renderer>(true);
-            Color[] colors = new Color[renderers.Length];
-            for (int i = 0; i < renderers.Length; i++)
-                colors[i] = GetRendererColor(renderers[i]);
-
-            sections.Add(new SurfaceSection
-            {
-                Name = sectionName,
-                Root = root,
-                Renderers = renderers,
-                OriginalColors = colors
-            });
-        }
+        BindFinishingShoe(finishingShoe);
 
         if (shoeBrush != null)
         {
@@ -335,45 +603,115 @@ public sealed class FinishingBoxingWorkflowManager : MonoBehaviour
         initialized = true;
     }
 
-    private void ApplySelectedLeatherToFinishingSections()
+    private void BindFinishingShoe(Transform shoe)
     {
-        Material leather = LeatherMaterialSelection.CurrentMaterial;
-        if (leather == null && session?.SelectedShoe != null)
-            leather = session.SelectedShoe.LeatherMaterial;
-        if (leather == null || finishingShoe == null)
+        foreach (SurfaceSection section in sections)
+            if (section.CreamPatch != null) Destroy(section.CreamPatch);
+        sections.Clear();
+        if (insolePlacementHighlight != null)
+        {
+            insolePlacementHighlight.SetActive(false);
+            Destroy(insolePlacementHighlight);
+            insolePlacementHighlight = null;
+        }
+        finishingShoe = shoe;
+        finishingScale = shoe.localScale;
+        installedInsole = FindDirectOrNested(shoe, "Insole");
+        laces = FindDirectOrNested(shoe, "Laces");
+        CreateInsolePlacementHighlight();
+        ApplySelectedLeatherToFinishingSections();
+
+        foreach (string name in new[] { "Top", "Highmid", "LowMid", "Heel" })
+        {
+            Transform root = FindDirectOrNested(shoe, name);
+            if (root == null)
+            {
+                Debug.LogWarning($"Finishing workflow: section '{name}' was not found.", shoe);
+                continue;
+            }
+            Renderer[] renderers = root.GetComponentsInChildren<Renderer>(true);
+            if (renderers.Length == 0) continue;
+            sections.Add(new SurfaceSection { Name = name, Root = root, Renderers = renderers });
+        }
+    }
+
+    private Material handedOffLeather;
+
+    private Material ResolveFinishingLeather()
+    {
+        return LeatherMaterialSelection.CurrentMaterial ?? handedOffLeather ?? session?.SelectedShoe?.LeatherMaterial;
+    }
+
+    private void CaptureHandoffLeather(Transform source)
+    {
+        if (source == null || LeatherMaterialSelection.CurrentMaterial != null) return;
+        foreach (Renderer renderer in source.GetComponentsInChildren<Renderer>(false))
+            foreach (Material material in renderer.sharedMaterials)
+                if (material != null && material.name.IndexOf("leather", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    handedOffLeather = material;
+                    return;
+                }
+    }
+
+    private void ApplySelectedLeatherToFinishingSections(Transform targetShoe = null)
+    {
+        targetShoe ??= finishingShoe;
+        Material leather = ResolveFinishingLeather();
+        if (targetShoe == null)
             return;
 
         string[] sectionNames = { "Top", "Highmid", "LowMid", "Heel" };
         foreach (string sectionName in sectionNames)
         {
-            Transform section = FindDirectOrNested(finishingShoe, sectionName);
+            Transform section = FindDirectOrNested(targetShoe, sectionName);
             if (section == null)
                 continue;
             foreach (Renderer renderer in section.GetComponentsInChildren<Renderer>(true))
             {
-                if (IsProtectedFinishingSurface(renderer.transform))
+                if (IsProtectedFinishingSurface(renderer.transform, targetShoe))
                     continue;
                 Material[] materials = renderer.sharedMaterials;
+                if (!finishingLeather.TryGetValue(renderer, out FinishingLeatherSlot[] slots))
+                    finishingLeather[renderer] = slots = new FinishingLeatherSlot[materials.Length];
+                bool changed = false;
                 for (int i = 0; i < materials.Length; i++)
                 {
-                    string materialName = materials[i] != null
-                        ? materials[i].name.ToLowerInvariant()
+                    FinishingLeatherSlot slot = slots[i];
+                    Material original = slot != null ? slot.BaseMaterial : materials[i];
+                    string materialName = original != null
+                        ? original.name.ToLowerInvariant()
                         : string.Empty;
                     if (materialName.Contains("outsole") || materialName.Contains("sole") ||
                         materialName.Contains("insole") || materialName.Contains("rubber") ||
                         materialName.Contains("lace") || materialName.Contains("metal"))
                         continue;
-                    materials[i] = leather;
+                    Material source = leather != null ? leather : original;
+                    if (source == null) continue;
+                    if (slot != null && slot.BaseMaterial == source && materials[i] == slot.Appearance) continue;
+                    if (slot?.Appearance != null) Destroy(slot.Appearance);
+                    slot = new FinishingLeatherSlot
+                    {
+                        BaseMaterial = source,
+                        Appearance = new Material(source) { name = source.name + " (Finishing Section)" },
+                        CleanColor = GetMaterialColor(source),
+                        CleanSmoothness = source.HasProperty("_Smoothness") ? source.GetFloat("_Smoothness") :
+                            source.HasProperty("_Glossiness") ? source.GetFloat("_Glossiness") : 0.35f
+                    };
+                    slots[i] = slot;
+                    SetLeatherAppearance(slot, 0f, false);
+                    materials[i] = slot.Appearance;
+                    changed = true;
                 }
-                renderer.sharedMaterials = materials;
+                if (changed) renderer.sharedMaterials = materials;
             }
         }
     }
 
-    private bool IsProtectedFinishingSurface(Transform target)
+    private static bool IsProtectedFinishingSurface(Transform target, Transform shoe)
     {
         for (Transform current = target;
-             current != null && current != finishingShoe;
+             current != null && current != shoe;
              current = current.parent)
         {
             string objectName = current.name.ToLowerInvariant();
@@ -384,13 +722,6 @@ public sealed class FinishingBoxingWorkflowManager : MonoBehaviour
                 return true;
         }
         return false;
-    }
-
-    private void RefreshSectionOriginalColors()
-    {
-        foreach (SurfaceSection section in sections)
-            for (int i = 0; i < section.Renderers.Length; i++)
-                section.OriginalColors[i] = GetRendererColor(section.Renderers[i]);
     }
 
     private void ResetVisualState()
@@ -412,6 +743,193 @@ public sealed class FinishingBoxingWorkflowManager : MonoBehaviour
         if (!initialized || sections.Count == 0)
             return;
 
+        finishingPair = !directTest && session?.UsesPairedShoeHandoff == true;
+        activeFinishingSide = WorkshopShoeSide.Left;
+        if (finishingPair && (finishingShoeLeft == null || finishingShoeRight == null))
+        {
+            Show("FINISHING SETUP INCOMPLETE", "This pair needs both shared finishing models.",
+                "Check OxfordFinishingShoeLeft and OxfordFinishingShoeRight in the Workshop Module.");
+            return;
+        }
+        ResetFinishingShoeProgress();
+
+#if UNITY_EDITOR
+        if (finishingPair && startAtBoxingForTest)
+        {
+            BeginBoxingTest();
+            return;
+        }
+#endif
+        if (directTest)
+        {
+            ActivateFinishingShoe();
+            BeginCleaning();
+            return;
+        }
+        if (finishingPair) BeginFinishingTrayHandoff();
+        else WaitForLastedShoe();
+    }
+
+    private static Transform CreateWorkTarget(Transform shoe, string name)
+    {
+        if (shoe == null) return null;
+        Transform marker = new GameObject(name).transform;
+        marker.SetParent(shoe.parent, false);
+        marker.SetPositionAndRotation(shoe.position, shoe.rotation);
+        return marker;
+    }
+
+    private void BeginFinishingTrayHandoff()
+    {
+        if (finishingTray == null || finishingTrayZone == null || finishingTraySnap == null)
+        {
+            Show("FINISHING TRAY SETUP INCOMPLETE", "The FinishingTableTrayZone or Pattern Tray is missing.",
+                "Check the Workshop Module hierarchy.");
+            return;
+        }
+#if UNITY_EDITOR
+        if (startWithTrayDelivered)
+        {
+            startWithTrayDelivered = false;
+            AcceptFinishingTray(finishingTray);
+            StartCoroutine(PositionPlayerAtFinishingForTest());
+            Debug.Log($"{session.SelectedShoe.DisplayName} finishing test: {finishingTray.CountItems(WorkshopTrayItemStage.LastedShoe)} lasted shoes in the Pattern Tray, snapped at the Finishing Table.", this);
+            return;
+        }
+#endif
+        stage = Stage.ReceiveTray;
+        finishingTray.HoldLastedShoesForDelivery(true);
+        finishingTray.PrepareForNextDelivery();
+        finishingTray.Released -= OnFinishingTrayReleased;
+        finishingTray.Released += OnFinishingTrayReleased;
+        SetFinishingTrayGuide(true);
+        Show("BRING THE TRAY TO FINISHING", "Both lasted shoes travel together.",
+            "Carry the loaded Pattern Tray to the highlighted Finishing Table zone and release Grip.");
+    }
+
+    private void OnFinishingTrayReleased(PatternTray tray)
+    {
+        if (stage == Stage.ReceiveTray && tray == finishingTray) StartCoroutine(CheckFinishingTrayRelease(tray));
+    }
+
+    private IEnumerator CheckFinishingTrayRelease(PatternTray tray)
+    {
+        yield return null;
+        if (stage != Stage.ReceiveTray || tray.IsHeld || !tray.HasBeenPickedUpForDelivery) yield break;
+        Vector3 delta = Quaternion.Inverse(finishingTraySnap.rotation) * (tray.transform.position - finishingTraySnap.position);
+        if (Mathf.Abs(delta.x) > 0.27f || Mathf.Abs(delta.y) > 0.28f || Mathf.Abs(delta.z) > 0.34f) yield break;
+        string shoeId = session.SelectedShoe.ShoeId;
+        if (!tray.ContainsItem(WorkshopTrayItemStage.LastedShoe, WorkshopShoeSide.Left, shoeId) ||
+            !tray.ContainsItem(WorkshopTrayItemStage.LastedShoe, WorkshopShoeSide.Right, shoeId))
+        {
+            WorkshopUnguidedAssist.RejectedRelease(tray.transform, finishingTraySnap.position);
+            Show("LOAD BOTH SHOES", "The tray needs both the left and right lasted shoes.", "Load the missing shoe and deliver the tray again.");
+            yield break;
+        }
+        AcceptFinishingTray(tray);
+    }
+
+    private void AcceptFinishingTray(PatternTray tray)
+    {
+        tray.Released -= OnFinishingTrayReleased;
+        tray.SnapTo(finishingTraySnap, finishingTraySnap.position, keepExactPose: true);
+        tray.HoldLastedShoesForDelivery(false);
+        tray.ProductionItemAccepted -= OnFinishedShoeReturned;
+        tray.ProductionItemAccepted += OnFinishedShoeReturned;
+        SetFinishingTrayGuide(false);
+        stage = Stage.StagePair;
+        nextHandoffCheck = 0f;
+        stagedPair[0] = stagedPair[1] = false;
+        leftWorkGuide = CreatePairPlacementGuide(finishingShoeLeft, leftWorkTarget, "Left Finishing Placement Guide");
+        rightWorkGuide = CreatePairPlacementGuide(finishingShoeRight, rightWorkTarget, "Right Finishing Placement Guide");
+        session?.RecordEvent("FinishingTrayDelivered", "Both lasted shoes delivered to the Finishing Table.");
+        Show("PLACE BOTH SHOES", "The tray is snapped. Set out both shoes before finishing.",
+            "Release each shoe over its green guide. Cleaning starts with the left shoe once both are placed.");
+    }
+
+    private void SetFinishingTrayGuide(bool visible)
+    {
+        if (finishingTrayZone == null) return;
+        foreach (Renderer guide in trayGuideRenderers)
+            if (guide != null)
+            {
+                guide.enabled = visible;
+                WorkshopUnguidedAssist.SetGuide(guide, visible);
+            }
+        WorkshopArrowUtility.SetChildrenVisible(finishingTrayZone, visible);
+    }
+
+    private static GameObject CreatePairPlacementGuide(Transform shoe, Transform pose, string label)
+    {
+        GameObject guide = BoxingWorkflowManager.CreateGhost(shoe.gameObject, label, pose.parent,
+            child => !string.Equals(child.name, "Laces", StringComparison.OrdinalIgnoreCase) &&
+                     !string.Equals(child.name, "Insole", StringComparison.OrdinalIgnoreCase));
+        guide.transform.SetPositionAndRotation(pose.position, pose.rotation);
+        guide.SetActive(true);
+        WorkshopUnguidedAssist.SetGuide(guide, true);
+        return guide;
+    }
+
+    private void UpdatePairPlacement()
+    {
+        if (Time.unscaledTime < nextHandoffCheck) return;
+        nextHandoffCheck = Time.unscaledTime + 0.08f;
+        foreach (WorkshopTrayItemIdentity item in FindObjectsByType<WorkshopTrayItemIdentity>(FindObjectsSortMode.None))
+        {
+            if (item.Stage != WorkshopTrayItemStage.LastedShoe || item.ShoeSide == WorkshopShoeSide.Unspecified ||
+                !string.Equals(item.ShoeId, session.SelectedShoe.ShoeId, StringComparison.OrdinalIgnoreCase) ||
+                item.GetComponentInParent<PatternTray>() != null || IsHeld(item.transform)) continue;
+            bool right = item.ShoeSide == WorkshopShoeSide.Right;
+            int index = right ? 1 : 0;
+            if (stagedPair[index]) continue;
+            Transform target = right ? rightWorkTarget : leftWorkTarget;
+            Bounds bounds = GetRendererBounds(item.GetComponentsInChildren<Renderer>(true));
+            GameObject guide = right ? rightWorkGuide : leftWorkGuide;
+            GameObject otherGuide = right ? leftWorkGuide : rightWorkGuide;
+            Bounds targetBounds = GetRendererBounds(guide.GetComponentsInChildren<Renderer>(true));
+            Vector3 offset = Quaternion.Inverse(target.rotation) * (bounds.center - targetBounds.center);
+            // Compare to the other spot as well, so a shoe left on the wrong
+            // guide cannot snap to its own neighbouring guide.
+            Bounds otherBounds = GetRendererBounds(otherGuide.GetComponentsInChildren<Renderer>(true));
+            Vector3 horizontal = Vector3.ProjectOnPlane(bounds.center - targetBounds.center, Vector3.up);
+            Vector3 wrong = Vector3.ProjectOnPlane(bounds.center - otherBounds.center, Vector3.up);
+            if (horizontal.sqrMagnitude > wrong.sqrMagnitude && wrong.sqrMagnitude < 0.12f * 0.12f)
+                WorkshopUnguidedAssist.RejectedRelease(item.transform, otherBounds.center, otherGuide.GetComponentInChildren<Renderer>());
+            if (Mathf.Abs(offset.x) > 0.15f || Mathf.Abs(offset.y) > 0.20f || Mathf.Abs(offset.z) > 0.20f ||
+                horizontal.sqrMagnitude > wrong.sqrMagnitude) continue;
+            Transform work = right ? finishingShoeRight : finishingShoeLeft;
+            CaptureHandoffLeather(item.transform);
+            item.gameObject.SetActive(false);
+            ApplySelectedLeatherToFinishingSections(work);
+            work.SetPositionAndRotation(target.position, target.rotation);
+            work.gameObject.SetActive(true);
+            if (work.TryGetComponent(out XRGrabInteractable grab)) grab.enabled = false;
+            Transform insole = FindDirectOrNested(work, "Insole");
+            Transform shoeLaces = FindDirectOrNested(work, "Laces");
+            if (insole != null) insole.gameObject.SetActive(false);
+            if (shoeLaces != null) shoeLaces.gameObject.SetActive(false);
+            if (guide != null) guide.SetActive(false);
+            stagedPair[index] = true;
+        }
+        if (stagedPair[0] && stagedPair[1]) BeginStagedFinishingShoe(WorkshopShoeSide.Left);
+    }
+
+    private void BeginStagedFinishingShoe(WorkshopShoeSide side)
+    {
+        ClearFingerCream();
+        activeFinishingSide = side;
+        bool right = side == WorkshopShoeSide.Right;
+        Transform target = right ? rightWorkTarget : leftWorkTarget;
+        finishingPosition = target.position;
+        finishingRotation = target.rotation;
+        BindFinishingShoe(right ? finishingShoeRight : finishingShoeLeft);
+        ResetFinishingShoeProgress();
+        ActivateFinishingShoe();
+        BeginCleaning();
+    }
+
+    private void ResetFinishingShoeProgress()
+    {
         activeSectionIndex = 0;
         hasLastToolPosition = false;
         lastShownPercent = -1;
@@ -428,25 +946,26 @@ public sealed class FinishingBoxingWorkflowManager : MonoBehaviour
             installedInsole.gameObject.SetActive(false);
         if (laces != null)
             laces.gameObject.SetActive(false);
+    }
 
-        if (directTest)
-        {
-            ActivateFinishingShoe();
-            BeginCleaning();
-            return;
-        }
-
+    private void WaitForLastedShoe()
+    {
         stage = Stage.ReceiveShoe;
         handoffInProgress = false;
+        nextHandoffCheck = 0f;
         finishingShoe.gameObject.SetActive(false);
         CreateShoePlacementGuide();
-        Show("FINISHING", "Bring OxfordFinalLeft from the lasting station.", "Place and release it over OxfordFinishingShoeLeft Placement.");
+        string side = activeFinishingSide == WorkshopShoeSide.Right ? "right" : "left";
+        string model = session?.SelectedShoe?.DisplayName ?? "Oxford";
+        Show($"FINISHING - {side.ToUpperInvariant()} SHOE", $"Bring the finished {side} {model} from Lasting or take it out of the Pattern Tray.",
+            "Release the shoe over the green finishing placement guide.");
     }
 
     private void UpdateShoeHandoff()
     {
-        if (handoffInProgress)
+        if (handoffInProgress || Time.unscaledTime < nextHandoffCheck)
             return;
+        nextHandoffCheck = Time.unscaledTime + 0.08f;
 
         Transform source = FindFinishedLastedShoeInPlacement();
         if (source == null || IsHeld(source))
@@ -458,6 +977,7 @@ public sealed class FinishingBoxingWorkflowManager : MonoBehaviour
 
     private IEnumerator CompleteShoeHandoff(Transform source)
     {
+        if (source.TryGetComponent(out XRGrabInteractable sourceGrab)) sourceGrab.enabled = false;
         source.position = finishingPosition;
         source.rotation = finishingRotation;
         Rigidbody body = source.GetComponent<Rigidbody>();
@@ -471,6 +991,7 @@ public sealed class FinishingBoxingWorkflowManager : MonoBehaviour
 
         // Keep the snapped OxfordFinal visible briefly so the placement feels intentional.
         yield return new WaitForSeconds(0.18f);
+        CaptureHandoffLeather(source);
         source.gameObject.SetActive(false);
         ActivateFinishingShoe();
         if (shoePlacementGuide != null)
@@ -484,7 +1005,8 @@ public sealed class FinishingBoxingWorkflowManager : MonoBehaviour
         // Reapply at handoff time: initialization can occur before the player
         // has chosen Black, Brown, or Tan leather.
         ApplySelectedLeatherToFinishingSections();
-        RefreshSectionOriginalColors();
+        foreach (SurfaceSection section in sections)
+            ApplySectionAppearance(section, section.CleanProgress, false);
         finishingShoe.position = finishingPosition;
         finishingShoe.rotation = finishingRotation;
         finishingShoe.localScale = finishingScale;
@@ -595,10 +1117,16 @@ public sealed class FinishingBoxingWorkflowManager : MonoBehaviour
         }
 
         session?.RecordEvent("FinishingCleaningComplete", "Every shoe section has reached its cleaning target.");
-        stage = Stage.RemovePolishLid;
         activeSectionIndex = 0;
+        if (polishLid == null || Vector3.Distance(polishLid.position, lidClosedPosition) >= 0.055f)
+        {
+            BeginCreamApplication();
+            return;
+        }
+        stage = Stage.RemovePolishLid;
         if (polishLidGrab != null)
             polishLidGrab.enabled = true;
+        ShowPolishCue(polishRoot, 0.16f);
         Show("CLEANING COMPLETE", "All four shoe sections are clean.", "Grip the ShoePolish lid and lift it away before taking cream.");
     }
 
@@ -624,8 +1152,21 @@ public sealed class FinishingBoxingWorkflowManager : MonoBehaviour
         stage = Stage.ApplyCream;
         activeSectionIndex = 0;
         HighlightActiveSection();
-        GuidedToolCue.Show(polishRoot);
+        ShowPolishCue(polishSurface, 0.10f);
         ShowCreamInstruction();
+    }
+
+    private static void ShowPolishCue(Transform target, float clearance)
+    {
+        if (target == null) { GuidedToolCue.Hide(); return; }
+        Renderer[] renderers = target.GetComponentsInChildren<Renderer>();
+        if (renderers.Length == 0)
+        {
+            GuidedToolCue.ShowAt(target, target.position + Vector3.up * clearance);
+            return;
+        }
+        Bounds bounds = GetRendererBounds(renderers);
+        GuidedToolCue.ShowAt(target, new Vector3(bounds.center.x, bounds.max.y + clearance, bounds.center.z));
     }
 
     private void UpdateFingerCream()
@@ -717,7 +1258,7 @@ public sealed class FinishingBoxingWorkflowManager : MonoBehaviour
         {
             stage = Stage.ApplyCream;
             HighlightActiveSection();
-            GuidedToolCue.Show(polishRoot);
+            ShowPolishCue(polishSurface, 0.10f);
             ShowCreamInstruction();
             return;
         }
@@ -818,6 +1359,14 @@ public sealed class FinishingBoxingWorkflowManager : MonoBehaviour
         SetInsolePlacementHighlight(false);
         stage = Stage.InsoleComplete;
         session?.RecordEvent("FinishingInsoleAttached", "The insole snapped into its installed position.");
+        if (finishingPair)
+        {
+            if (activeFinishingSide == WorkshopShoeSide.Left)
+                BeginStagedFinishingShoe(WorkshopShoeSide.Right);
+            else
+                QueuePairReturnToTray();
+            return;
+        }
         Show(
             "INSOLE ATTACHED",
             "Cleaning, polishing, and insole attachment are complete. Shoelacing is deferred.",
@@ -827,6 +1376,50 @@ public sealed class FinishingBoxingWorkflowManager : MonoBehaviour
         if (boxing == null)
             boxing = gameObject.AddComponent<BoxingWorkflowManager>();
         boxing.Begin(session, finishingShoe, panel);
+    }
+
+    private void QueuePairReturnToTray()
+    {
+        stage = Stage.ReturnFinishedShoe;
+        MakeFinishedShoeCollectable(finishingShoeLeft.gameObject, WorkshopShoeSide.Left);
+        MakeFinishedShoeCollectable(finishingShoeRight.gameObject, WorkshopShoeSide.Right);
+        Show("RETURN BOTH SHOES TO THE TRAY", "Both shoes are cleaned, polished, and fitted with insoles.",
+            "Put both finished shoes back in the Pattern Tray to clear the centre for the box.");
+    }
+
+    private void MakeFinishedShoeCollectable(GameObject shoe, WorkshopShoeSide side)
+    {
+        var identity = shoe.GetComponent<WorkshopTrayItemIdentity>() ?? shoe.AddComponent<WorkshopTrayItemIdentity>();
+        identity.Configure(session.SelectedShoe.ShoeId, side, WorkshopTrayItemStage.FinishedShoe);
+        var grab = ConfigureGrab(shoe, false);
+        var accessory = shoe.GetComponent<WorkshopTrayAccessory>() ?? shoe.AddComponent<WorkshopTrayAccessory>();
+        accessory.Configure(grab);
+    }
+
+    private void OnFinishedShoeReturned(WorkshopTrayItemIdentity item)
+    {
+        if (stage != Stage.ReturnFinishedShoe || item == null ||
+            item.Stage != WorkshopTrayItemStage.FinishedShoe ||
+            (item.transform != finishingShoeLeft && item.transform != finishingShoeRight)) return;
+
+        session?.RecordEvent("FinishedShoeReturned", $"The finished {item.ShoeSide} shoe was returned to the tray.");
+        string shoeId = session.SelectedShoe.ShoeId;
+        if (!finishingTray.ContainsItem(WorkshopTrayItemStage.FinishedShoe, WorkshopShoeSide.Left, shoeId) ||
+            !finishingTray.ContainsItem(WorkshopTrayItemStage.FinishedShoe, WorkshopShoeSide.Right, shoeId))
+        {
+            Show("RETURN BOTH FINISHED SHOES", "Both shoes are finished.", "Put both shoes in the Pattern Tray.");
+            return;
+        }
+
+        BeginBoxingFromLoadedTray();
+    }
+
+    private void BeginBoxingFromLoadedTray()
+    {
+        stage = Stage.InsoleComplete;
+        finishingTray.ProductionItemAccepted -= OnFinishedShoeReturned;
+        var boxing = GetComponent<BoxingWorkflowManager>() ?? gameObject.AddComponent<BoxingWorkflowManager>();
+        boxing.Begin(session, finishingShoeLeft, panel, finishedRightShoe: finishingShoeRight);
     }
 
     private void LoadFinger(Transform point)
@@ -974,7 +1567,10 @@ public sealed class FinishingBoxingWorkflowManager : MonoBehaviour
     private void SetInsolePlacementHighlight(bool visible)
     {
         if (insolePlacementHighlight != null)
+        {
             insolePlacementHighlight.SetActive(visible);
+            WorkshopUnguidedAssist.SetGuide(insolePlacementHighlight, visible);
+        }
     }
 
     private static void SetWorldScale(Transform target, Vector3 desiredWorldScale)
@@ -1001,31 +1597,28 @@ public sealed class FinishingBoxingWorkflowManager : MonoBehaviour
 
     private void ApplySectionAppearance(SurfaceSection section, float progress, bool polished)
     {
-        for (int i = 0; i < section.Renderers.Length; i++)
+        foreach (Renderer renderer in section.Renderers)
         {
-            Renderer renderer = section.Renderers[i];
-            if (renderer == null)
-                continue;
-            Color original = section.OriginalColors[i];
-            // Preserve the selected leather hue; uncleaned leather is only a
-            // subtle darker version, never a near-monochrome replacement.
-            Color dirty = new(
-                original.r * 0.88f,
-                original.g * 0.88f,
-                original.b * 0.88f,
-                original.a);
-            Color color = polished ? original : Color.Lerp(dirty, original, progress);
-            MaterialPropertyBlock block = new();
-            renderer.GetPropertyBlock(block);
-            block.SetColor("_BaseColor", color);
-            block.SetColor("_Color", color);
-            if (polished)
-            {
-                block.SetFloat("_Smoothness", Mathf.Lerp(0.25f, 0.82f, progress));
-                block.SetFloat("_Glossiness", Mathf.Lerp(0.25f, 0.82f, progress));
-            }
-            renderer.SetPropertyBlock(block);
+            if (renderer == null || !finishingLeather.TryGetValue(renderer, out FinishingLeatherSlot[] slots)) continue;
+            foreach (FinishingLeatherSlot slot in slots)
+                if (slot != null) SetLeatherAppearance(slot, progress, polished);
         }
+    }
+
+    private static void SetLeatherAppearance(FinishingLeatherSlot slot, float progress, bool polished)
+    {
+        float amount = Mathf.Clamp01(progress);
+        float brightness = polished ? 1f : Mathf.Lerp(UnbrushedBrightness, 1f, amount);
+        Color clean = slot.CleanColor;
+        Color tint = new(clean.r * brightness, clean.g * brightness, clean.b * brightness, clean.a);
+        Material surface = slot.Appearance;
+        if (surface.HasProperty("_BaseColor")) surface.SetColor("_BaseColor", tint);
+        if (surface.HasProperty("_Color")) surface.SetColor("_Color", tint);
+        float smoothness = polished
+            ? Mathf.Lerp(slot.CleanSmoothness, Mathf.Max(slot.CleanSmoothness, 0.82f), amount)
+            : Mathf.Lerp(slot.CleanSmoothness * 0.45f, slot.CleanSmoothness, amount);
+        if (surface.HasProperty("_Smoothness")) surface.SetFloat("_Smoothness", smoothness);
+        if (surface.HasProperty("_Glossiness")) surface.SetFloat("_Glossiness", smoothness);
     }
 
     private void HighlightActiveSection()
@@ -1091,6 +1684,7 @@ public sealed class FinishingBoxingWorkflowManager : MonoBehaviour
             0.008f,
             Mathf.Max(0.24f, bounds.size.z * 1.08f));
         shoePlacementGuide.SetActive(true);
+        WorkshopUnguidedAssist.SetGuide(shoePlacementGuide, true);
     }
 
     private void SetupShoePlacementTarget()
@@ -1187,6 +1781,23 @@ public sealed class FinishingBoxingWorkflowManager : MonoBehaviour
             : new Bounds(finishingPosition, Vector3.one * shoePlacementTolerance * 2f);
         placementBounds.Expand(0.06f);
 
+        string shoeId = session?.SelectedShoe?.ShoeId;
+        if (finishingPair)
+        {
+            foreach (WorkshopTrayItemIdentity item in FindObjectsByType<WorkshopTrayItemIdentity>(
+                         FindObjectsInactive.Exclude, FindObjectsSortMode.None))
+            {
+                if (item.Stage != WorkshopTrayItemStage.LastedShoe || item.ShoeSide != activeFinishingSide ||
+                    !string.Equals(item.ShoeId, shoeId, StringComparison.OrdinalIgnoreCase) ||
+                    item.GetComponentInParent<PatternTray>() != null || IsHeld(item.transform))
+                    continue;
+
+                Bounds shoe = GetRendererBounds(item.GetComponentsInChildren<Renderer>(true));
+                if (placementBounds.Intersects(shoe)) return item.transform;
+            }
+            return null;
+        }
+
         Bounds tableBounds = finishingTable != null
             ? GetRendererBounds(finishingTable.GetComponentsInChildren<Renderer>(true))
             : placementBounds;
@@ -1209,6 +1820,7 @@ public sealed class FinishingBoxingWorkflowManager : MonoBehaviour
             {
                 XRGrabInteractable rootGrab = candidate.GetComponentInParent<XRGrabInteractable>();
                 Transform root = rootGrab != null ? rootGrab.transform : candidate;
+                if (root.GetComponentInParent<PatternTray>() != null) continue;
                 Bounds shoeBounds = GetRendererBounds(root.GetComponentsInChildren<Renderer>(true));
                 float distance = Vector3.Distance(shoeBounds.center, finishingPosition);
                 bool inside = placementBounds.Intersects(shoeBounds) ||
@@ -1270,11 +1882,8 @@ public sealed class FinishingBoxingWorkflowManager : MonoBehaviour
         return bounds;
     }
 
-    private static Color GetRendererColor(Renderer renderer)
+    private static Color GetMaterialColor(Material material)
     {
-        if (renderer == null || renderer.sharedMaterial == null)
-            return Color.white;
-        Material material = renderer.sharedMaterial;
         if (material.HasProperty("_BaseColor"))
             return material.GetColor("_BaseColor");
         if (material.HasProperty("_Color"))

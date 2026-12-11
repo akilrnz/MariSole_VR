@@ -55,7 +55,10 @@ public sealed class GluingTableTrayZone : MonoBehaviour
         foreach (Renderer guideRenderer in guideRenderers)
         {
             if (guideRenderer != null)
+            {
                 guideRenderer.enabled = ready;
+                WorkshopUnguidedAssist.SetGuide(guideRenderer, ready);
+            }
         }
     }
 
@@ -104,7 +107,11 @@ public sealed class GluingTableTrayZone : MonoBehaviour
     private void OnTrayReleased(PatternTray tray)
     {
         if (tray == trayInside)
+        {
+            if (!completed && !tray.AllCollected)
+                WorkshopUnguidedAssist.RejectedRelease(tray.transform, transform.position, greenGuide);
             TryComplete();
+        }
     }
 
     private void EnsureSnapPoint(Collider zone)

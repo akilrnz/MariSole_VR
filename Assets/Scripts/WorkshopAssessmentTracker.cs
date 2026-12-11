@@ -2,6 +2,17 @@ using System;
 using System.Collections.Generic;
 using System.Text;
 using UnityEngine;
+using UnityEngine.Serialization;
+
+internal static class WorkshopTimedStageRules
+{
+    public const float FullTimeScoreSeconds = 120f;
+    public const float CheckpointSeconds = 180f;
+    public const float RetryMaximum = 50f;
+
+    public static float TimeScore(float seconds) =>
+        Mathf.Clamp(100f - Mathf.Max(0f, seconds - FullTimeScoreSeconds) * (20f / 30f), 0f, 100f);
+}
 
 [Serializable]
 public sealed class WorkshopStageAssessmentResult
@@ -16,6 +27,8 @@ public sealed class WorkshopStageAssessmentResult
     public float rulePenalty;
     public bool hasDetailedScore;
     public bool completed;
+    [FormerlySerializedAs("usesTimedTracingRules")] public bool usesTimedStageRules;
+    public bool skipped;
     [TextArea] public string details;
 
     public int AttemptCount => retryCount + 1;
@@ -51,6 +64,7 @@ public sealed class WorkshopAssessmentTracker : MonoBehaviour
             return;
 
         WorkshopStageAssessmentResult result = GetOrCreate(process);
+        if (result.usesTimedStageRules) return;
         result.rawScore = Mathf.Clamp(rawScore, 0f, 100f);
         result.hasDetailedScore = true;
         if (!string.IsNullOrWhiteSpace(details))
@@ -64,6 +78,7 @@ public sealed class WorkshopAssessmentTracker : MonoBehaviour
             return;
 
         WorkshopStageAssessmentResult result = GetOrCreate(process);
+        if (result.usesTimedStageRules) return;
         result.retryCount++;
         if (!string.IsNullOrWhiteSpace(reason))
             result.details = reason;
@@ -76,6 +91,7 @@ public sealed class WorkshopAssessmentTracker : MonoBehaviour
             return;
 
         WorkshopStageAssessmentResult result = GetOrCreate(process);
+        if (result.usesTimedStageRules) return;
         result.ruleViolationCount++;
         if (!string.IsNullOrWhiteSpace(reason))
             result.details = reason;
@@ -88,12 +104,30 @@ public sealed class WorkshopAssessmentTracker : MonoBehaviour
             return;
 
         WorkshopStageAssessmentResult result = GetOrCreate(process);
+        if (result.usesTimedStageRules) return;
         result.completed = true;
         if (!result.hasDetailedScore)
             result.rawScore = 100f;
         if (!string.IsNullOrWhiteSpace(details))
             result.details = details;
         Recalculate(result);
+    }
+
+    internal WorkshopStageAssessmentResult LockTimedStageScore(
+        WorkshopProcess process, float workflow, float time, int retries, bool skipped, string details)
+    {
+        WorkshopStageAssessmentResult result = GetOrCreate(process);
+        if (result.usesTimedStageRules) return result;
+        result.usesTimedStageRules = true;
+        result.skipped = skipped;
+        result.completed = !skipped;
+        result.hasDetailedScore = true;
+        result.retryCount = retries;
+        result.retryPenalty = result.rulePenalty = 0f;
+        result.rawScore = skipped ? 0f : (workflow + time) * 0.5f;
+        result.finalScore = retries > 0 ? Mathf.Min(result.rawScore, WorkshopTimedStageRules.RetryMaximum) : result.rawScore;
+        result.details = details;
+        return result;
     }
 
     public WorkshopStageAssessmentResult GetResult(WorkshopProcess process)
@@ -110,13 +144,29 @@ public sealed class WorkshopAssessmentTracker : MonoBehaviour
         float totalWeight = 0f;
         foreach (WorkshopStageAssessmentResult result in stageResults)
         {
-            if (result == null || !result.completed)
+            if (result == null || (!result.completed && !result.skipped))
                 continue;
             float weight = GetWeight(result.process);
             weightedScore += result.finalScore * weight;
             totalWeight += weight;
         }
         return totalWeight > 0f ? weightedScore / totalWeight : 0f;
+    }
+
+    public bool TryGetMeasuredOverallScore(out float score)
+    {
+        float weightedScore = 0f;
+        float totalWeight = 0f;
+        foreach (WorkshopStageAssessmentResult result in stageResults)
+        {
+            if (result == null || (!result.completed && !result.skipped) || !result.hasDetailedScore)
+                continue;
+            float weight = GetWeight(result.process);
+            weightedScore += result.finalScore * weight;
+            totalWeight += weight;
+        }
+        score = totalWeight > 0f ? weightedScore / totalWeight : 0f;
+        return totalWeight > 0f;
     }
 
     public string BuildOverallSummary()
@@ -136,7 +186,11 @@ public sealed class WorkshopAssessmentTracker : MonoBehaviour
         {
             WorkshopStageAssessmentResult result = GetResult(process);
             summary.Append(GetDisplayName(process)).Append(": <b>");
-            if (result == null || !result.completed)
+            if (result?.skipped == true)
+            {
+                summary.Append("0%</b> (Skipped)");
+            }
+            else if (result == null || !result.completed)
             {
                 summary.Append("N/A</b>");
             }

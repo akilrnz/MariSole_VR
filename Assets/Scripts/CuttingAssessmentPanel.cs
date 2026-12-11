@@ -140,11 +140,16 @@ public sealed class CuttingAssessmentPanel : MonoBehaviour
             return;
         }
 
+        ShowFinalSummary(title, status, instruction);
+    }
+
+    public void ShowFinalSummary(string title, string status, string footer)
+    {
         retryAction = null;
         continueAction = null;
         titleText.text = title;
         resultText.text = status;
-        feedbackText.text = instruction;
+        feedbackText.text = footer;
         retryButton.gameObject.SetActive(false);
         continueButton.gameObject.SetActive(false);
         gameObject.SetActive(true);

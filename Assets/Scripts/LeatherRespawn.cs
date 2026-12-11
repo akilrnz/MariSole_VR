@@ -184,7 +184,12 @@ public class LeatherRespawn : MonoBehaviour
 
     private IEnumerator FadeOutRoutine(float duration, Action onComplete)
     {
-        Renderer[] renderers = GetComponentsInChildren<Renderer>(true);
+        // Leather_Static can be an independent object on the tracing table;
+        // fading the carrier hierarchy also targets the unselected swatches.
+        GameObject placedSheet = switcher != null ? switcher.leatherStatic : null;
+        Renderer[] renderers = placedSheet != null
+            ? placedSheet.GetComponentsInChildren<Renderer>(false)
+            : GetComponentsInChildren<Renderer>(false);
         var materials = new List<Material>();
         var startingColors = new List<Color>();
         var originalMaterials = new List<Material[]>(renderers.Length);
@@ -218,7 +223,7 @@ public class LeatherRespawn : MonoBehaviour
             float safeDuration = Mathf.Max(0.05f, duration);
             while (elapsed < safeDuration)
             {
-                elapsed += Time.deltaTime;
+                elapsed += Time.unscaledDeltaTime;
                 float alpha = 1f - Mathf.Clamp01(elapsed / safeDuration);
                 for (int i = 0; i < materials.Count; i++)
                 {
@@ -251,15 +256,30 @@ public class LeatherRespawn : MonoBehaviour
 
         if (material.HasProperty("_Surface"))
             material.SetFloat("_Surface", 1f);
+        if (material.HasProperty("_Blend"))
+            material.SetFloat("_Blend", 0f);
+        if (material.HasProperty("_AlphaClip"))
+            material.SetFloat("_AlphaClip", 0f);
+        if (material.HasProperty("_BlendModePreserveSpecular"))
+            material.SetFloat("_BlendModePreserveSpecular", 0f);
         if (material.HasProperty("_SrcBlend"))
             material.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
         if (material.HasProperty("_DstBlend"))
             material.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+        if (material.HasProperty("_SrcBlendAlpha"))
+            material.SetFloat("_SrcBlendAlpha", (float)UnityEngine.Rendering.BlendMode.One);
+        if (material.HasProperty("_DstBlendAlpha"))
+            material.SetFloat("_DstBlendAlpha", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
         if (material.HasProperty("_ZWrite"))
             material.SetFloat("_ZWrite", 0f);
 
         material.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
         material.EnableKeyword("_ALPHABLEND_ON");
+        material.DisableKeyword("_ALPHATEST_ON");
+        material.DisableKeyword("_ALPHAPREMULTIPLY_ON");
+        material.DisableKeyword("_ALPHAMODULATE_ON");
+        material.SetOverrideTag("RenderType", "Transparent");
+        material.SetShaderPassEnabled("ShadowCaster", false);
         material.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
     }
 

@@ -3,9 +3,10 @@ using System.Collections;
 using UnityEngine;
 using UnityEngine.XR.Interaction.Toolkit;
 using UnityEngine.XR.Interaction.Toolkit.Interactables;
+using UnityEngine.XR.Interaction.Toolkit.Interactors;
 
 /// <summary>
-/// Left-shoe packaging flow used after the finishing insole is installed.
+/// Guided packaging flow used after finishing.
 /// Uses authored transform poses instead of cloth simulation.
 /// </summary>
 public sealed class BoxingWorkflowManager : MonoBehaviour
@@ -14,9 +15,12 @@ public sealed class BoxingWorkflowManager : MonoBehaviour
     {
         Dormant,
         ParkShoes,
+        MoveBox,
+        RemoveLid,
         PlaceTissue,
         PlaceShoe,
         FoldTissue,
+        FoldingTissue,
         CloseLid,
         Complete
     }
@@ -31,9 +35,6 @@ public sealed class BoxingWorkflowManager : MonoBehaviour
     private static readonly Vector3 RightShoeParkingLocalPosition = new(-0.465f, 0.006399989f, -0.073f);
     private static readonly Quaternion RightShoeParkingLocalRotation = Quaternion.Euler(0f, 180f, 0f);
 
-    private static readonly Vector3 RemovedLidLocalPosition = new(5.04f, -0.73f, -2.59f);
-    private static readonly Quaternion RemovedLidLocalRotation = Quaternion.Euler(-5.307f, 19.538f, -18.802f);
-
     private static readonly Vector3 TissueRootOpenLocalPosition = new(0.06117022f, -0.3425305f, -0.1346563f);
     private static readonly Quaternion TissueRootOpenLocalRotation = Quaternion.Euler(0f, 0.422f, 0f);
     private static readonly Vector3 TissueBottomOpenLocalPosition = new(-0.0898f, 0.466f, 0f);
@@ -47,16 +48,18 @@ public sealed class BoxingWorkflowManager : MonoBehaviour
 
     // Authored inside-box poses. These values are local to Shoe Box, not the
     // Finishing parent used by the shoes while they are parked on the table.
-    private static readonly Vector3 LeftShoeBoxLocalPosition = new(0.26f, 0.856f, 1.11f);
-    private static readonly Quaternion LeftShoeBoxLocalRotation = Quaternion.Euler(90f, 180f, 0.03300476f);
-    private static readonly Vector3 RightShoeBoxLocalPosition = new(-0.2964863f, 0.0968f, 0.6384552f);
-    private static readonly Quaternion RightShoeBoxLocalRotation = Quaternion.Euler(90f, 90f, 180f);
+    private static readonly Vector3 LeftShoeBoxLocalPosition = new(0.18f, 0.64f, -0.87f);
+    private static readonly Quaternion LeftShoeBoxLocalRotation = Quaternion.Euler(-90f, 180f, 0f);
+    private static readonly Vector3 RightShoeBoxLocalPosition = new(-0.23f, 0.87f, 1.03f);
+    private static readonly Quaternion RightShoeBoxLocalRotation = Quaternion.Euler(-90f, 180f, 180f);
 
-    [SerializeField] private float tissuePlacementTolerance = 0.28f;
-    [SerializeField] private float shoePlacementTolerance = 0.34f;
+    private const float TissueNearGripPadding = 0.06f;
+    private const float TissueCloseDuration = 0.9f;
+
+    [SerializeField] private float tissuePlacementTolerance = 0.16f;
+    [SerializeField] private float shoePlacementTolerance = 0.15f;
     [SerializeField] private float shoeParkingTolerance = 0.30f;
-    [SerializeField] private float tissueFoldAnimationDuration = 1.15f;
-    [SerializeField] private float lidPlacementTolerance = 0.38f;
+    [SerializeField] private float lidPlacementTolerance = 0.16f;
 
     private WorkshopSessionManager session;
     private CuttingAssessmentPanel panel;
@@ -72,6 +75,7 @@ public sealed class BoxingWorkflowManager : MonoBehaviour
     private Transform leftShoe;
     private Transform rightShoe;
 
+    private XRGrabInteractable boxGrab;
     private XRGrabInteractable tissuePickupGrab;
     private XRGrabInteractable shoeGrab;
     private XRGrabInteractable rightShoeGrab;
@@ -85,8 +89,19 @@ public sealed class BoxingWorkflowManager : MonoBehaviour
     private GameObject rightShoeParkingHighlight;
     private GameObject tissueTopHighlight;
     private GameObject lidPlacementHighlight;
+    private GameObject boxPlacementHighlight;
+    private GameObject tissueFoldTarget;
+    private GameObject tissueGripCue;
 
-    private Coroutine tissueFoldAnimation;
+    private Vector3 boxTargetPosition;
+    private Quaternion boxTargetRotation;
+    private Vector3 lidClosedLocalPosition;
+    private Quaternion lidClosedLocalRotation;
+    private Vector3 lidStartCenter;
+    private bool useTrayHandoff;
+    private Transform tissueDragHandle;
+    private BoxCollider tissueGripCollider;
+    private XRBaseInputInteractor[] tissueHandInteractors;
     private bool started;
     private bool leftShoeParked;
     private bool rightShoeParked;
@@ -99,7 +114,8 @@ public sealed class BoxingWorkflowManager : MonoBehaviour
     public void Begin(
         WorkshopSessionManager owner,
         Transform finishedLeftShoe,
-        CuttingAssessmentPanel assistantPanel)
+        CuttingAssessmentPanel assistantPanel,
+        Transform finishedRightShoe = null)
     {
         if (started)
             return;
@@ -108,11 +124,26 @@ public sealed class BoxingWorkflowManager : MonoBehaviour
         panel = assistantPanel ?? CuttingAssessmentPanel.Create();
         leftShoe = finishedLeftShoe;
         ResolveSceneReferences();
+        if (finishedRightShoe != null)
+            rightShoe = finishedRightShoe;
         if (!ValidateSetup())
             return;
 
         started = true;
-        BeginShoeParking();
+        tissueRoot.gameObject.SetActive(false);
+        lidClosedLocalPosition = boxLid.localPosition;
+        lidClosedLocalRotation = boxLid.localRotation;
+        useTrayHandoff = finishedRightShoe != null;
+        if (useTrayHandoff)
+        {
+            requiresRightShoeParking = true;
+            if (leftShoe.TryGetComponent(out XRGrabInteractable leftGrab)) leftGrab.enabled = false;
+            if (rightShoe.TryGetComponent(out XRGrabInteractable rightGrab)) rightGrab.enabled = false;
+            session?.RecordEvent("BoxingShoesParked", "Both finished shoes are on the Pattern Tray.");
+            BeginBoxPlacement();
+        }
+        else
+            BeginShoeParking();
     }
 
     private void Update()
@@ -122,16 +153,8 @@ public sealed class BoxingWorkflowManager : MonoBehaviour
             case Stage.ParkShoes:
                 UpdateShoeParking();
                 break;
-            case Stage.PlaceTissue:
-                UpdateTissuePlacement();
-                break;
-            case Stage.PlaceShoe:
-                UpdateShoePlacement();
-                break;
             case Stage.FoldTissue:
-                break;
-            case Stage.CloseLid:
-                UpdateLidPlacement();
+                TryCloseRangeTissueGrip();
                 break;
         }
     }
@@ -194,7 +217,7 @@ public sealed class BoxingWorkflowManager : MonoBehaviour
             return;
 
         session?.RecordEvent("BoxingShoesParked", "All required shoes are on their parking guides.");
-        PrepareBoxingStation();
+        BeginBoxPlacement();
     }
 
     private bool TryParkShoe(
@@ -271,21 +294,79 @@ public sealed class BoxingWorkflowManager : MonoBehaviour
         return false;
     }
 
-    private void PrepareBoxingStation()
+    private void BeginBoxPlacement()
     {
-        shoeBox.SetPositionAndRotation(BoxingBoxPosition, BoxingBoxRotation);
+        Transform target = FindTransform("BoxingTableBoxPlacement");
+        boxTargetPosition = target != null ? target.position : BoxingBoxPosition;
+        boxTargetRotation = target != null ? target.rotation : BoxingBoxRotation;
+        boxPlacementHighlight = CreateGhost(shoeBox.gameObject, "Shoebox Centre Placement Guide", shoeBox.parent);
+        boxPlacementHighlight.transform.SetPositionAndRotation(boxTargetPosition, boxTargetRotation);
+        SetHighlight(boxPlacementHighlight, true);
+        boxGrab = ConfigureGrab(shoeBox.gameObject);
+        boxGrab.selectExited.AddListener(OnBoxReleased);
+        stage = Stage.MoveBox;
+        Show("BOXING: MOVE THE SHOEBOX", "Bring the closed shoebox to the centre of the table.",
+            "Pick up the box from the side and release it over the green guide.");
+    }
 
-        // Author the removed pose relative to the box first, then detach the
-        // lid while preserving that world pose. This makes it a genuinely
-        // separate object that the user must pick up before closing the box.
-        boxLid.SetParent(shoeBox, false);
-        boxLid.localPosition = RemovedLidLocalPosition;
-        boxLid.localRotation = RemovedLidLocalRotation;
+    private void OnBoxReleased(SelectExitEventArgs args)
+    {
+        if (stage == Stage.MoveBox && !args.isCanceled)
+            StartCoroutine(AcceptBoxAfterRelease());
+    }
+
+    private IEnumerator AcceptBoxAfterRelease()
+    {
+        yield return null;
+        if (stage != Stage.MoveBox || boxGrab.isSelected)
+            yield break;
+        if (Vector3.Distance(shoeBox.position, boxTargetPosition) > 0.24f)
+        {
+            WorkshopUnguidedAssist.RejectedRelease(shoeBox, shoeBox.position);
+            yield break;
+        }
+        boxGrab.selectExited.RemoveListener(OnBoxReleased);
+        boxGrab.enabled = false;
+        Collider boxGrabCollider = shoeBox.GetComponent<Collider>();
+        if (boxGrabCollider != null) boxGrabCollider.enabled = false;
+        shoeBox.SetPositionAndRotation(boxTargetPosition, boxTargetRotation);
+        SetBodyStationary(shoeBox.gameObject);
+        SetHighlight(boxPlacementHighlight, false);
+        session?.RecordEvent("BoxingBoxPlaced", "The player moved the closed shoebox to the centre.");
+
+        lidStartCenter = RenderedCenter(boxLid);
         boxLid.SetParent(shoeBox.parent, true);
         lidGrab = ConfigureGrab(boxLid.gameObject);
-        lidGrab.enabled = false;
-        lidWasGrabbed = false;
+        lidGrab.selectExited.AddListener(OnLidRemovalReleased);
+        stage = Stage.RemoveLid;
+        Show("BOXING: REMOVE THE LID", "The shoebox is snapped to the centre.",
+            "Grab the lid and move it clear of the box.");
+    }
 
+    private void OnLidRemovalReleased(SelectExitEventArgs args)
+    {
+        if (args.isCanceled || stage != Stage.RemoveLid) return;
+        StartCoroutine(AfterRelease(Stage.RemoveLid, boxLid, () =>
+        {
+            if (!LidIsClear()) return;
+            lidGrab.selectExited.RemoveListener(OnLidRemovalReleased);
+            session?.RecordEvent("BoxingLidRemoved", "The player removed the lid from the shoebox.");
+            PrepareTissuePlacement();
+        }));
+    }
+
+    private bool LidIsClear()
+    {
+        Vector3 offset = RenderedCenter(boxLid) - lidStartCenter;
+        // Require the released lid to be beside the box, not hovering over the opening.
+        return Vector3.ProjectOnPlane(offset, Vector3.up).sqrMagnitude >= 0.17f * 0.17f;
+    }
+
+    private static Vector3 RenderedCenter(Transform item) =>
+        GetRendererBounds(item.GetComponentsInChildren<Renderer>(false)).center;
+
+    private void PrepareTissuePlacement()
+    {
         ApplyOpenTissuePose();
         tissueRoot.gameObject.SetActive(false);
 
@@ -315,17 +396,10 @@ public sealed class BoxingWorkflowManager : MonoBehaviour
         tissueTop.localRotation = TissueTopOpenLocalRotation;
     }
 
-    private void UpdateTissuePlacement()
-    {
-        if (tissuePickup == null || IsHeld(tissuePickup))
-            return;
-        TryAcceptTissuePickup();
-    }
-
     private void OnTissuePickupReleased(SelectExitEventArgs args)
     {
-        if (stage == Stage.PlaceTissue)
-            TryAcceptTissuePickup();
+        if (stage == Stage.PlaceTissue && !args.isCanceled)
+            StartCoroutine(AfterRelease(Stage.PlaceTissue, tissuePickup, TryAcceptTissuePickup));
     }
 
     private void TryAcceptTissuePickup()
@@ -336,7 +410,10 @@ public sealed class BoxingWorkflowManager : MonoBehaviour
         forgivingTarget.Expand(0.12f);
         if (!forgivingTarget.Intersects(pickupBounds) &&
             Vector3.Distance(pickupBounds.center, targetBounds.center) > tissuePlacementTolerance)
+        {
+            WorkshopUnguidedAssist.RejectedRelease(tissuePickup, pickupBounds.center);
             return;
+        }
 
         tissuePickupGrab.selectExited.RemoveListener(OnTissuePickupReleased);
         tissuePickup.gameObject.SetActive(false);
@@ -345,6 +422,13 @@ public sealed class BoxingWorkflowManager : MonoBehaviour
         SetHighlight(tissuePlacementHighlight, false);
         session?.RecordEvent("BoxingTissuePlaced", "The paper base and sides are fixed inside the box.");
         BeginShoePlacement();
+    }
+
+    private IEnumerator AfterRelease(Stage expectedStage, Transform item, Action tryAccept)
+    {
+        yield return null;
+        if (stage == expectedStage && item != null && !IsHeld(item))
+            tryAccept();
     }
 
     private void BeginShoePlacement()
@@ -377,35 +461,26 @@ public sealed class BoxingWorkflowManager : MonoBehaviour
         ShowCurrentShoePlacementInstruction();
     }
 
-    private void UpdateShoePlacement()
-    {
-        if (placingRightShoe)
-        {
-            if (rightShoe != null && !IsHeld(rightShoe))
-                TryAcceptRightShoe();
-        }
-        else if (leftShoe != null && !IsHeld(leftShoe))
-        {
-            TryAcceptLeftShoe();
-        }
-    }
-
     private void OnRightShoeReleased(SelectExitEventArgs args)
     {
-        if (stage == Stage.PlaceShoe && placingRightShoe)
-            TryAcceptRightShoe();
+        if (stage == Stage.PlaceShoe && placingRightShoe && !args.isCanceled)
+            StartCoroutine(AfterRelease(Stage.PlaceShoe, rightShoe, TryAcceptRightShoe));
     }
 
     private void OnLeftShoeReleased(SelectExitEventArgs args)
     {
-        if (stage == Stage.PlaceShoe && !placingRightShoe)
-            TryAcceptLeftShoe();
+        if (stage == Stage.PlaceShoe && !placingRightShoe && !args.isCanceled)
+            StartCoroutine(AfterRelease(Stage.PlaceShoe, leftShoe, TryAcceptLeftShoe));
     }
 
     private void TryAcceptRightShoe()
     {
+        if (!placingRightShoe || rightShoeBoxed) return;
         if (!IsShoeOverGuide(rightShoe, rightShoePlacementHighlight))
+        {
+            WorkshopUnguidedAssist.RejectedRelease(rightShoe, rightShoe.position);
             return;
+        }
 
         rightShoeGrab.selectExited.RemoveListener(OnRightShoeReleased);
         SnapShoeIntoBox(
@@ -423,8 +498,12 @@ public sealed class BoxingWorkflowManager : MonoBehaviour
 
     private void TryAcceptLeftShoe()
     {
+        if (placingRightShoe || leftShoeBoxed) return;
         if (!IsShoeOverGuide(leftShoe, shoePlacementHighlight))
+        {
+            WorkshopUnguidedAssist.RejectedRelease(leftShoe, leftShoe.position);
             return;
+        }
 
         shoeGrab.selectExited.RemoveListener(OnLeftShoeReleased);
         SnapShoeIntoBox(
@@ -441,7 +520,7 @@ public sealed class BoxingWorkflowManager : MonoBehaviour
 
     private bool IsShoeOverGuide(Transform shoe, GameObject guide)
     {
-        if (shoe == null || guide == null)
+        if (shoe == null || guide == null || shoe.GetComponentInParent<PatternTray>() != null)
             return false;
 
         Bounds shoeBounds = GetRendererBounds(shoe.GetComponentsInChildren<Renderer>(true));
@@ -468,6 +547,8 @@ public sealed class BoxingWorkflowManager : MonoBehaviour
         SetWorldScale(shoe, shoeWorldScale);
         SetBodyStationary(shoe.gameObject);
         grab.enabled = false;
+        // The already boxed shoe shouldn't intercept the next grip near the cover.
+        if (shoe.TryGetComponent(out Rigidbody shoeBody)) shoeBody.detectCollisions = false;
     }
 
     private void ShowCurrentShoePlacementInstruction()
@@ -480,70 +561,135 @@ public sealed class BoxingWorkflowManager : MonoBehaviour
                 : requiresRightShoeParking
                     ? "The lower shoe is positioned. Place the remaining shoe above it."
                     : "The tissue paper is open inside the box.",
-            $"Grab {shoeName} and release it over its green guide inside the box.");
+            useTrayHandoff
+                ? "Take the highlighted shoe from the Pattern Tray and release it over its green guide inside the box."
+                : $"Grab {shoeName} and release it over its green guide inside the box.");
     }
 
     private void BeginTissueFold()
     {
         session?.RecordEvent("BoxingShoesPlaced", "All required shoes are positioned inside the box.");
-        MakeRenderersDoubleSided(tissueTop);
-        tissueTopGrab = ConfigureGrab(tissueTop.gameObject);
+        // Use the same solid collider as working XR grabbables: near/ray
+        // casts can ignore triggers. Keep the handle and paper anchored.
+        if (tissueTop.TryGetComponent(out XRGrabInteractable freeGrab)) freeGrab.enabled = false;
+        if (tissueTop.TryGetComponent(out XRSimpleInteractable simpleGrab)) simpleGrab.enabled = false;
+        tissueDragHandle = new GameObject("TissueTop Grip Handle").transform;
+        tissueDragHandle.gameObject.layer = tissueTop.gameObject.layer;
+        tissueGripCollider = tissueDragHandle.gameObject.AddComponent<BoxCollider>();
+        MoveTissueHandleToPaper();
+        tissueTopGrab = ConfigureGrab(tissueDragHandle.gameObject);
+        tissueTopGrab.selectMode = InteractableSelectMode.Single;
         tissueTopGrab.trackPosition = false;
         tissueTopGrab.trackRotation = false;
-        tissueTopGrab.selectEntered.RemoveListener(OnTissueTopGrabbed);
         tissueTopGrab.selectEntered.AddListener(OnTissueTopGrabbed);
+        tissueHandInteractors = FindObjectsByType<XRBaseInputInteractor>(
+            FindObjectsInactive.Include, FindObjectsSortMode.None);
         CreateTissueTopHighlight();
         SetHighlight(tissueTopHighlight, true);
+        CreateTissueGripCue();
+        tissueFoldTarget = CreateGhost(tissueTop.gameObject, "TissueTop Fold Target", tissueTop.parent);
+        tissueFoldTarget.transform.localPosition = TissueTopClosedLocalPosition;
+        tissueFoldTarget.transform.localRotation = TissueTopClosedLocalRotation;
+        SetGhostOpacity(tissueFoldTarget, 0.085f);
+        SetHighlight(tissueFoldTarget, true);
         stage = Stage.FoldTissue;
         Show(
-            "BOXING: COVER SHOE",
-            "OxfordFinishingShoeLeft is positioned inside the box.",
-            "Grip the highlighted upright TissueTop. It will fold automatically toward the green cover guide.");
+            "BOXING: FOLD THE PAPER",
+            requiresRightShoeParking ? "Both shoes are inside the box." : "The shoe is inside the box.",
+            "Bring your hand to the small green marker and press Grip once to fold the paper.");
     }
 
-    private void OnTissueTopGrabbed(SelectEnterEventArgs args)
+    private void MoveTissueHandleToPaper()
     {
-        if (stage != Stage.FoldTissue || tissueFoldAnimation != null)
-            return;
-
-        SetHighlight(tissueTopHighlight, false);
-        tissueTopGrab.selectEntered.RemoveListener(OnTissueTopGrabbed);
-        tissueTopGrab.enabled = false;
-        tissueFoldAnimation = StartCoroutine(AnimateTissueTopToCoveredPose());
-        Show(
-            "BOXING: FOLDING PAPER",
-            "TissueTop is moving into its covered position.",
-            "Follow the green cover guide. The Lid will unlock when the fold is complete.");
+        Bounds bounds = GetRendererBounds(tissueTop.GetComponentsInChildren<Renderer>());
+        tissueDragHandle.position = bounds.center;
+        // Give the hand more room in front of and behind the thin sheet
+        // without expanding the target across the rest of the box.
+        tissueGripCollider.size = bounds.size + new Vector3(0.075f, 0.075f, 0.075f);
     }
 
-    private IEnumerator AnimateTissueTopToCoveredPose()
+    private void CreateTissueGripCue()
     {
-        Vector3 startPosition = tissueTop.localPosition;
-        Quaternion startRotation = tissueTop.localRotation;
-        float duration = Mathf.Max(0.15f, tissueFoldAnimationDuration);
-        float elapsed = 0f;
-        while (elapsed < duration)
+        tissueGripCue = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+        tissueGripCue.name = "TissueTop Grip Cue";
+        tissueGripCue.transform.SetParent(tissueDragHandle, false);
+        tissueGripCue.transform.localScale = Vector3.one * 0.028f;
+        Collider cueCollider = tissueGripCue.GetComponent<Collider>();
+        cueCollider.enabled = false;
+        Destroy(cueCollider);
+        var renderer = tissueGripCue.GetComponent<Renderer>();
+        renderer.sharedMaterial = CreateHighlightMaterial();
+        renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        SetGhostOpacity(tissueGripCue, 0.8f);
+        Bounds bounds = GetRendererBounds(tissueTop.GetComponentsInChildren<Renderer>());
+        tissueGripCue.transform.position = GetTissueGripCuePosition(bounds);
+        WorkshopUnguidedAssist.SetGuide(tissueGripCue, true);
+    }
+
+    private static Vector3 GetTissueGripCuePosition(Bounds bounds) =>
+        bounds.center + Vector3.up * Mathf.Max(0.01f, bounds.extents.y * 0.65f);
+
+    private void OnTissueTopGrabbed(SelectEnterEventArgs args) => RequestTissueFold();
+
+    private void TryCloseRangeTissueGrip()
+    {
+        if (stage != Stage.FoldTissue || tissueGripCollider == null || tissueHandInteractors == null) return;
+        // A cast can miss a thin cover when the controller is already
+        // touching it. Honor a fresh Grip close to the target in that case.
+        Bounds area = tissueGripCollider.bounds;
+        foreach (XRBaseInputInteractor hand in tissueHandInteractors)
         {
-            elapsed += Time.deltaTime;
-            float normalized = Mathf.Clamp01(elapsed / duration);
-            float eased = normalized * normalized * (3f - (2f * normalized));
-            tissueTop.localPosition = Vector3.LerpUnclamped(startPosition, TissueTopClosedLocalPosition, eased);
-            tissueTop.localRotation = Quaternion.SlerpUnclamped(startRotation, TissueTopClosedLocalRotation, eased);
+            if (hand == null || !hand.isActiveAndEnabled || hand.interactionManager == null ||
+                !(hand is XRDirectInteractor || hand is NearFarInteractor || hand is XRRayInteractor) ||
+                hand.handedness == InteractorHandedness.None || hand.hasSelection ||
+                hand.isPerformingManualInteraction || !hand.selectInput.ReadWasPerformedThisFrame() ||
+                !hand.selectInput.ReadIsPerformed() ||
+                area.SqrDistance(hand.transform.position) > TissueNearGripPadding * TissueNearGripPadding)
+                continue;
+
+            bool handIsBusy = false;
+            foreach (XRBaseInputInteractor other in tissueHandInteractors)
+                if (other != null && other != hand && other.isActiveAndEnabled &&
+                    other.handedness == hand.handedness && other.hasSelection)
+                {
+                    handIsBusy = true;
+                    break;
+                }
+            if (handIsBusy) continue;
+
+            RequestTissueFold();
+            return;
+        }
+    }
+
+    private void RequestTissueFold()
+    {
+        if (stage != Stage.FoldTissue) return;
+        stage = Stage.FoldingTissue;
+        SetHighlight(tissueTopHighlight, false);
+        SetHighlight(tissueGripCue, false);
+        StartCoroutine(FinishTissueFold());
+    }
+
+    private void ApplyTissueFold(float progress)
+    {
+        tissueTop.localPosition = Vector3.Lerp(TissueTopOpenLocalPosition, TissueTopClosedLocalPosition, progress);
+        tissueTop.localRotation = Quaternion.Slerp(TissueTopOpenLocalRotation, TissueTopClosedLocalRotation, progress);
+    }
+
+    private IEnumerator FinishTissueFold()
+    {
+        yield return null; // Let XRI finish the select event before disabling the handle.
+        tissueTopGrab.selectEntered.RemoveListener(OnTissueTopGrabbed);
+        tissueDragHandle.gameObject.SetActive(false);
+        for (float elapsed = 0f; elapsed < TissueCloseDuration; elapsed += Time.deltaTime)
+        {
+            float eased = Mathf.SmoothStep(0f, 1f, elapsed / TissueCloseDuration);
+            ApplyTissueFold(eased);
             yield return null;
         }
-
-        tissueFoldAnimation = null;
-        CompleteTissueFold();
-    }
-
-    private void CompleteTissueFold()
-    {
-        tissueTop.localPosition = TissueTopClosedLocalPosition;
-        tissueTop.localRotation = TissueTopClosedLocalRotation;
-        tissueTopGrab.selectEntered.RemoveListener(OnTissueTopGrabbed);
-        tissueTopGrab.enabled = false;
-        SetBodyStationary(tissueTop.gameObject);
-        SetHighlight(tissueTopHighlight, false);
+        ApplyTissueFold(1f);
+        SetHighlight(tissueFoldTarget, false);
         session?.RecordEvent("BoxingTissueFolded", "The paper cover reached its final folded position.");
         BeginLidPlacement();
     }
@@ -552,8 +698,6 @@ public sealed class BoxingWorkflowManager : MonoBehaviour
     {
         lidWasGrabbed = false;
         lidGrab.enabled = true;
-        lidGrab.selectEntered.RemoveListener(OnLidGrabbed);
-        lidGrab.selectExited.RemoveListener(OnLidReleased);
         lidGrab.selectEntered.AddListener(OnLidGrabbed);
         lidGrab.selectExited.AddListener(OnLidReleased);
         CreateLidPlacementHighlight();
@@ -561,7 +705,7 @@ public sealed class BoxingWorkflowManager : MonoBehaviour
         stage = Stage.CloseLid;
         Show(
             "BOXING: CLOSE BOX",
-            "The tissue paper now covers the shoe. The Lid is detached beside the box.",
+            "The tissue paper now covers the contents. The lid is beside the box.",
             "Pick up the Lid, carry it to the green guide, then release it to close the box.");
     }
 
@@ -571,17 +715,10 @@ public sealed class BoxingWorkflowManager : MonoBehaviour
             lidWasGrabbed = true;
     }
 
-    private void UpdateLidPlacement()
-    {
-        if (!lidWasGrabbed || boxLid == null || IsHeld(boxLid))
-            return;
-        TryAcceptLid();
-    }
-
     private void OnLidReleased(SelectExitEventArgs args)
     {
-        if (stage == Stage.CloseLid && lidWasGrabbed)
-            TryAcceptLid();
+        if (stage == Stage.CloseLid && lidWasGrabbed && !args.isCanceled)
+            StartCoroutine(AfterRelease(Stage.CloseLid, boxLid, TryAcceptLid));
     }
 
     private void TryAcceptLid()
@@ -592,13 +729,16 @@ public sealed class BoxingWorkflowManager : MonoBehaviour
         forgivingTarget.Expand(0.14f);
         if (!forgivingTarget.Intersects(lidBounds) &&
             Vector3.Distance(lidBounds.center, targetBounds.center) > lidPlacementTolerance)
+        {
+            WorkshopUnguidedAssist.RejectedRelease(boxLid, lidBounds.center);
             return;
+        }
 
         lidGrab.selectEntered.RemoveListener(OnLidGrabbed);
         lidGrab.selectExited.RemoveListener(OnLidReleased);
         boxLid.SetParent(shoeBox, true);
-        boxLid.localPosition = Vector3.zero;
-        boxLid.localRotation = Quaternion.identity;
+        boxLid.localPosition = lidClosedLocalPosition;
+        boxLid.localRotation = lidClosedLocalRotation;
         SetBodyStationary(boxLid.gameObject);
         lidGrab.enabled = false;
         SetHighlight(lidPlacementHighlight, false);
@@ -611,7 +751,7 @@ public sealed class BoxingWorkflowManager : MonoBehaviour
         bool processCompleted = session == null ||
                                 session.TryCompleteCurrentProcess(
                                     true,
-                                    "Oxford shoes were finished and boxed successfully.");
+                                    "The selected shoe order was finished and boxed successfully.");
         ShowOverallAssessment(processCompleted);
     }
 
@@ -655,19 +795,26 @@ public sealed class BoxingWorkflowManager : MonoBehaviour
         string footer = fullSequencePassed
             ? "Simulation complete. The finished shoes are boxed and ready for delivery."
             : "Review the incomplete workshop stages before ending the simulation.";
-        if (!WorkshopEditablePanels.TryShowOverall(
+        bool usedThreePanels = WorkshopOverallAssessmentDisplay.TryShow(
+            session, leftShoe, requiresRightShoeParking ? rightShoe : null, fullSequencePassed, processCompleted);
+        if (!usedThreePanels && !WorkshopEditablePanels.TryShowOverall(
                 "OVERALL WORKSHOP ASSESSMENT",
                 status,
                 footer))
         {
-            Show("OVERALL WORKSHOP ASSESSMENT", status, footer);
+            panel ??= CuttingAssessmentPanel.Create();
+            panel.ShowFinalSummary("OVERALL WORKSHOP ASSESSMENT", status, footer);
         }
 
-        float overallScore = session?.AssessmentTracker?.GetOverallScore() ?? 100f;
+        float measuredScore = 0f;
+        string scoreLabel = usedThreePanels
+            ? session?.AssessmentTracker?.TryGetMeasuredOverallScore(out measuredScore) == true
+                ? $"{measuredScore:0.0}%" : "not scored"
+            : $"{session?.AssessmentTracker?.GetOverallScore() ?? 100f:0.0}%";
         session?.RecordEvent(
             "OverallAssessmentShown",
             $"Completed {completedStageCount}/{productionStages.Length} production stages; " +
-            $"overall score {overallScore:0.0}%; " +
+            $"overall score {scoreLabel}; " +
             $"sequence valid: {fullSequencePassed}.");
     }
 
@@ -740,7 +887,7 @@ public sealed class BoxingWorkflowManager : MonoBehaviour
         if (tissueTopHighlight == null)
         {
             tissueTopHighlight = CreateGhost(tissueTop.gameObject, "TissueTop Interaction Guide", tissueTop.parent);
-            SetGhostOpacity(tissueTopHighlight, 0.18f);
+            SetGhostOpacity(tissueTopHighlight, 0.06f);
             tissueTopHighlight.transform.localPosition = TissueTopOpenLocalPosition;
             tissueTopHighlight.transform.localRotation = TissueTopOpenLocalRotation;
         }
@@ -751,44 +898,52 @@ public sealed class BoxingWorkflowManager : MonoBehaviour
         if (lidPlacementHighlight != null)
             return;
         lidPlacementHighlight = CreateGhost(boxLid.gameObject, "Lid Placement Highlight", shoeBox);
-        lidPlacementHighlight.transform.localPosition = Vector3.zero;
-        lidPlacementHighlight.transform.localRotation = Quaternion.identity;
+        lidPlacementHighlight.transform.localPosition = lidClosedLocalPosition;
+        lidPlacementHighlight.transform.localRotation = lidClosedLocalRotation;
     }
 
-    private static GameObject CreateGhost(GameObject source, string name, Transform parent)
+    internal static GameObject CreateGhost(GameObject source, string name, Transform parent,
+        Predicate<Transform> include = null)
     {
-        GameObject ghost = Instantiate(source, parent);
-        ghost.name = name;
-        foreach (XRGrabInteractable grab in ghost.GetComponentsInChildren<XRGrabInteractable>(true))
-            grab.enabled = false;
-        foreach (Collider collider in ghost.GetComponentsInChildren<Collider>(true))
-            collider.enabled = false;
-        foreach (Rigidbody body in ghost.GetComponentsInChildren<Rigidbody>(true))
-        {
-            body.linearVelocity = Vector3.zero;
-            body.angularVelocity = Vector3.zero;
-            body.useGravity = false;
-            body.isKinematic = true;
-            body.detectCollisions = false;
-        }
-
+        // A guide only needs meshes. Never clone live XR grabs, tray
+        // identities or runtime components from the object being guided.
+        GameObject ghost = new(name);
+        ghost.SetActive(false);
+        ghost.transform.SetParent(parent, false);
+        ghost.transform.SetPositionAndRotation(source.transform.position, source.transform.rotation);
+        if (source.transform.parent == parent)
+            ghost.transform.localScale = source.transform.localScale;
+        else
+            SetWorldScale(ghost.transform, source.transform.lossyScale);
         Material material = CreateHighlightMaterial();
-        foreach (Renderer renderer in ghost.GetComponentsInChildren<Renderer>(true))
+        CopyGhostMeshes(source.transform, ghost.transform, material, include);
+        return ghost;
+    }
+
+    private static void CopyGhostMeshes(Transform source, Transform target, Material material,
+        Predicate<Transform> include)
+    {
+        if (source.TryGetComponent(out MeshFilter filter) && filter.sharedMesh != null &&
+            source.TryGetComponent(out MeshRenderer sourceRenderer) && sourceRenderer.enabled)
         {
-            Material[] materials = renderer.sharedMaterials;
-            if (materials == null || materials.Length == 0)
-                renderer.sharedMaterial = material;
-            else
-            {
-                for (int i = 0; i < materials.Length; i++)
-                    materials[i] = material;
-                renderer.sharedMaterials = materials;
-            }
+            target.gameObject.AddComponent<MeshFilter>().sharedMesh = filter.sharedMesh;
+            MeshRenderer renderer = target.gameObject.AddComponent<MeshRenderer>();
+            Material[] materials = new Material[Mathf.Max(1, filter.sharedMesh.subMeshCount)];
+            for (int i = 0; i < materials.Length; i++) materials[i] = material;
+            renderer.sharedMaterials = materials;
             renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             renderer.receiveShadows = false;
         }
-        ghost.SetActive(false);
-        return ghost;
+
+        foreach (Transform child in source)
+        {
+            if (!child.gameObject.activeSelf || (include != null && !include(child))) continue;
+            Transform copy = new GameObject(child.name).transform;
+            copy.SetParent(target, false);
+            copy.SetLocalPositionAndRotation(child.localPosition, child.localRotation);
+            copy.localScale = child.localScale;
+            CopyGhostMeshes(child, copy, material, include);
+        }
     }
 
     private static void SetGhostOpacity(GameObject ghost, float alpha)
@@ -822,23 +977,15 @@ public sealed class BoxingWorkflowManager : MonoBehaviour
             material.SetFloat("_Surface", 1f);
         if (material.HasProperty("_ZWrite"))
             material.SetFloat("_ZWrite", 0f);
+        if (material.HasProperty("_SrcBlend"))
+            material.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
+        if (material.HasProperty("_DstBlend"))
+            material.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+        material.SetOverrideTag("RenderType", "Transparent");
         ConfigureDoubleSided(material);
         material.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
         material.renderQueue = 3000;
         return material;
-    }
-
-    private static void MakeRenderersDoubleSided(Transform root)
-    {
-        if (root == null)
-            return;
-
-        foreach (Renderer renderer in root.GetComponentsInChildren<Renderer>(true))
-        {
-            Material[] materials = renderer.materials;
-            foreach (Material material in materials)
-                ConfigureDoubleSided(material);
-        }
     }
 
     private static void ConfigureDoubleSided(Material material)
@@ -863,7 +1010,10 @@ public sealed class BoxingWorkflowManager : MonoBehaviour
     private static void SetHighlight(GameObject highlight, bool visible)
     {
         if (highlight != null)
+        {
             highlight.SetActive(visible);
+            WorkshopUnguidedAssist.SetGuide(highlight, visible);
+        }
     }
 
     private static XRGrabInteractable ConfigureGrab(GameObject target)
@@ -903,14 +1053,28 @@ public sealed class BoxingWorkflowManager : MonoBehaviour
 
     private static Collider AddBoundsCollider(GameObject target)
     {
-        Bounds bounds = GetRendererBounds(target.GetComponentsInChildren<Renderer>(true));
+        Bounds bounds = default;
+        bool hasBounds = false;
+        foreach (Renderer renderer in target.GetComponentsInChildren<Renderer>())
+        {
+            Bounds mesh = renderer.localBounds;
+            Matrix4x4 toRoot = target.transform.worldToLocalMatrix * renderer.localToWorldMatrix;
+            for (int i = 0; i < 8; i++)
+            {
+                Vector3 corner = new((i & 1) == 0 ? mesh.min.x : mesh.max.x,
+                    (i & 2) == 0 ? mesh.min.y : mesh.max.y, (i & 4) == 0 ? mesh.min.z : mesh.max.z);
+                Vector3 point = toRoot.MultiplyPoint3x4(corner);
+                if (hasBounds) bounds.Encapsulate(point);
+                else { bounds = new Bounds(point, Vector3.zero); hasBounds = true; }
+            }
+        }
         BoxCollider box = target.AddComponent<BoxCollider>();
-        box.center = target.transform.InverseTransformPoint(bounds.center);
+        box.center = bounds.center;
         Vector3 scale = target.transform.lossyScale;
         box.size = new Vector3(
-            Mathf.Max(0.04f, bounds.size.x / Mathf.Max(0.0001f, Mathf.Abs(scale.x))),
-            Mathf.Max(0.025f, bounds.size.y / Mathf.Max(0.0001f, Mathf.Abs(scale.y))),
-            Mathf.Max(0.04f, bounds.size.z / Mathf.Max(0.0001f, Mathf.Abs(scale.z))));
+            Mathf.Max(0.04f / Mathf.Max(0.0001f, Mathf.Abs(scale.x)), bounds.size.x),
+            Mathf.Max(0.025f / Mathf.Max(0.0001f, Mathf.Abs(scale.y)), bounds.size.y),
+            Mathf.Max(0.04f / Mathf.Max(0.0001f, Mathf.Abs(scale.z)), bounds.size.z));
         return box;
     }
 

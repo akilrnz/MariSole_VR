@@ -121,6 +121,7 @@ public sealed class SewingStationPreparation : MonoBehaviour
         spoolStepEnabled = true;
         ProvideSpool();
         if (spoolPlacementGuide != null) spoolPlacementGuide.SetActive(true);
+        WorkshopUnguidedAssist.SetGuide(spoolPlacementGuide, true);
     }
 
     public bool TryInstallSpool()
@@ -142,6 +143,8 @@ public sealed class SewingStationPreparation : MonoBehaviour
     private void OnSpoolReleased(SelectExitEventArgs args)
     {
         if (TryInstallSpool()) return;
+        if (spoolStepEnabled && spool != null && !args.isCanceled)
+            WorkshopUnguidedAssist.RejectedRelease(spool, spool.position);
         ReturnSpoolToContainer();
     }
 

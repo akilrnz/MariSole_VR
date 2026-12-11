@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
@@ -113,6 +114,34 @@ public class ShoeSelectionPanel : MonoBehaviour
             BindSceneAuthoredCards(owner.AvailableShoes);
         else
             RefreshButtons(owner.AvailableShoes);
+    }
+
+    public void FacePlayerTowardBoard()
+    {
+        if (isActiveAndEnabled && gameObject.scene.name == "Workshop Module")
+            StartCoroutine(FaceBoardAfterTrackingStarts());
+    }
+
+    private IEnumerator FaceBoardAfterTrackingStarts()
+    {
+        yield return null;
+        AimPlayerAtBoard();
+        // XR can publish its first tracked orientation after scene startup.
+        yield return new WaitForSecondsRealtime(0.45f);
+        AimPlayerAtBoard();
+    }
+
+    private void AimPlayerAtBoard()
+    {
+        if (session == null || session.CurrentProcess != WorkshopProcess.ShoeSelection) return;
+        Camera camera = Camera.main;
+        var origin = camera != null
+            ? camera.GetComponentInParent<Unity.XR.CoreUtils.XROrigin>()
+            : null;
+        if (origin == null || origin.Camera == null) return;
+        Vector3 direction = Vector3.ProjectOnPlane(transform.position - camera.transform.position, Vector3.up);
+        if (direction.sqrMagnitude > 0.01f)
+            origin.MatchOriginUpCameraForward(Vector3.up, direction.normalized);
     }
 
     public void ShowFeedback(string message)

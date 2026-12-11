@@ -9,6 +9,7 @@ public class PatternManager : MonoBehaviour
     public event Action<int> PatternChecklistUpdated;
     public event Action<int, string> CurrentPatternChanged;
     public event Action TracingFinished;
+    public event Action TracingBegan;
     public event Action<ShoeDefinition> PatternSetConfigured;
 
     // Runtime-only. The selected ShoePatterns_DB root supplies these groups.
@@ -20,8 +21,11 @@ public class PatternManager : MonoBehaviour
     private readonly List<GameObject> runtimePatterns = new();
     private readonly List<string> patternDisplayNames = new();
     private readonly List<PatternCompletionManager> configuredPatternManagers = new();
+    private PatternCompletionManager activeTracingPattern;
     private ShoeDefinition configuredShoe;
     private bool tracingStarted;
+    private bool tracingPaused;
+    public bool HasTracingProgress => completedTracePoints > 0;
     private Transform shoePatternsDatabase;
     private GameObject activeScenePatternRoot;
     private int currentPattern = 0;
@@ -182,6 +186,7 @@ public class PatternManager : MonoBehaviour
     private void InitializePatternSet()
     {
         enabled = true;
+        tracingPaused = false;
 
         if (!HasValidPatternGroups())
         {
@@ -300,6 +305,7 @@ public class PatternManager : MonoBehaviour
 
     public bool BeginTracing()
     {
+        if (tracingStarted) return true;
         if (configuredShoe == null || patternGroups.Length == 0)
         {
             Debug.LogError("No selected shoe pattern set is ready for tracing.", this);
@@ -308,7 +314,42 @@ public class PatternManager : MonoBehaviour
 
         ShowSelectedPatternVisuals();
         tracingStarted = true;
-        ActivateCurrentPattern();
+        currentPattern = 0;
+        ActivateTracingPattern(currentPattern);
+        TracingBegan?.Invoke();
+        return true;
+    }
+
+    internal void SetTracingPaused(bool paused) => tracingPaused = paused;
+
+    internal bool CanAcceptTracePoint(PatternCompletionManager source) =>
+        tracingStarted && !tracingPaused && source == activeTracingPattern;
+
+    internal void RestartTracing()
+    {
+        foreach (PatternCompletionManager manager in configuredPatternManagers)
+            manager.ClearOutline();
+        tracingStarted = false;
+        activeTracingPattern = null;
+        InitializePatternSet();
+        BeginTracing();
+    }
+
+    internal bool TryBuildAssistedOutlines()
+    {
+        if (configuredPatternManagers.Count == 0) return false;
+        var outlines = new List<TracePoint>[configuredPatternManagers.Count];
+        for (int i = 0; i < outlines.Length; i++)
+        {
+            outlines[i] = configuredPatternManagers[i].GetAuthoredOutline();
+            if (outlines[i].Count < 2) return false;
+        }
+        tracingStarted = false;
+        tracingPaused = false;
+        activeTracingPattern = null;
+        PrepareVisualsForCutting();
+        for (int i = 0; i < outlines.Length; i++)
+            configuredPatternManagers[i].PublishAssistedOutline(outlines[i]);
         return true;
     }
 
@@ -527,8 +568,6 @@ public class PatternManager : MonoBehaviour
 
     private void ConfigureCompletionManagers(ShoeDefinition shoe)
     {
-        bool usePerPieceTraceIds = IsDerby(shoe);
-
         for (int i = 0; i < patternGroups.Length; i++)
         {
             PatternCompletionManager manager =
@@ -549,12 +588,10 @@ public class PatternManager : MonoBehaviour
             string patternId = definition != null
                 ? definition.PatternId
                 : Normalize(manager.gameObject.name);
-            // Cutting groups segments by this ID. Derby's two physical copies
-            // share a recipe ID, but each needs a separate cutting outline.
-            // Use the trace order, not the mesh name or inferred shoe side.
-            string traceId = usePerPieceTraceIds
-                ? $"{shoe.ShoeId}_{patternId}_piece{i + 1:00}"
-                : $"{shoe.ShoeId}_{patternId}";
+            // A recipe ID is shared across sides, but each physical piece
+            // owns its traced outline. Otherwise the second copy replaces
+            // the first in TraceLineManager and cutting sees only one side.
+            string traceId = $"{shoe.ShoeId}_{patternId}_piece{i + 1:00}";
             manager.Configure(this, traceId);
         }
     }
@@ -681,8 +718,9 @@ public class PatternManager : MonoBehaviour
         runtimePatterns.Clear();
     }
 
-    public void ReportPointCompleted()
+    public void ReportPointCompleted(PatternCompletionManager source)
     {
+        if (!tracingStarted || source != activeTracingPattern) return;
         completedTracePoints = Mathf.Min(
             completedTracePoints + 1,
             totalTracePoints
@@ -690,19 +728,11 @@ public class PatternManager : MonoBehaviour
         OverallProgressChanged?.Invoke(OverallProgress);
     }
 
-    public void PatternCompleted()
+    public void PatternCompleted(PatternCompletionManager source)
     {
-        if (!tracingStarted)
-            return;
-
-        Debug.Log("PATTERN MANAGER RECEIVED COMPLETION");
-
-        if (!HasValidPatternGroups())
-        {
-            return;
-        }
-
+        if (!tracingStarted || source != activeTracingPattern) return;
         int completedPatternIndex = currentPattern;
+        activeTracingPattern = null;
         completedPatternCount++;
         string completedPatternName = completedPatternIndex < patternDisplayNames.Count
             ? patternDisplayNames[completedPatternIndex]
@@ -713,40 +743,21 @@ public class PatternManager : MonoBehaviour
         );
         PatternChecklistUpdated?.Invoke(completedPatternIndex);
 
-        if (currentPattern < patternGroups.Length)
-        {
-            patternGroups[currentPattern].SetActive(false);
-        }
-
+        patternGroups[completedPatternIndex].SetActive(false);
         currentPattern++;
-
-        if (currentPattern < patternGroups.Length)
+        if (currentPattern == patternGroups.Length)
         {
-            ActivateCurrentPattern();
-
-            Debug.Log("Next Pattern Unlocked!");
-        }
-        else
-        {
+            tracingStarted = false;
             Debug.Log("TRACING COMPLETE!");
             TracingFinished?.Invoke();
         }
+        else ActivateTracingPattern(currentPattern);
     }
 
-    private void ActivateCurrentPattern()
+    private void ActivateTracingPattern(int index)
     {
-        GameObject pattern = patternGroups[currentPattern];
+        GameObject pattern = patternGroups[index];
         pattern.SetActive(true);
-
-        string displayName = currentPattern < patternDisplayNames.Count
-            ? patternDisplayNames[currentPattern]
-            : pattern.name;
-        Debug.Log(
-            $"Activated tracing pattern {currentPattern + 1}/{patternGroups.Length}: " +
-            displayName,
-            pattern
-        );
-        CurrentPatternChanged?.Invoke(currentPattern, displayName);
 
         // The patternGroups array contains the TracePointsParent objects in the
         // current scene, while PatternCompletionManager lives on their parent
@@ -758,7 +769,9 @@ public class PatternManager : MonoBehaviour
 
         if (completionManager != null)
         {
+            activeTracingPattern = completionManager;
             completionManager.PreparePattern();
+            CurrentPatternChanged?.Invoke(index, CurrentPatternDisplayName);
         }
         else
         {

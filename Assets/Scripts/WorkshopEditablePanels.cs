@@ -5,6 +5,7 @@ using UnityEngine;
 using UnityEngine.UI;
 using UnityEngine.XR;
 using UnityEngine.InputSystem;
+using UnityEngine.XR.Interaction.Toolkit.UI;
 
 [DisallowMultipleComponent]
 public sealed class WorkshopEditablePanels : MonoBehaviour
@@ -48,6 +49,8 @@ public sealed class WorkshopEditablePanels : MonoBehaviour
     [SerializeField] private TMP_Text stageAssessmentFeedback;
     [SerializeField] private Button stageRetryButton;
     [SerializeField] private Button stageContinueButton;
+    private Button timedTracingSkipButton;
+    private string originalStageContinueLabel;
 
     [Header("Assessment Player Follow")]
     [SerializeField, Min(1f)] private float assessmentDistance = 1.6f;
@@ -82,6 +85,9 @@ public sealed class WorkshopEditablePanels : MonoBehaviour
     private float stageAssessmentBaseScale;
     private float overallAssessmentBaseScale;
     private float toastHideAt;
+    private bool cutToastFollowsView;
+    private Vector3 toastHomePosition;
+    private Quaternion toastHomeRotation;
     private WorkshopPanelContentEntry[] authoredGuideEntries;
 
     private static readonly Color PendingColor = new(0.35f, 0.40f, 0.42f, 1f);
@@ -138,14 +144,16 @@ public sealed class WorkshopEditablePanels : MonoBehaviour
             checklistLogger.EventRecorded += OnChecklistEvent;
             // Some controllers start before this panel's Start callback.
             foreach (WorkshopEventRecord record in checklistLogger.Records)
-                checklistProgress.Apply(record.process, record.eventType);
+                checklistProgress.Apply(record.process, record.eventType,
+                    WorkshopChecklistProgress.UsesDerbyLastingChecklist(checklistSession));
         }
         SetModuleChecklist(checklistSession.CurrentProcess);
     }
 
     private void OnChecklistEvent(WorkshopEventRecord record)
     {
-        if (record == null || !checklistProgress.Apply(record.process, record.eventType))
+        if (record == null || !checklistProgress.Apply(record.process, record.eventType,
+                WorkshopChecklistProgress.UsesDerbyLastingChecklist(checklistSession)))
             return;
         RefreshChecklistRows();
         if (record.eventType == "ProcessCompleted" && record.process >= WorkshopProcess.PatternMaking &&
@@ -170,6 +178,14 @@ public sealed class WorkshopEditablePanels : MonoBehaviour
         UpdateAssessmentFollow(false);
         if (feedbackToastPanel != null && feedbackToastPanel.activeSelf && Time.time >= toastHideAt)
             feedbackToastPanel.SetActive(false);
+        if (cutToastFollowsView)
+        {
+            if (feedbackToastPanel != null && feedbackToastPanel.activeInHierarchy)
+                PositionCutToast();
+            else
+                RestoreToastPosition();
+        }
+        UpdateUnguidedWrist();
 
         if (wristGuidePanel == null)
             return;
@@ -267,10 +283,102 @@ public sealed class WorkshopEditablePanels : MonoBehaviour
 
     public static bool TryShowGuide(string title, string status, string instruction)
     {
+        if (!WorkshopGuidanceMode.IsGuided)
+        {
+            WorkshopUnguidedAssist.Context(title);
+            TryHideGuide();
+            // Handled, so callers do not open their legacy tutorial popup.
+            return true;
+        }
         if (Instance == null)
             return false;
         Instance.ShowGuide(title, status, instruction);
         return true;
+    }
+
+    private GameObject unguidedWrist;
+    private Button hintButton;
+    private TMP_Text hintText;
+
+    private void UpdateUnguidedWrist()
+    {
+        WorkshopUnguidedAssist assist = WorkshopUnguidedAssist.ForWrist();
+        var session = WorkshopSessionManager.Instance;
+        bool visible = assist != null && session != null && session.CurrentProcess > WorkshopProcess.ShoeSelection &&
+            session.CurrentProcess < WorkshopProcess.Completed &&
+            (stageAssessmentPanel == null || !stageAssessmentPanel.activeSelf);
+        if (!visible || leftWrist == null || playerCamera == null)
+        {
+            if (unguidedWrist != null) unguidedWrist.SetActive(false);
+            return;
+        }
+        if (unguidedWrist == null) BuildUnguidedWrist();
+        unguidedWrist.SetActive(true);
+        hintButton.interactable = assist.CanAsk;
+        string message = assist.HintText ?? string.Empty;
+        if (hintText.text != message) hintText.text = message;
+        hintText.transform.parent.gameObject.SetActive(message.Length > 0);
+        Vector3 center = leftWrist.position + Vector3.up * (wristWorldOffset.y + 0.035f) +
+            playerCamera.transform.right * wristWorldOffset.x + playerCamera.transform.forward * wristWorldOffset.z;
+        Vector3 direction = center - playerCamera.transform.position;
+        if (direction.sqrMagnitude > 0.0001f)
+            unguidedWrist.transform.SetPositionAndRotation(center, Quaternion.LookRotation(direction, Vector3.up));
+    }
+
+    private void BuildUnguidedWrist()
+    {
+        unguidedWrist = new GameObject("Unguided - Left Wrist Hints", typeof(RectTransform), typeof(Canvas),
+            typeof(TrackedDeviceGraphicRaycaster));
+        unguidedWrist.transform.SetParent(transform, false);
+        Canvas canvas = unguidedWrist.GetComponent<Canvas>();
+        canvas.renderMode = RenderMode.WorldSpace;
+        canvas.sortingOrder = 101;
+        canvas.worldCamera = playerCamera;
+        var root = (RectTransform)unguidedWrist.transform;
+        root.sizeDelta = new Vector2(380, 280);
+        root.localScale = Vector3.one * 0.0008f;
+
+        Image buttonBackground = CreateHintBackground(root, "Get Hint", new Vector2(0, 0), new Vector2(255, 75),
+            new Color(0.35f, 0.20f, 0.10f, 1f));
+        hintButton = buttonBackground.gameObject.AddComponent<Button>();
+        hintButton.targetGraphic = buttonBackground;
+        hintButton.onClick.AddListener(() => WorkshopUnguidedAssist.ForWrist()?.RequestHint());
+        CreateHintText(buttonBackground.rectTransform, "Get Hint", 32);
+        Image clueCard = CreateHintBackground(root, "Clue Card", new Vector2(0, 115), new Vector2(380, 150),
+            new Color(0.17f, 0.09f, 0.06f, 0.97f));
+        clueCard.raycastTarget = false;
+        hintText = CreateHintText(clueCard.rectTransform, "", 25);
+    }
+
+    private static Image CreateHintBackground(RectTransform root, string title, Vector2 position, Vector2 size, Color color)
+    {
+        GameObject obj = new(title, typeof(RectTransform), typeof(Image));
+        var rect = (RectTransform)obj.transform;
+        rect.SetParent(root, false);
+        rect.anchoredPosition = position;
+        rect.sizeDelta = size;
+        var image = obj.GetComponent<Image>();
+        image.color = color;
+        return image;
+    }
+
+    private TMP_Text CreateHintText(RectTransform parent, string message, float size)
+    {
+        GameObject obj = new("Text", typeof(RectTransform), typeof(TextMeshProUGUI));
+        var rect = (RectTransform)obj.transform;
+        rect.SetParent(parent, false);
+        rect.anchorMin = Vector2.zero;
+        rect.anchorMax = Vector2.one;
+        rect.offsetMin = new Vector2(12, 8);
+        rect.offsetMax = new Vector2(-12, -8);
+        var text = obj.GetComponent<TextMeshProUGUI>();
+        if (wristGuideInstruction != null) text.font = wristGuideInstruction.font;
+        text.text = message;
+        text.fontSize = size;
+        text.color = new Color(1f, 0.89f, 0.70f, 1f);
+        text.alignment = TextAlignmentOptions.Center;
+        text.raycastTarget = false;
+        return text;
     }
 
     public static bool TryHideGuide()
@@ -300,6 +408,18 @@ public sealed class WorkshopEditablePanels : MonoBehaviour
             return false;
         Instance.ShowOverall(title, body, footer);
         return true;
+    }
+
+    public static void HideForOverallDisplay()
+    {
+        if (Instance == null) return;
+        TryHideGuide();
+        Instance.DismissStageAssessment();
+        Instance.followingAssessment = null;
+        if (Instance.overallAssessmentPanel != null)
+            Instance.overallAssessmentPanel.SetActive(false);
+        if (Instance.feedbackToastPanel != null)
+            Instance.feedbackToastPanel.SetActive(false);
     }
 
     private void ShowGuide(string title, string status, string instruction)
@@ -341,9 +461,56 @@ public sealed class WorkshopEditablePanels : MonoBehaviour
 
     public void ShowToast(string message)
     {
+        RestoreToastPosition();
+        ShowToastContent(message);
+    }
+
+    internal void ShowCuttingToast(string message)
+    {
+        if (feedbackToastPanel != null && !cutToastFollowsView)
+        {
+            Transform panel = feedbackToastPanel.transform;
+            toastHomePosition = panel.localPosition;
+            toastHomeRotation = panel.localRotation;
+            cutToastFollowsView = true;
+        }
+        ShowToastContent(message);
+        PositionCutToast();
+    }
+
+    private void ShowToastContent(string message)
+    {
         if (feedbackToastText != null) feedbackToastText.text = message;
         if (feedbackToastPanel != null) feedbackToastPanel.SetActive(true);
         toastHideAt = Time.time + toastDuration;
+    }
+
+    private void PositionCutToast()
+    {
+        if (feedbackToastPanel == null) return;
+        playerCamera ??= Camera.main;
+        if (playerCamera == null) return;
+        Transform eye = playerCamera.transform;
+        Vector3 position = eye.position + eye.forward * 1.05f + eye.right * 0.31f + eye.up * 0.17f;
+        feedbackToastPanel.transform.SetPositionAndRotation(position,
+            Quaternion.LookRotation(position - eye.position, Vector3.up));
+    }
+
+    private void RestoreToastPosition()
+    {
+        if (!cutToastFollowsView) return;
+        cutToastFollowsView = false;
+        if (feedbackToastPanel != null)
+            feedbackToastPanel.transform.SetLocalPositionAndRotation(toastHomePosition, toastHomeRotation);
+    }
+
+    internal void ClearToastIfCurrent(string message)
+    {
+        if (feedbackToastText != null && feedbackToastText.text == message)
+        {
+            feedbackToastPanel?.SetActive(false);
+            RestoreToastPosition();
+        }
     }
 
     private void ShowStageAssessment(
@@ -395,6 +562,48 @@ public sealed class WorkshopEditablePanels : MonoBehaviour
             stageAssessmentPanel.SetActive(false);
         stageRetryButton?.onClick.RemoveAllListeners();
         stageContinueButton?.onClick.RemoveAllListeners();
+        ConfigureButton(timedTracingSkipButton, null, false);
+        if (originalStageContinueLabel != null)
+            SetAssessmentButtonLabel(stageContinueButton, originalStageContinueLabel);
+    }
+
+    internal bool ShowTimedStage(string title, string body, string footer,
+        string continueLabel, Action onContinue, Action onRetry = null, Action onSkip = null)
+    {
+        if (stageAssessmentPanel == null || stageContinueButton == null ||
+            (onRetry != null && stageRetryButton == null)) return false;
+
+        TMP_Text continueText = stageContinueButton.GetComponentInChildren<TMP_Text>(true);
+        originalStageContinueLabel ??= continueText != null ? continueText.text : "Continue";
+        SetAssessmentButtonLabel(stageContinueButton, continueLabel);
+
+        if (onSkip != null && timedTracingSkipButton == null)
+        {
+            timedTracingSkipButton = Instantiate(stageContinueButton, stageContinueButton.transform.parent, false);
+            timedTracingSkipButton.name = "Unguided Stage Skip Button";
+            SetAssessmentButtonLabel(timedTracingSkipButton, "Skip");
+        }
+
+        if (stageAssessmentTitle != null) stageAssessmentTitle.text = title;
+        if (stageAssessmentResult != null) stageAssessmentResult.text = body;
+        if (stageAssessmentFeedback != null) stageAssessmentFeedback.text = footer;
+        ConfigureButton(stageContinueButton, BindAssessmentChoice(onContinue), true);
+        ConfigureButton(stageRetryButton, BindAssessmentChoice(onRetry), onRetry != null);
+        ConfigureButton(timedTracingSkipButton, BindAssessmentChoice(onSkip), onSkip != null);
+        PositionPanelInFront(stageAssessmentPanel, assessmentDistance);
+        return true;
+    }
+
+    private Action BindAssessmentChoice(Action action) => action == null ? null : () =>
+    {
+        DismissStageAssessment();
+        action();
+    };
+
+    private static void SetAssessmentButtonLabel(Button button, string label)
+    {
+        TMP_Text text = button != null ? button.GetComponentInChildren<TMP_Text>(true) : null;
+        if (text != null) text.text = label;
     }
 
     private void ShowOverall(string title, string body, string footer)
@@ -423,7 +632,8 @@ public sealed class WorkshopEditablePanels : MonoBehaviour
     {
         WorkshopStageAssessmentResult result = checklistSession != null
             ? checklistSession.AssessmentTracker?.GetResult(process) : null;
-        if (result == null || !result.completed || stageAssessmentPanel == null) return;
+        if (result == null || !result.completed || result.usesTimedStageRules ||
+            stageAssessmentPanel == null) return;
         if (stageAssessmentTitle != null)
             stageAssessmentTitle.text = GetProcessTitle(process) + " ASSESSMENT";
         if (stageAssessmentResult != null)
@@ -534,7 +744,8 @@ public sealed class WorkshopEditablePanels : MonoBehaviour
     {
         checklistProcess = process;
         activeStepLabels.Clear();
-        activeStepLabels.AddRange(WorkshopChecklistProgress.GetSteps(process));
+        activeStepLabels.AddRange(WorkshopChecklistProgress.GetSteps(process,
+            WorkshopChecklistProgress.UsesDerbyLastingChecklist(checklistSession)));
         if (checklistTitle != null)
             checklistTitle.text = GetProcessTitle(process);
         RefreshChecklistRows();

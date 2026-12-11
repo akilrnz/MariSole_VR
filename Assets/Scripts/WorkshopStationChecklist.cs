@@ -75,13 +75,14 @@ public sealed class WorkshopStationChecklist : MonoBehaviour
         // At runtime each physical board still shows only the current module.
         if (stationCanvas != null)
             stationCanvas.enabled = Application.isPlaying
-                ? isCurrentModule
+                ? isCurrentModule && WorkshopGuidanceMode.IsGuided
                 : true;
         int rowIndex = 0, completedCount = 0;
         bool changed = false;
         foreach (WorkshopProcess process in processes)
         {
-            var steps = WorkshopChecklistProgress.GetSteps(process);
+            var steps = WorkshopChecklistProgress.GetSteps(process, Application.isPlaying &&
+                WorkshopChecklistProgress.UsesDerbyLastingChecklist(WorkshopSessionManager.Instance));
             int next = progress != null ? progress.NextStep(process) : 0;
             bool moduleDone = progress != null && progress.IsModuleComplete(process);
             for (int step = 0; step < steps.Count && rowIndex < rows.Length; step++, rowIndex++)

@@ -19,8 +19,21 @@ public sealed class WorkshopChecklistProgress
 
     private static readonly Dictionary<WorkshopProcess, IReadOnlyList<string>> labels = new();
 
-    public static IReadOnlyList<string> GetSteps(WorkshopProcess process)
+    private static readonly IReadOnlyList<string> derbyLastingSteps = Array.AsReadOnly(new[]
     {
+        "Left: Fit, snap to stand, and place midsole", "Left: Apply glue and stretch all points",
+        "Left: Place and hammer all nails", "Left: Dry the assembly, then remove the nails",
+        "Left: Remove the shoe from the last", "Left: Glue and attach the outsole",
+        "Right: Fit the upper and snap to the stand", "Right: Place the midsole",
+        "Right: Glue, stretch, nail, and dry", "Right: Remove nails and last, then attach outsole"
+    });
+
+    public static bool UsesDerbyLastingChecklist(WorkshopSessionManager session) =>
+        string.Equals(session?.SelectedShoe?.ShoeId, "derby", StringComparison.OrdinalIgnoreCase);
+
+    public static IReadOnlyList<string> GetSteps(WorkshopProcess process, bool derby = false)
+    {
+        if (derby && process == WorkshopProcess.Lasting) return derbyLastingSteps;
         if (!labels.TryGetValue(process, out IReadOnlyList<string> steps))
         {
             steps = Array.AsReadOnly(BuildSteps(process));
@@ -52,7 +65,7 @@ public sealed class WorkshopChecklistProgress
         {
             "Stitch the first upper", "Place the first stitched upper in the tray",
             "Stitch the second upper", "Place the second stitched upper in the tray",
-            "Place the tray at GreenGuide (1)"
+            "Deliver the tray to the lasting table"
         },
         WorkshopProcess.Lasting => new[]
         {
@@ -78,11 +91,11 @@ public sealed class WorkshopChecklistProgress
     public int NextStep(WorkshopProcess process) => nextSteps.TryGetValue(process, out int step) ? step : 0;
     public bool IsModuleComplete(WorkshopProcess process) => completedModules.Contains(process);
 
-    public bool Apply(WorkshopProcess process, string eventType)
+    public bool Apply(WorkshopProcess process, string eventType, bool derby = false)
     {
         int previous = NextStep(process);
         bool wasComplete = IsModuleComplete(process);
-        int count = GetSteps(process).Count;
+        int count = GetSteps(process, derby).Count;
         if (eventType == "ProcessCompleted")
         {
             nextSteps[process] = count;
@@ -129,6 +142,14 @@ public sealed class WorkshopChecklistProgress
                     "SecondStitchedUpperReady" => 3,
                     "SecondStitchedUpperPlacedInTray" => 4,
                     "LastingTrayDelivered" => 5, _ => previous
+                },
+                WorkshopProcess.Lasting when derby => eventType switch
+                {
+                    "LastingMidsolePlaced" => 1, "LastingNailingStarted" => 2,
+                    "LastingNailingComplete" => 3, "LastingNailRemovalComplete" => 4,
+                    "LastingOutsoleGlueStarted" => 5, "LastingCompleted" => 6,
+                    "RightLastingStandSnapped" => 7, "RightLastingMidsolePlaced" => 8,
+                    "RightLastingDryingComplete" => 9, "RightLastingCompleted" => 10, _ => previous
                 },
                 WorkshopProcess.Lasting => eventType switch
                 {

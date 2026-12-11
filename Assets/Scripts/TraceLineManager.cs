@@ -19,18 +19,18 @@ public class TraceLineManager : MonoBehaviour
     [Tooltip("Small offset along each trace point's Up direction. Use a negative value if the line appears on the wrong side of the leather.")]
     [SerializeField] private float surfaceOffset = 0.001f;
     [SerializeField] private int sortingOrder = 1;
-    [SerializeField] private bool closeLoopOnPatternComplete;
 
     private readonly List<TraceLineSegment> completedSegments = new();
 
-    private Transform currentPatternContainer;
+    private sealed class TraceState
+    {
+        public Transform container;
+        public TraceLineSegment[] edges;
+        public bool published;
+    }
+
+    private readonly Dictionary<string, TraceState> traces = new();
     private Material runtimeMaterial;
-    private Vector3 firstPoint;
-    private Vector3 previousPoint;
-    private bool hasFirstPoint;
-    private bool hasPreviousPoint;
-    private int segmentNumber;
-    private string currentPatternId;
 
     public IReadOnlyList<TraceLineSegment> CompletedSegments => completedSegments;
 
@@ -48,107 +48,57 @@ public class TraceLineManager : MonoBehaviour
         lineColor = Color.white;
     }
 
-    public void BeginPattern(string patternId)
+    public void BeginPattern(string patternId, int edgeCount)
     {
-        ResetSequence();
-
-        currentPatternId = string.IsNullOrWhiteSpace(patternId)
-            ? "Pattern"
-            : patternId;
-
-        GameObject patternLines = new($"{currentPatternId}_TraceLines");
-        currentPatternContainer = patternLines.transform;
-        currentPatternContainer.SetParent(tracingContainer, false);
-    }
-
-    public void AddPoint(TracePoint tracePoint)
-    {
-        if (tracePoint == null)
+        ClearPattern(patternId);
+        GameObject patternLines = new($"{patternId}_TraceLines");
+        patternLines.transform.SetParent(tracingContainer, false);
+        traces[patternId] = new TraceState
         {
-            return;
-        }
-
-        AddPoint(tracePoint.transform.position, tracePoint.transform.up);
+            container = patternLines.transform,
+            edges = new TraceLineSegment[edgeCount]
+        };
     }
 
-    public void AddPoint(Vector3 worldPosition, Vector3 surfaceNormal)
+    public void ClearPattern(string patternId)
     {
-        EnsurePatternStarted();
-
-        Vector3 normal = surfaceNormal.sqrMagnitude > 0f
-            ? surfaceNormal.normalized
-            : Vector3.up;
-        Vector3 adjustedPoint = worldPosition + normal * surfaceOffset;
-
-        if (!hasFirstPoint)
-        {
-            firstPoint = adjustedPoint;
-            hasFirstPoint = true;
-        }
-
-        if (hasPreviousPoint)
-        {
-            CreateSegment(previousPoint, adjustedPoint);
-        }
-
-        previousPoint = adjustedPoint;
-        hasPreviousPoint = true;
+        if (!traces.Remove(patternId, out TraceState old)) return;
+        completedSegments.RemoveAll(segment => segment == null || segment.transform.parent == old.container);
+        if (old.container == null) return;
+        old.container.gameObject.SetActive(false);
+        Destroy(old.container.gameObject);
     }
 
-    public void CompletePattern()
+    public void AddOutlineEdge(string patternId, int edgeIndex, TracePoint start, TracePoint end)
     {
-        CompletePattern(closeLoopOnPatternComplete);
+        if (start == null || end == null || !traces.TryGetValue(patternId, out TraceState trace) ||
+            trace.published || edgeIndex < 0 || edgeIndex >= trace.edges.Length || trace.edges[edgeIndex] != null) return;
+        Vector3 startPoint = start.transform.position + start.transform.up * surfaceOffset;
+        Vector3 endPoint = end.transform.position + end.transform.up * surfaceOffset;
+        trace.edges[edgeIndex] = CreateSegment(patternId, trace.container, edgeIndex, startPoint, endPoint);
     }
 
-    public void CompletePattern(bool closeLoop)
+    public void CompletePattern(string patternId)
     {
-        if (closeLoop &&
-            hasFirstPoint &&
-            hasPreviousPoint &&
-            segmentNumber > 0 &&
-            !Mathf.Approximately(Vector3.Distance(previousPoint, firstPoint), 0f))
-        {
-            CreateSegment(previousPoint, firstPoint);
-        }
-
-        ResetSequence();
+        if (!traces.TryGetValue(patternId, out TraceState trace) || trace.published) return;
+        trace.published = true;
+        // Cutting follows adjacent outline segments, regardless of touch order.
+        foreach (TraceLineSegment edge in trace.edges)
+            if (edge != null) completedSegments.Add(edge);
     }
 
-    /// <summary>
-    /// For retries or shoe changes. Existing completed segments stay visible.
-    /// </summary>
-    public void ResetSequence()
+    private TraceLineSegment CreateSegment(string patternId, Transform container, int edgeIndex,
+        Vector3 startPoint, Vector3 endPoint)
     {
-        firstPoint = default;
-        previousPoint = default;
-        hasFirstPoint = false;
-        hasPreviousPoint = false;
-        segmentNumber = 0;
-        currentPatternId = string.Empty;
-        currentPatternContainer = null;
-    }
-
-    private void EnsurePatternStarted()
-    {
-        if (currentPatternContainer == null)
-        {
-            BeginPattern("UnassignedPattern");
-        }
-    }
-
-    private void CreateSegment(Vector3 startPoint, Vector3 endPoint)
-    {
-        segmentNumber++;
-
-        GameObject segmentObject = new($"Segment_{segmentNumber:00}");
-        segmentObject.transform.SetParent(currentPatternContainer, false);
+        GameObject segmentObject = new($"Segment_{edgeIndex + 1:00}");
+        segmentObject.transform.SetParent(container, false);
 
         LineRenderer line = segmentObject.AddComponent<LineRenderer>();
         ConfigureLine(line);
 
         TraceLineSegment segment = segmentObject.AddComponent<TraceLineSegment>();
-        segment.Initialize(currentPatternId, startPoint, endPoint);
-        completedSegments.Add(segment);
+        segment.Initialize(patternId, startPoint, endPoint);
+        return segment;
     }
 
     private void ConfigureLine(LineRenderer line)

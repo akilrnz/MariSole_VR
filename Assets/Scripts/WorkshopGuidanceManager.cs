@@ -4,6 +4,69 @@ using UnityEngine;
 using UnityEngine.XR.Interaction.Toolkit;
 using UnityEngine.XR.Interaction.Toolkit.Interactables;
 
+// The Start Scene selects this mode; replay keeps it without carrying along
+// any stage progress. Only presentation reads it, never the workflow rules.
+public static class WorkshopGuidanceMode
+{
+    public const string PreferenceKey = "SimulationGuidance";
+    public static bool IsGuided
+    {
+        get
+        {
+#if UNITY_EDITOR
+            if (IsUnguidedEditorTest) return false;
+#endif
+            return !string.Equals(PlayerPrefs.GetString(PreferenceKey, "Guided"),
+                "Unguided", StringComparison.OrdinalIgnoreCase);
+        }
+    }
+    public static string Name => IsGuided ? "Guided" : "Unguided";
+
+    public static void Select(bool guided) =>
+        PlayerPrefs.SetString(PreferenceKey, guided ? "Guided" : "Unguided");
+
+#if UNITY_EDITOR
+    private const string TestMenu = "MariSole/Workshop/Test Unguided from Shoe Selection";
+    private const string PendingTestKey = "MariSole.Test.UnguidedOnce.Pending";
+    private const string ActiveTestKey = "MariSole.Test.UnguidedOnce.Active";
+    internal static bool IsUnguidedEditorTest => Application.isPlaying &&
+        UnityEditor.SessionState.GetBool(ActiveTestKey, false);
+
+    [UnityEditor.InitializeOnLoadMethod]
+    private static void TrackEditorPlayMode()
+    {
+        UnityEditor.EditorApplication.playModeStateChanged -= OnPlayModeStateChanged;
+        UnityEditor.EditorApplication.playModeStateChanged += OnPlayModeStateChanged;
+    }
+
+    private static void OnPlayModeStateChanged(UnityEditor.PlayModeStateChange state)
+    {
+        if (state == UnityEditor.PlayModeStateChange.ExitingEditMode)
+        {
+            UnityEditor.SessionState.SetBool(ActiveTestKey, UnityEditor.SessionState.GetBool(PendingTestKey, false));
+            UnityEditor.SessionState.EraseBool(PendingTestKey);
+        }
+        else if (state == UnityEditor.PlayModeStateChange.EnteredEditMode)
+        {
+            UnityEditor.SessionState.EraseBool(ActiveTestKey);
+        }
+    }
+
+    [UnityEditor.MenuItem(TestMenu, true)]
+    private static bool CanTestUnguided() =>
+        !UnityEditor.EditorApplication.isPlayingOrWillChangePlaymode &&
+        UnityEngine.SceneManagement.SceneManager.GetActiveScene().name == "Workshop Module";
+
+    [UnityEditor.MenuItem(TestMenu)]
+    private static void TestUnguided()
+    {
+        if (!CanTestUnguided()) return;
+        UnityEditor.SessionState.SetBool(PendingTestKey, true);
+        UnityEditor.EditorApplication.EnterPlaymode();
+    }
+#endif
+}
+
 /// <summary>
 /// Guided-mode coordinator through Cutting. The dedicated shoe-selection board
 /// stays fixed; reusable assistant panels are hosted by WorkshopAssistantAnchor.
@@ -177,8 +240,8 @@ public sealed class WorkshopGuidanceManager : MonoBehaviour
         if (shoeSelectionBoard != null)
             shoeSelectionBoard.SetActive(false);
 
-        SetOptionalObject(materialsTableHighlight, guidedMode);
-        SetOptionalObject(navigationArrow, guidedMode);
+        SetOptionalObject(materialsTableHighlight, GuidanceEnabled);
+        SetOptionalObject(navigationArrow, GuidanceEnabled);
         ShowOnlyStepArrow(leatherArrow);
         // Keep Black/Brown/Tan visibly distinct. The arrow still points to
         // the table; individual leather hover handles identification glow.
@@ -193,8 +256,8 @@ public sealed class WorkshopGuidanceManager : MonoBehaviour
         GuidedToolCue.ShowByName("LeatherSnapZone", "TracingTable", "Tracing Table");
         ShowOnlyStepArrow(null);
         SetOptionalObject(materialsTableHighlight, false);
-        SetOptionalObject(tracingAreaHighlight, guidedMode);
-        SetOptionalObject(navigationArrow, guidedMode);
+        SetOptionalObject(tracingAreaHighlight, GuidanceEnabled);
+        SetOptionalObject(navigationArrow, GuidanceEnabled);
         SetInstruction(
             "Hold the Grip button and bring the leather to the highlighted tracing area.");
         PlayVoice(bringLeatherVoice);
@@ -232,12 +295,13 @@ public sealed class WorkshopGuidanceManager : MonoBehaviour
             return;
 
         int total = patternManager != null ? patternManager.TotalPatterns : 0;
+        int finished = patternManager != null ? patternManager.CompletedPatternCount : 0;
         WorkshopEditablePanels.TryShowGuide(
             "TRACING",
             $"Current Part: {displayName}",
             total > 0
-                ? $"Follow the active trace points. Pattern {index + 1} of {total}."
-                : "Follow the active trace points around this shoe pattern.");
+                ? $"Touch all dots on this outline in any order. {finished}/{total} patterns complete."
+                : "Touch all visible dots on the current pattern in any order.");
     }
 
     private void OnProcessChanged(WorkshopProcess process)
@@ -246,11 +310,8 @@ public sealed class WorkshopGuidanceManager : MonoBehaviour
 
         if (process == WorkshopProcess.Cutting)
         {
-            ShowOnlyStepArrow(scissorsArrow);
-            if (scissorsGrab != null)
-                GuidedToolCue.Show(scissorsGrab.transform);
-            else
-                GuidedToolCue.ShowByName("Scissors", "MM_scissors");
+            // CuttingManager owns the cue for the live tool it actually accepts.
+            ShowOnlyStepArrow(null);
             SetInstruction(
                 "Grab the scissors. Move the CutPoint near the yellow outline and press the index trigger.");
             PlayVoice(cuttingStartedVoice);
@@ -342,14 +403,15 @@ public sealed class WorkshopGuidanceManager : MonoBehaviour
 
     private void OnChalkGrabbed(SelectEnterEventArgs args)
     {
+        if (session == null || session.CurrentProcess != WorkshopProcess.PatternMaking) return;
         ShowOnlyStepArrow(null);
-        GuidedToolCue.Hide();
+        if (chalkGrab != null) GuidedToolCue.HideFor(chalkGrab.transform);
     }
 
     private void OnScissorsGrabbed(SelectEnterEventArgs args)
     {
-        ShowOnlyStepArrow(null);
-        GuidedToolCue.Hide();
+        if (scissorsGrab != null)
+            GuidedToolCue.HideFor(scissorsGrab.transform);
     }
 
     private void OnBrushGrabbed(SelectEnterEventArgs args)
@@ -465,10 +527,10 @@ public sealed class WorkshopGuidanceManager : MonoBehaviour
 
     private void ApplyStepArrowVisibility()
     {
-        WorkshopArrowUtility.SetVisible(leatherArrow, guidedMode && leatherArrow == activeStepArrow);
-        WorkshopArrowUtility.SetVisible(chalkArrow, guidedMode && chalkArrow == activeStepArrow);
-        WorkshopArrowUtility.SetVisible(scissorsArrow, guidedMode && scissorsArrow == activeStepArrow);
-        WorkshopArrowUtility.SetVisible(gluingArrow, guidedMode && gluingArrow == activeStepArrow);
+        WorkshopArrowUtility.SetVisible(leatherArrow, GuidanceEnabled && leatherArrow == activeStepArrow);
+        WorkshopArrowUtility.SetVisible(chalkArrow, GuidanceEnabled && chalkArrow == activeStepArrow);
+        WorkshopArrowUtility.SetVisible(scissorsArrow, GuidanceEnabled && scissorsArrow == activeStepArrow);
+        WorkshopArrowUtility.SetVisible(gluingArrow, GuidanceEnabled && gluingArrow == activeStepArrow);
     }
 
     private static GameObject FindSceneObject(string exactName)
@@ -512,9 +574,16 @@ public sealed class WorkshopGuidanceManager : MonoBehaviour
             shoeSelectionBoard = selectionPanel.gameObject;
     }
 
+    private bool GuidanceEnabled => guidedMode && WorkshopGuidanceMode.IsGuided;
+
     private void SetInstruction(string instruction)
     {
-        if (!guidedMode)
+        if (!WorkshopGuidanceMode.IsGuided)
+        {
+            WorkshopUnguidedAssist.Context(instruction);
+            return;
+        }
+        if (!GuidanceEnabled)
             return;
 
         WorkshopEditablePanels.TryShowGuide(
@@ -525,7 +594,7 @@ public sealed class WorkshopGuidanceManager : MonoBehaviour
 
     private void PlayVoice(AudioClip clip)
     {
-        if (!guidedMode || clip == null || voiceSource == null)
+        if (!GuidanceEnabled || clip == null || voiceSource == null)
             return;
 
         voiceSource.Stop();
@@ -535,7 +604,7 @@ public sealed class WorkshopGuidanceManager : MonoBehaviour
 
     public void ReplayCurrentVoice()
     {
-        if (guidedMode && voiceSource != null && voiceSource.clip != null)
+        if (GuidanceEnabled && voiceSource != null && voiceSource.clip != null)
         {
             voiceSource.Stop();
             voiceSource.Play();

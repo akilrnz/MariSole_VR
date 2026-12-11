@@ -16,6 +16,7 @@ public sealed class GluingPatternSlot : MonoBehaviour
 
     public string ExpectedPatternId { get; private set; }
     public string DisplayName { get; private set; }
+    internal Renderer PlacementGuide => guide;
 
     public Vector3 SnapPosition
     {
@@ -74,7 +75,10 @@ public sealed class GluingPatternSlot : MonoBehaviour
         trigger ??= GetComponent<BoxCollider>();
         trigger.enabled = accepting;
         if (guide != null && !completed)
+        {
             guide.enabled = accepting;
+            WorkshopUnguidedAssist.SetGuide(guide, accepting);
+        }
     }
 
     public void MarkCompleted()
@@ -84,7 +88,10 @@ public sealed class GluingPatternSlot : MonoBehaviour
         if (trigger != null)
             trigger.enabled = false;
         if (guide != null)
+        {
             guide.enabled = false;
+            WorkshopUnguidedAssist.SetGuide(guide, false);
+        }
         ClearTrackedPieces();
     }
 

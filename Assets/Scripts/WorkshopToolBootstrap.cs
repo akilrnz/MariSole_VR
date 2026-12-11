@@ -228,10 +228,13 @@ public static class WorkshopToolBootstrap
     {
         if (IsDecorativeToolObject(objectName))
             return false;
-        string normalized = objectName.Replace(" ", string.Empty)
-            .Replace("_", string.Empty);
-        return normalized.IndexOf("lastingplier", StringComparison.OrdinalIgnoreCase) >= 0 ||
-               normalized.IndexOf("lastingpier", StringComparison.OrdinalIgnoreCase) >= 0;
+        // Accept Unity duplicate/clone suffixes but not the authored UI panel
+        // "LASTING PLIER NOT FOUND", or other labels mentioning the plier.
+        int suffix = objectName.IndexOf('(');
+        string name = suffix >= 0 ? objectName.Substring(0, suffix) : objectName;
+        string normalized = name.Replace(" ", string.Empty).Replace("_", string.Empty);
+        return normalized.Equals("lastingplier", StringComparison.OrdinalIgnoreCase) ||
+               normalized.Equals("lastingpier", StringComparison.OrdinalIgnoreCase);
     }
 
     private static bool IsDecorativeToolObject(string objectName)
@@ -952,6 +955,7 @@ public sealed class LastingPlierController : MonoBehaviour
 [DisallowMultipleComponent]
 public sealed class WorkshopNailPickup : MonoBehaviour
 {
+    public static event Action<WorkshopNailPickup> PickedUpAny;
     public static event Action<WorkshopNailPickup> ReleasedAny;
 
     private XRGrabInteractable grab;
@@ -965,7 +969,11 @@ public sealed class WorkshopNailPickup : MonoBehaviour
     public bool IsHeld => grab != null && grab.isSelected;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-    private static void ResetStatics() => ReleasedAny = null;
+    private static void ResetStatics()
+    {
+        PickedUpAny = null;
+        ReleasedAny = null;
+    }
 
     private void OnEnable()
     {
@@ -1021,6 +1029,7 @@ public sealed class WorkshopNailPickup : MonoBehaviour
         }
 
         transform.SetParent(null, true);
+        PickedUpAny?.Invoke(this);
         Rigidbody body = GetComponent<Rigidbody>();
         if (body != null)
         {
@@ -1339,13 +1348,22 @@ public sealed class WorkshopDetachOnGrab : MonoBehaviour
 [DisallowMultipleComponent]
 public sealed class ScissorsPrimaryButton : MonoBehaviour
 {
+    public const float DefaultBladeEdgeStartX = 0.70f;
+    public const float DefaultBladeEdgeEndX = 2.77f;
     private const string ControllerResourceName = "ScissorsController";
     private const string UpperBladeState = "1_high|Scene";
     private const string LowerBladeState = "2_high|Scene";
     private const float ClosedAnimationAmount = 1f;
     private const float OpenAnimationAmount = 0f;
+    // Imported clips contain a whole cycle. Sample only the open-to-closed
+    // portion so pressing the trigger never opens the scissors again mid-snip.
+    private const float OpenClipTime = 0.75f;
+    private const float ClosedClipTime = 0f;
 
     [SerializeField, Min(0.1f)] private float animationSpeed = 5f;
+    [SerializeField, Min(0.1f)] private float closeAnimationSpeed = 12f;
+    [Tooltip("Also recognize contact on the visible blade tip when the edit-mode markers stop short of it.")]
+    [SerializeField] private bool includeVisibleTip = true;
 
     private XRGrabInteractable grabInteractable;
     private Animator scissorsAnimator;
@@ -1354,10 +1372,60 @@ public sealed class ScissorsPrimaryButton : MonoBehaviour
     private bool isHeld;
     private bool isTriggerPressed;
     private float animationAmount;
+    private Transform upperBlade;
+    private Transform lowerBlade;
+    private Transform bladeEdgeStart;
+    private Transform bladeEdgeEnd;
+    private Vector3 closedEdgeStart, closedEdgeEnd;
+    private Matrix4x4 closedUpperBlade, closedLowerBlade;
+    private bool closedEdgeReady;
 
     public bool IsHeld => isHeld;
     public bool IsTriggerPressed => isTriggerPressed;
-    public Transform CutPoint { get; private set; }
+    public bool IsBladeClosed => animationAmount >= 0.99f;
+    public bool HasCuttingBlade => (bladeEdgeStart != null && bladeEdgeEnd != null) ||
+                                   (upperBlade != null && lowerBlade != null);
+
+    public bool TryGetCuttingBlade(out Vector3 start, out Vector3 end)
+    {
+        if (bladeEdgeStart != null && bladeEdgeEnd != null)
+        {
+            start = bladeEdgeStart.position;
+            end = bladeEdgeEnd.position;
+            if (includeVisibleTip && upperBlade != null && lowerBlade != null)
+            {
+                Vector3 visibleStart = PairedBladePoint(DefaultBladeEdgeStartX);
+                Vector3 visibleTip = PairedBladePoint(DefaultBladeEdgeEndX);
+                Vector3 axis = (visibleTip - visibleStart).normalized;
+                Vector3 toTip = visibleTip - end;
+                // Only add the real forward cutting edge, not space beyond
+                // the blade or a diagonal reach defined by an off-blade marker.
+                if (Vector3.Dot((end - start).normalized, axis) >= 0.92f &&
+                    Vector3.Dot(toTip, axis) > 0.002f &&
+                    Vector3.ProjectOnPlane(toTip, axis).sqrMagnitude <= 0.000144f)
+                    end = visibleTip;
+            }
+        }
+        else if (upperBlade != null && lowerBlade != null)
+        {
+            // In the MM_scissors mesh coordinates +X runs from the
+            // hinge to the tip (roughly 2.79). Exclude the hinge and handles.
+            start = PairedBladePoint(DefaultBladeEdgeStartX);
+            end = PairedBladePoint(DefaultBladeEdgeEndX);
+        }
+        else
+        {
+            start = end = default;
+            return false;
+        }
+        return (end - start).sqrMagnitude > 0.000001f;
+    }
+
+    private Vector3 PairedBladePoint(float along)
+    {
+        Vector3 local = new(along, 0f, 0f);
+        return (upperBlade.TransformPoint(local) + lowerBlade.TransformPoint(local)) * 0.5f;
+    }
 
     public void SendHapticImpulse(float amplitude, float duration)
     {
@@ -1386,8 +1454,8 @@ public sealed class ScissorsPrimaryButton : MonoBehaviour
         }
 
         SetupAnimator();
-        SetupCutPoint();
-        ApplyAnimation();
+        SetupBladeGeometry();
+        CacheClosedEdge();
     }
 
     private void OnEnable()
@@ -1397,7 +1465,7 @@ public sealed class ScissorsPrimaryButton : MonoBehaviour
 
         Subscribe();
         SetupAnimator();
-        SetupCutPoint();
+        SetupBladeGeometry();
     }
 
     private void OnDisable()
@@ -1420,7 +1488,7 @@ public sealed class ScissorsPrimaryButton : MonoBehaviour
         float nextAmount = Mathf.MoveTowards(
             animationAmount,
             targetAmount,
-            animationSpeed * Time.deltaTime);
+            (isTriggerPressed ? closeAnimationSpeed : animationSpeed) * Time.deltaTime);
 
         if (Mathf.Approximately(nextAmount, animationAmount))
             return;
@@ -1459,7 +1527,7 @@ public sealed class ScissorsPrimaryButton : MonoBehaviour
 
         // Start opening as soon as the grip picks up the scissors.
         animationAmount = OpenAnimationAmount;
-        ApplyAnimation();
+        CacheClosedEdge();
     }
 
     private void OnReleased(SelectExitEventArgs args)
@@ -1503,41 +1571,41 @@ public sealed class ScissorsPrimaryButton : MonoBehaviour
         scissorsAnimator.speed = 0f;
     }
 
-    private void SetupCutPoint()
+    private void SetupBladeGeometry()
     {
-        if (CutPoint != null)
-            return;
+        bladeEdgeStart = transform.Find("BladeEdgeStart");
+        bladeEdgeEnd = transform.Find("BladeEdgeEnd");
+        upperBlade = transform.Find("UpperBlade") ?? transform.Find("1_high");
+        lowerBlade = transform.Find("LowerBlade") ?? transform.Find("2_high");
+    }
 
-        Transform[] descendants = GetComponentsInChildren<Transform>(true);
-        foreach (Transform descendant in descendants)
+    private void CacheClosedEdge()
+    {
+        float saved = animationAmount;
+        animationAmount = ClosedAnimationAmount;
+        ApplyAnimation();
+        closedEdgeReady = false;
+        if (upperBlade != null && lowerBlade != null &&
+            TryGetCuttingBlade(out Vector3 start, out Vector3 end))
         {
-            if (descendant != transform &&
-                descendant.name.Equals("CutPoint", StringComparison.OrdinalIgnoreCase))
-            {
-                CutPoint = descendant;
-                return;
-            }
+            closedEdgeReady = true;
+            closedEdgeStart = transform.InverseTransformPoint(start);
+            closedEdgeEnd = transform.InverseTransformPoint(end);
+            closedUpperBlade = transform.worldToLocalMatrix * upperBlade.localToWorldMatrix;
+            closedLowerBlade = transform.worldToLocalMatrix * lowerBlade.localToWorldMatrix;
         }
+        animationAmount = saved;
+        ApplyAnimation();
+    }
 
-        GameObject automaticPoint = new("CutPoint (Auto)");
-        CutPoint = automaticPoint.transform;
-        CutPoint.SetParent(transform, false);
-
-        Renderer[] bladeRenderers = GetComponentsInChildren<Renderer>(true);
-        if (bladeRenderers.Length > 0)
-        {
-            Vector3 averageCenter = Vector3.zero;
-            foreach (Renderer bladeRenderer in bladeRenderers)
-                averageCenter += bladeRenderer.bounds.center;
-
-            averageCenter /= bladeRenderers.Length;
-            CutPoint.position = averageCenter;
-        }
-
-        Debug.LogWarning(
-            "Scissors: no child named CutPoint was found. An automatic fallback " +
-            "was created; place a CutPoint between the blades for accurate cutting.",
-            this);
+    internal bool TryGetClosedEdge(out Vector3 start, out Vector3 end,
+        out Matrix4x4 upper, out Matrix4x4 lower)
+    {
+        start = closedEdgeStart;
+        end = closedEdgeEnd;
+        upper = closedUpperBlade;
+        lower = closedLowerBlade;
+        return closedEdgeReady;
     }
 
     private void ApplyAnimation()
@@ -1545,10 +1613,11 @@ public sealed class ScissorsPrimaryButton : MonoBehaviour
         if (scissorsAnimator == null || scissorsAnimator.runtimeAnimatorController == null)
             return;
 
-        scissorsAnimator.Play(UpperBladeState, 0, animationAmount);
+        float clipTime = Mathf.Lerp(OpenClipTime, ClosedClipTime, animationAmount);
+        scissorsAnimator.Play(UpperBladeState, 0, clipTime);
 
         if (scissorsAnimator.layerCount > 1)
-            scissorsAnimator.Play(LowerBladeState, 1, animationAmount);
+            scissorsAnimator.Play(LowerBladeState, 1, clipTime);
 
         scissorsAnimator.Update(0f);
     }

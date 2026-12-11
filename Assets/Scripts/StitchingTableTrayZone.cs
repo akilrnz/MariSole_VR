@@ -37,7 +37,10 @@ public sealed class StitchingTableTrayZone : MonoBehaviour
         WorkshopArrowUtility.SetChildrenVisible(transform, value);
         foreach (Renderer guideRenderer in guideRenderers)
             if (guideRenderer != null)
+            {
                 guideRenderer.enabled = value;
+                WorkshopUnguidedAssist.SetGuide(guideRenderer, value);
+            }
     }
 
     public void SetRequiredGluedUpperCount(int requiredCount)
@@ -70,7 +73,11 @@ public sealed class StitchingTableTrayZone : MonoBehaviour
     private void OnTrayReleased(PatternTray tray)
     {
         if (tray == trayInside)
+        {
+            if (ready && !completed && tray.CountItems(WorkshopTrayItemStage.GluedUpper) < requiredGluedUpperCount)
+                WorkshopUnguidedAssist.RejectedRelease(tray.transform, transform.position);
             TryComplete();
+        }
     }
 
     private void TryComplete()

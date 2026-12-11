@@ -71,7 +71,7 @@ public static class WorkshopProceduralSfx
     public static AudioClip ChalkTick => chalkTick ??= CreateChalkScratch();
     public static AudioClip LeatherStretch => leatherStretch ??= CreateSweep("Leather Stretch", 0.22f, 185f, 82f, 0.3f);
     public static AudioClip ClockTick => clockTick ??= CreateClockTick();
-    public static AudioClip Completion => completion ??= CreateSweep("Drying Complete", 0.32f, 520f, 880f, 0.22f);
+    public static AudioClip Completion => completion ??= CreateDryingBell();
     public static AudioClip NailPull => nailPull ??= CreateNoiseClick("Nail Pull", 0.16f, 0.5f, 760f);
     public static AudioClip LeatherPull => leatherPull ??= CreateSweep("Shoe Pull", 0.35f, 150f, 68f, 0.34f);
 
@@ -136,6 +136,21 @@ public static class WorkshopProceduralSfx
                           Mathf.Sin(2f * Mathf.PI * 1150f * i / Rate) * 0.55f) * envelope * 0.25f;
         }
         return MakeClip("Drying Clock Tick", samples);
+    }
+
+    private static AudioClip CreateDryingBell()
+    {
+        float[] samples = new float[Mathf.CeilToInt(0.72f * Rate)];
+        for (int i = 0; i < samples.Length; i++)
+        {
+            float t = i / (float)Rate;
+            float attack = Mathf.Min(1f, t / 0.002f);
+            samples[i] = attack * (
+                0.54f * Mathf.Sin(2f * Mathf.PI * 1130f * t) * Mathf.Exp(-7.5f * t) +
+                0.24f * Mathf.Sin(2f * Mathf.PI * 2219f * t) * Mathf.Exp(-16f * t) +
+                0.11f * Mathf.Sin(2f * Mathf.PI * 3029f * t) * Mathf.Exp(-24f * t));
+        }
+        return MakeClip("Drying Toaster Ding", samples);
     }
 
     private static AudioClip MakeClip(string name, float[] samples)

@@ -8,7 +8,10 @@ public class LeatherSnapZone : MonoBehaviour
     public void SetGuideVisible(bool isVisible)
     {
         if (greenGuide != null)
+        {
             greenGuide.SetActive(isVisible);
+            WorkshopUnguidedAssist.SetGuide(greenGuide, isVisible);
+        }
     }
 
     private void OnTriggerStay(Collider other)

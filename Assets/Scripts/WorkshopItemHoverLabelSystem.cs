@@ -18,14 +18,34 @@ public sealed class WorkshopItemHoverLabelSystem : MonoBehaviour
     private float nextScan;
     private WorkshopHoverLabelPresenter presenter;
 
-    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
-    private static void Bootstrap()
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetSceneSubscription()
     {
-        if (FindFirstObjectByType<LeatherWorkflow>(FindObjectsInactive.Include) == null ||
-            FindFirstObjectByType<WorkshopItemHoverLabelSystem>(FindObjectsInactive.Include) != null)
-            return;
+        SceneManager.sceneLoaded -= OnSceneLoaded;
+    }
 
-        new GameObject("Workshop Item Hover Labels", typeof(WorkshopItemHoverLabelSystem));
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+    private static void RegisterSceneSubscription()
+    {
+        SceneManager.sceneLoaded -= OnSceneLoaded;
+        SceneManager.sceneLoaded += OnSceneLoaded;
+    }
+
+    private static void OnSceneLoaded(Scene scene, LoadSceneMode mode)
+    {
+        bool isWorkshop = false;
+        foreach (GameObject root in scene.GetRootGameObjects())
+        {
+            if (root.GetComponentInChildren<WorkshopItemHoverLabelSystem>(true) != null) return;
+            if (root.GetComponentInChildren<LeatherWorkflow>(true) != null) isWorkshop = true;
+        }
+        if (!isWorkshop) return;
+
+        // Play Again loads a new scene inside the same application run;
+        // recreate the scene-owned presenter on every workshop load.
+        GameObject system = new("Workshop Item Hover Labels");
+        SceneManager.MoveGameObjectToScene(system, scene);
+        system.AddComponent<WorkshopItemHoverLabelSystem>();
     }
 
     private void Awake()
@@ -48,13 +68,14 @@ public sealed class WorkshopItemHoverLabelSystem : MonoBehaviour
                      FindObjectsInactive.Include,
                      FindObjectsSortMode.None))
         {
-            if (grab == null || grab.GetComponent<LeatherMaterialHoverController>() != null ||
-                grab.GetComponent<WorkshopItemHoverLabel>() != null ||
-                !TryResolveDisplayName(grab, out string displayName))
+            if (grab == null || grab.gameObject.scene != gameObject.scene ||
+                grab.GetComponent<LeatherMaterialHoverController>() != null)
                 continue;
 
-            WorkshopItemHoverLabel hover =
-                grab.gameObject.AddComponent<WorkshopItemHoverLabel>();
+            WorkshopItemHoverLabel hover = grab.GetComponent<WorkshopItemHoverLabel>();
+            if ((hover != null && hover.IsConfiguredFor(presenter)) ||
+                !TryResolveDisplayName(grab, out string displayName)) continue;
+            hover ??= grab.gameObject.AddComponent<WorkshopItemHoverLabel>();
             hover.Configure(displayName, presenter);
         }
     }
@@ -138,6 +159,9 @@ public sealed class WorkshopItemHoverLabel : MonoBehaviour
     private WorkshopHoverLabelPresenter presenter;
     private string displayName;
     private bool configured;
+
+    public bool IsConfiguredFor(WorkshopHoverLabelPresenter labelPresenter) =>
+        configured && presenter == labelPresenter;
 
     public void Configure(string itemName, WorkshopHoverLabelPresenter labelPresenter)
     {

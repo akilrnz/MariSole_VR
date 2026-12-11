@@ -9,6 +9,7 @@ public sealed class WorkshopStitchingTestMode : MonoBehaviour
 {
     [Header("Play Mode Test Start")]
     [SerializeField] private bool startAtStitching = true;
+    [SerializeField] private bool startDerbyAtLastingInEditor;
     [SerializeField] private string shoeId = "oxford";
     [SerializeField] private Transform sewingMarkplane;
     [SerializeField] private Transform bondedUpperSpawnPoint;
@@ -18,8 +19,62 @@ public sealed class WorkshopStitchingTestMode : MonoBehaviour
 #if UNITY_EDITOR
     internal const string DerbyPairTestKey = "MariSole.Test.DerbyStitchingPairOnce";
     internal const string DerbyLastingHandoffTestKey = "MariSole.Test.DerbyLastingHandoffOnce";
+    internal const string DerbyMidsoleTestKey = "MariSole.Test.DerbyMidsoleOnce";
+    internal const string DerbyLastingTableTestKey = "MariSole.Test.DerbyLastingTableOnce";
 
-    internal bool TryBeginDerbyPair(WorkshopSessionManager session, bool startAtHandoff = false)
+    private const string DerbyLastingHandoffMenu = "MariSole/Workshop/Test Derby Lasting Handoff";
+    private const string DerbyMidsoleMenu = "MariSole/Workshop/Test Derby Lasting Midsole";
+    private const string DerbyLastingTableMenu = "MariSole/Workshop/Test Derby Lasting From Table";
+    private const string OpenedDirectlyInWorkshopKey = "MariSole.Test.OpenedDirectlyInWorkshop";
+    internal static bool OpenedDirectlyInWorkshop =>
+        UnityEditor.SessionState.GetBool(OpenedDirectlyInWorkshopKey, false);
+
+    [UnityEditor.InitializeOnLoadMethod]
+    private static void BindEditorPlayStart()
+    {
+        UnityEditor.EditorApplication.playModeStateChanged -= RememberStartingScene;
+        UnityEditor.EditorApplication.playModeStateChanged += RememberStartingScene;
+    }
+
+    private static void RememberStartingScene(UnityEditor.PlayModeStateChange change)
+    {
+        if (change != UnityEditor.PlayModeStateChange.ExitingEditMode) return;
+        var startScene = UnityEditor.SceneManagement.EditorSceneManager.playModeStartScene;
+        string sceneName = startScene != null ? startScene.name :
+            UnityEngine.SceneManagement.SceneManager.GetActiveScene().name;
+        UnityEditor.SessionState.SetBool(OpenedDirectlyInWorkshopKey, sceneName == "Workshop Module");
+    }
+
+    [UnityEditor.MenuItem(DerbyLastingHandoffMenu, true)]
+    [UnityEditor.MenuItem(DerbyMidsoleMenu, true)]
+    [UnityEditor.MenuItem(DerbyLastingTableMenu, true)]
+    private static bool CanPlayDerbyLastingHandoff() =>
+        !UnityEditor.EditorApplication.isPlayingOrWillChangePlaymode &&
+        UnityEngine.SceneManagement.SceneManager.GetActiveScene().name == "Workshop Module";
+
+    [UnityEditor.MenuItem(DerbyLastingHandoffMenu)]
+    private static void PlayDerbyLastingHandoff()
+    {
+        UnityEditor.SessionState.SetBool(DerbyLastingHandoffTestKey, true);
+        UnityEditor.EditorApplication.EnterPlaymode();
+    }
+
+    [UnityEditor.MenuItem(DerbyMidsoleMenu)]
+    private static void PlayDerbyMidsole()
+    {
+        UnityEditor.SessionState.SetBool(DerbyMidsoleTestKey, true);
+        UnityEditor.EditorApplication.EnterPlaymode();
+    }
+
+    [UnityEditor.MenuItem(DerbyLastingTableMenu)]
+    private static void PlayDerbyLastingFromTable()
+    {
+        UnityEditor.SessionState.SetBool(DerbyLastingTableTestKey, true);
+        UnityEditor.EditorApplication.EnterPlaymode();
+    }
+
+    internal bool TryBeginDerbyPair(WorkshopSessionManager session, bool startAtHandoff = false,
+        bool startAtMidsole = false, bool startAtLastingTable = false)
     {
         ShoeDefinition derby = null;
         foreach (ShoeDefinition candidate in session.AvailableShoes)
@@ -47,9 +102,13 @@ public sealed class WorkshopStitchingTestMode : MonoBehaviour
                 zone = candidate;
                 break;
             }
-        if (derby == null || derby.GluedUpperPrefab == null || tray == null || zone == null)
+        bool deliverToLasting = startAtMidsole || startAtLastingTable;
+        LastingTrayPlacement lastingZone = deliverToLasting
+            ? LastingTrayPlacement.FindLastingStation() : null;
+        if (derby == null || derby.GluedUpperPrefab == null || tray == null ||
+            (deliverToLasting ? lastingZone == null : zone == null))
         {
-            Debug.LogError("Derby stitching test needs DERBYSTITCH, the Pattern Tray, and StitchingTableTrayZone.", this);
+            Debug.LogError("Derby checkpoint needs DERBYSTITCH, the Pattern Tray, and the destination tray zone.", this);
             return false;
         }
 
@@ -59,8 +118,11 @@ public sealed class WorkshopStitchingTestMode : MonoBehaviour
                 output = step;
 
         tray.gameObject.SetActive(true);
-        zone.gameObject.SetActive(true);
-        zone.SnapDeliveredTray(tray);
+        if (!deliverToLasting)
+        {
+            zone.gameObject.SetActive(true);
+            zone.SnapDeliveredTray(tray);
+        }
         GameObject firstUpper = null;
         foreach (WorkshopShoeSide side in new[] { WorkshopShoeSide.Left, WorkshopShoeSide.Right })
         {
@@ -94,6 +156,16 @@ public sealed class WorkshopStitchingTestMode : MonoBehaviour
                      FindObjectsInactive.Exclude, FindObjectsSortMode.None))
             if (panel.gameObject.scene == gameObject.scene)
                 panel.gameObject.SetActive(false);
+        if (deliverToLasting)
+        {
+            lastingZone.gameObject.SetActive(true);
+            lastingZone.StageDeliveredTrayForTest(tray);
+            session.BeginDerbyLastingTestMode(derby, startAtMidsole ? firstUpper : null);
+            Debug.Log(startAtMidsole ? "Derby test started at midsole pickup." :
+                $"Derby lasting test: {tray.CountItems(WorkshopTrayItemStage.StitchedUpper)} stitched uppers delivered to the Lasting Table.");
+            return true;
+        }
+
         session.BeginStitchingTestMode(derby, firstUpper, startAtHandoff ? tray : null);
         // The scene may keep this test component on an inactive object.
         session.StartCoroutine(PositionPlayerAtStation());
@@ -122,6 +194,15 @@ public sealed class WorkshopStitchingTestMode : MonoBehaviour
 
     public bool TryBegin(WorkshopSessionManager session)
     {
+#if UNITY_EDITOR
+        if (session != null && startDerbyAtLastingInEditor &&
+            gameObject.scene.name == "Workshop Module" &&
+            UnityEditor.SessionState.GetBool(OpenedDirectlyInWorkshopKey, false))
+        {
+            UnityEditor.SessionState.EraseBool(OpenedDirectlyInWorkshopKey);
+            return TryBeginDerbyPair(session, startAtHandoff: true, startAtLastingTable: true);
+        }
+#endif
         if (!startAtStitching || session == null) return false;
 
         if (string.Equals(shoeId, "derby", StringComparison.OrdinalIgnoreCase))

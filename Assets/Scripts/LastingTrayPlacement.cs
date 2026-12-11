@@ -8,6 +8,7 @@ public sealed class LastingTrayPlacement : MonoBehaviour
 {
     [SerializeField] private Transform snapPoint;
     [SerializeField] private Renderer greenGuide;
+    [SerializeField] private float trayYawOffset = 90f;
 
     private readonly List<Renderer> guideRenderers = new();
     private PatternTray deliveryTray;
@@ -16,6 +17,23 @@ public sealed class LastingTrayPlacement : MonoBehaviour
     private int requiredStitchedUpperCount = 2;
     private bool ready;
     private bool completed;
+
+    public static LastingTrayPlacement FindLastingStation()
+    {
+        LastingTrayPlacement fallback = null;
+        foreach (var zone in FindObjectsByType<LastingTrayPlacement>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+        {
+            for (Transform parent = zone.transform; parent != null; parent = parent.parent)
+            {
+                if (string.Equals(parent.name, "FinishingTableTrayZone", StringComparison.OrdinalIgnoreCase))
+                    break;
+                if (string.Equals(parent.name, "LastingTableTrayZone", StringComparison.OrdinalIgnoreCase))
+                    return zone;
+                if (parent.parent == null && fallback == null) fallback = zone;
+            }
+        }
+        return fallback;
+    }
 
     private void Awake()
     {
@@ -71,7 +89,8 @@ public sealed class LastingTrayPlacement : MonoBehaviour
         Vector3 forward = Vector3.ProjectOnPlane(transform.forward, Vector3.up);
         if (forward.sqrMagnitude < 0.001f)
             forward = Vector3.ProjectOnPlane(transform.right, Vector3.up);
-        snapPoint.rotation = Quaternion.LookRotation(forward.normalized, Vector3.up);
+        snapPoint.rotation = Quaternion.LookRotation(forward.normalized, Vector3.up) *
+                             Quaternion.Euler(0f, trayYawOffset, 0f);
     }
 
     public void ArmForDelivery(PatternTray tray, int requiredCount)
@@ -104,13 +123,21 @@ public sealed class LastingTrayPlacement : MonoBehaviour
         WorkshopArrowUtility.SetChildrenVisible(transform, value);
         foreach (Renderer guide in guideRenderers)
             if (guide != null)
+            {
                 guide.enabled = value;
+                WorkshopUnguidedAssist.SetGuide(guide, value);
+            }
     }
 
     private void OnTrayReleased(PatternTray tray)
     {
         if (tray == deliveryTray)
+        {
+            if (ready && !completed && IsOverPlacement(tray) &&
+                tray.CountItems(WorkshopTrayItemStage.StitchedUpper) < requiredStitchedUpperCount)
+                WorkshopUnguidedAssist.RejectedRelease(tray.transform, placementZone.bounds.center);
             TryComplete();
+        }
     }
 
     // XR release and the kinematic tray update don't always happen on the same tick.
@@ -156,7 +183,7 @@ public sealed class LastingTrayPlacement : MonoBehaviour
 
         completed = true;
         StopTrackingTray();
-        tray.SnapTo(snapPoint, FindSurface(tray));
+        tray.SnapTo(snapPoint, FindSurface(tray), unlockStitchedUppers: true);
         SetReady(false);
         session.RecordEvent(
             "LastingTrayDelivered",
@@ -189,6 +216,14 @@ public sealed class LastingTrayPlacement : MonoBehaviour
         }
         return center;
     }
+
+#if UNITY_EDITOR
+    internal void StageDeliveredTrayForTest(PatternTray tray)
+    {
+        tray.SnapTo(snapPoint, FindSurface(tray), unlockStitchedUppers: true);
+        SetReady(false);
+    }
+#endif
 
     private void EnsureSnapPoint(Collider zone)
     {
