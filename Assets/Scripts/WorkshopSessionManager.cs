@@ -31,6 +31,7 @@ public class WorkshopSessionManager : MonoBehaviour
     private WorkshopEventLogger eventLogger;
     private WorkshopAssessmentTracker assessmentTracker;
     private UnguidedTracingAssessment timedTracing;
+    private bool awaitingGuidedTracingReview;
     private CuttingManager cuttingManager;
     private GluingSequenceManager gluingSequenceManager;
     private SewingWorkflowManager sewingWorkflowManager;
@@ -214,6 +215,13 @@ public class WorkshopSessionManager : MonoBehaviour
         bool useDefaultCheckpoint = !otherTestRequested && gameObject.scene.name == "Workshop Module";
         bool useDefaultFinishingCheckpoint = useDefaultCheckpoint &&
             !oxfordFinishingRequested && !derbyFinishingRequested && !derbyBoxingRequested;
+        if (useDefaultFinishingCheckpoint && WorkshopStitchingTestMode.OpenedDirectlyInWorkshop)
+        {
+            WorkshopBondingTestMode bondingTest =
+                FindFirstObjectByType<WorkshopBondingTestMode>(FindObjectsInactive.Include);
+            if (bondingTest != null && bondingTest.isActiveAndEnabled && bondingTest.TryBegin(this))
+                return;
+        }
         bool startAtOxfordFinishing = oxfordFinishingRequested ||
             (useDefaultFinishingCheckpoint && FinishingBoxingWorkflowManager.UseOxfordFinishingForRegularPlay);
         bool startAtBoxing = !startAtOxfordFinishing &&
@@ -301,10 +309,6 @@ public class WorkshopSessionManager : MonoBehaviour
                 return;
         }
 
-        WorkshopBondingTestMode bondingTest =
-            FindFirstObjectByType<WorkshopBondingTestMode>(FindObjectsInactive.Include);
-        if (bondingTest != null && bondingTest.TryBegin(this))
-            return;
 #endif
 
         WorkshopStitchingTestMode stitchingTest =
@@ -447,6 +451,8 @@ public class WorkshopSessionManager : MonoBehaviour
 
     private void OnPatternMakingFinished()
     {
+        if (awaitingGuidedTracingReview)
+            return;
         if (CurrentProcess != WorkshopProcess.PatternMaking)
         {
             Evaluate(WorkshopRuleResult.Fail(
@@ -467,12 +473,26 @@ public class WorkshopSessionManager : MonoBehaviour
                 timedTracing.FinishTracing(result.Message);
                 return;
             }
-            float tracingScore = patternManager != null
-                ? patternManager.OverallProgress * 100f
-                : 100f;
-            ReportStageScore(
-                WorkshopProcess.PatternMaking,
-                tracingScore,
+            if (WorkshopGuidanceMode.IsGuided)
+            {
+                string completedPatterns = patternManager != null
+                    ? $"Patterns traced: {patternManager.CompletedPatternCount}/{patternManager.TotalPatterns}"
+                    : "All required patterns traced.";
+                awaitingGuidedTracingReview = true;
+                ReportStageScore(WorkshopProcess.PatternMaking, 100f, completedPatterns);
+                RecordEvent("TracingAssessmentCompleted", $"Passed. {completedPatterns}");
+                CuttingAssessmentPanel.ShowGuidedCompletion("TRACING ASSESSMENT",
+                    $"<b>Passed</b>\n{completedPatterns}", "Next Stage opens Cutting.", () =>
+                    {
+                        if (!awaitingGuidedTracingReview || CurrentProcess != WorkshopProcess.PatternMaking)
+                            return;
+                        awaitingGuidedTracingReview = false;
+                        TryCompleteCurrentProcess(true, completedPatterns);
+                    });
+                return;
+            }
+            ReportStageScore(WorkshopProcess.PatternMaking,
+                patternManager != null ? patternManager.OverallProgress * 100f : 100f,
                 patternManager != null
                     ? $"Completed {patternManager.CompletedPatternCount}/{patternManager.TotalPatterns} tracing patterns."
                     : "Tracing sequence completed.");

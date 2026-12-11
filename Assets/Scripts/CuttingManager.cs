@@ -117,7 +117,9 @@ public sealed class CuttingManager : MonoBehaviour
     private int redDash = -1;
     private float redDashUntil;
     private bool UsesTimedCutting => !WorkshopGuidanceMode.IsGuided;
-    private float BladeStripTolerance => UsesTimedCutting ? unguidedBladeStripTolerance : bladeStripTolerance;
+    private float BladeStripTolerance => UsesTimedCutting
+        ? unguidedBladeStripTolerance
+        : Mathf.Max(bladeStripTolerance, unguidedBladeStripTolerance);
     private float TimedElapsed => timedAttemptRunning
         ? (float)((timedCheckpointOpen ? timedCheckpointOpened : Time.unscaledTimeAsDouble) - timedAttemptStarted)
         : 0f;
@@ -688,11 +690,13 @@ public sealed class CuttingManager : MonoBehaviour
         if (offPathRecordedThisPress) return;
         offPathSamples++;
         offPathRecordedThisPress = true;
+        bool nearLeather = IsNearLeather(bladeStart, bladeEnd);
+        if (nearLeather)
+            missedSnips++;
         if (UsesTimedCutting)
         {
-            if (!IsNearLeather(bladeStart, bladeEnd)) return;
-            missedSnips++;
-            FlashNearbyDash(bladeStart, bladeEnd, attemptedDash);
+            if (nearLeather)
+                FlashNearbyDash(bladeStart, bladeEnd, attemptedDash);
         }
         else
         {
@@ -929,20 +933,24 @@ public sealed class CuttingManager : MonoBehaviour
         ClearScissorsCue();
         awaitingDecision = true;
         latestResult = CalculateResult();
+        // Guided assesses successful completion, not speed, blade
+        // deviation, or missed snips. Keep the diagnostic metrics available.
+        latestResult.finalScore = 100f;
+        string completedPatterns = $"Patterns cut: {latestResult.completedPatterns}/{latestResult.totalPatterns}";
+        string practiceFeedback = $"Missed snips: {missedSnips} (practice feedback only)";
         session?.RecordEvent(
             "CuttingAssessmentCompleted",
-            $"Score {latestResult.finalScore:0.0}%, " +
-            $"average deviation {latestResult.averageDeviationMillimeters:0.0} mm."
+            $"Passed. {completedPatterns}. {practiceFeedback}."
         );
         session?.ReportStageScore(
             WorkshopProcess.Cutting,
             latestResult.finalScore,
-            $"Path accuracy {latestResult.pathAccuracyScore:0.0}%, " +
-            $"coverage {latestResult.coveragePercent:0.0}%, " +
-            $"within tolerance {latestResult.withinTolerancePercent:0.0}%.");
+            $"{completedPatterns}. {practiceFeedback}.");
 
         assessmentPanel ??= CuttingAssessmentPanel.Create();
-        assessmentPanel.Show(latestResult, RetryCutting, ContinueAfterAssessment);
+        CuttingAssessmentPanel.ShowGuidedCompletion("CUTTING ASSESSMENT",
+            $"<b>Passed</b>\n{completedPatterns}\n{practiceFeedback}",
+            "Next Stage opens cutout collection.", ContinueAfterAssessment);
     }
 
     private void StartTimedAttempt()

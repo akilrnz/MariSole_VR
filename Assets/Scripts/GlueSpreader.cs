@@ -57,7 +57,7 @@ public sealed class GlueSpreader : MonoBehaviour
 
     private void Update()
     {
-        if (!hasGlue || PatternGlueZone.ActiveZone == null ||
+        if (!hasGlue || !PatternGlueZone.HasBrushTarget ||
             Time.time < nextPointCheckTime)
         {
             return;
@@ -77,8 +77,7 @@ public sealed class GlueSpreader : MonoBehaviour
             : new Bounds(
                 brushTip != null ? brushTip.position : transform.position,
                 Vector3.zero);
-        int newlyCovered = PatternGlueZone.ActiveZone.TryApplyGlue(
-            brushContactBounds);
+        int newlyCovered = PatternGlueZone.ApplyBrushContact(brushContactBounds);
         if (newlyCovered <= 0)
             return;
 

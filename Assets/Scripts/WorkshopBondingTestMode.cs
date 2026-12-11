@@ -65,11 +65,11 @@ public sealed class WorkshopBondingTestMode : MonoBehaviour
         foreach (CutPatternPiece piece in pieces)
             patternTray.AcceptPiece(piece);
 
-        Transform snapPoint = gluingTableTrayZone.transform.Find("Tray Snap Point");
-        if (snapPoint == null)
-            snapPoint = gluingTableTrayZone.transform;
-        patternTray.SnapTo(snapPoint, snapPoint.position);
-        gluingTableTrayZone.SetReady(false);
+        if (!gluingTableTrayZone.SnapPreparedTestTray(patternTray))
+        {
+            Debug.LogError("Bonding Test Mode could not snap the prepared tray into the Gluing Table zone.", this);
+            return false;
+        }
 
         session.BeginBondingTestMode(shoe);
         StartCoroutine(PositionPlayerAtStation());
@@ -98,20 +98,20 @@ public sealed class WorkshopBondingTestMode : MonoBehaviour
     private bool TrySelectDerbyPair(
         ShoeDefinition shoe, List<CutPatternPiece> prepared, out List<CutPatternPiece> pair)
     {
-        pair = new List<CutPatternPiece>(8);
+        List<CutPatternPiece> selected = new(8);
+        pair = selected;
         foreach (ShoePatternDefinition pattern in shoe.Patterns)
         {
             string stableId = $"{shoe.ShoeId}_{pattern.PatternId}";
-            foreach (string name in new[] { pattern.PatternId, $"{pattern.PatternId} (1)" })
+            foreach (WorkshopShoeSide side in new[] { WorkshopShoeSide.Left, WorkshopShoeSide.Right })
             {
                 CutPatternPiece piece = prepared.Find(candidate =>
-                    string.Equals(candidate.name.Replace("dervy", "derby", StringComparison.OrdinalIgnoreCase),
-                        name.Replace("dervy", "derby", StringComparison.OrdinalIgnoreCase),
-                        StringComparison.OrdinalIgnoreCase) &&
-                    string.Equals(candidate.PatternId, stableId, StringComparison.OrdinalIgnoreCase));
+                    candidate != null && candidate.gameObject.activeInHierarchy && !selected.Contains(candidate) &&
+                    string.Equals(candidate.PatternId, stableId, StringComparison.OrdinalIgnoreCase) &&
+                    candidate.TryGetComponent(out WorkshopTrayItemIdentity identity) && identity.ShoeSide == side);
                 if (piece == null)
                 {
-                    Debug.LogError($"Derby bonding test is missing the cutout '{name}'.", this);
+                    Debug.LogError($"Derby bonding test is missing '{stableId}' for the {side} shoe.", this);
                     return false;
                 }
                 pair.Add(piece);
@@ -163,9 +163,22 @@ public sealed class WorkshopBondingTestMode : MonoBehaviour
         if (camera == null)
             yield break;
 
-        Vector3 station = gluingTableTrayZone.transform.position -
-                          gluingTableTrayZone.transform.forward * 1.0f;
-        station.y = camera.transform.position.y;
-        origin.MoveCameraToWorldLocation(station);
+        Transform surface = GameObject.Find("Gluing Work Surface")?.transform;
+        Transform reference = surface != null ? surface : gluingTableTrayZone.transform;
+        Vector3 tableCenter = surface != null
+            ? surface.TransformPoint(new Vector3(0.20f, 0f, 0.20f))
+            : gluingTableTrayZone.transform.position;
+        Vector3 approach = Vector3.ProjectOnPlane(reference.right, Vector3.up).normalized;
+        if (approach.sqrMagnitude < 0.001f) approach = Vector3.right;
+        Vector3 station = tableCenter + approach * 1.0f;
+        // Start beside the table (not inside it) and look at the workspace.
+        // Repeat after the initial XR origin/tracking update in the first frames.
+        for (int i = 0; i < 2; i++)
+        {
+            station.y = camera.transform.position.y;
+            origin.MatchOriginUpCameraForward(Vector3.up, -approach);
+            origin.MoveCameraToWorldLocation(station);
+            yield return null;
+        }
     }
 }

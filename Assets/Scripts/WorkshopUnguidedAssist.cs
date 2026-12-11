@@ -43,6 +43,9 @@ public sealed class WorkshopUnguidedAssist : MonoBehaviour
     private Transform highlightedTarget;
     private GameObject toolHint;
     private GameObject rejectionMarker;
+    private readonly Dictionary<Renderer, Material[]> rejectedMeshMaterials = new();
+    private Material rejectedMeshTint;
+    private float meshFlashUntil;
     private AudioSource errorSource;
     private AudioClip errorClip;
     private float hintUntil, errorUntil, nextScan;
@@ -104,6 +107,60 @@ public sealed class WorkshopUnguidedAssist : MonoBehaviour
             assist.pendingRejections.Add((item, contact, triedGuide));
     }
 
+    // Free bonding validates the actual XR release itself. Do not play the
+    // generic placement sound or show the generic rejection toast here.
+    internal static void FlashFreeBondingRejection(Transform pattern)
+    {
+        if (!WorkshopGuidanceMode.IsGuided && Current is WorkshopUnguidedAssist assist)
+            assist.FlashPatternMesh(pattern);
+    }
+
+    internal static void RestoreFreeBondingMeshColors()
+    {
+        if (Current is WorkshopUnguidedAssist assist)
+            assist.RestoreRejectedMeshes();
+    }
+
+    private void FlashPatternMesh(Transform pattern)
+    {
+        if (pattern == null)
+            return;
+        RestoreRejectedMeshes();
+        if (rejectedMeshTint == null)
+        {
+            Shader shader = Shader.Find("Universal Render Pipeline/Unlit");
+            if (shader == null)
+                return;
+            rejectedMeshTint = new Material(shader) { name = "Unguided Pattern Rejection Tint" };
+            rejectedMeshTint.SetColor("_BaseColor", new Color(1f, 0.12f, 0.08f));
+        }
+
+        foreach (Renderer renderer in pattern.GetComponentsInChildren<Renderer>())
+        {
+            if (!renderer.enabled || (renderer is not MeshRenderer && renderer is not SkinnedMeshRenderer) ||
+                PatternGlueZone.IsGlueMarker(renderer.transform))
+                continue;
+            Material[] original = renderer.sharedMaterials;
+            if (original.Length == 0)
+                continue;
+            rejectedMeshMaterials.Add(renderer, original);
+            Material[] red = new Material[original.Length];
+            for (int i = 0; i < red.Length; i++)
+                red[i] = rejectedMeshTint;
+            renderer.sharedMaterials = red;
+        }
+        meshFlashUntil = Time.unscaledTime + 0.5f;
+        session.RecordEvent("UnguidedPlacementRejected", "Released pattern was rejected.");
+    }
+
+    private void RestoreRejectedMeshes()
+    {
+        foreach (var entry in rejectedMeshMaterials)
+            if (entry.Key != null)
+                entry.Key.sharedMaterials = entry.Value;
+        rejectedMeshMaterials.Clear();
+    }
+
     private void Awake()
     {
         session = GetComponent<WorkshopSessionManager>();
@@ -119,12 +176,15 @@ public sealed class WorkshopUnguidedAssist : MonoBehaviour
             if (grab != null) grab.selectExited.RemoveListener(OnReleased);
         foreach (Guide guide in guides.Values)
             if (guide.Renderer != null) guide.Renderer.forceRenderingOff = guide.WasForcedOff;
+        RestoreRejectedMeshes();
+        if (rejectedMeshTint != null) Destroy(rejectedMeshTint);
         if (errorClip != null) Destroy(errorClip);
     }
 
     private void OnProcessChanged(WorkshopProcess next)
     {
         if (process == next) return;
+        RestoreRejectedMeshes();
         process = next;
         step = null;
         clue = null;
@@ -186,6 +246,7 @@ public sealed class WorkshopUnguidedAssist : MonoBehaviour
             if (toolHint != null) toolHint.SetActive(false);
         }
         if (rejectionMarker != null && now >= errorUntil) rejectionMarker.SetActive(false);
+        if (rejectedMeshMaterials.Count > 0 && now >= meshFlashUntil) RestoreRejectedMeshes();
         staleGuides.Clear();
         foreach (var pair in guides)
             if (pair.Key == null) staleGuides.Add(pair.Key); else ApplyGuide(pair.Value);

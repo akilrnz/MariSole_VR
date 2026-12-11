@@ -12,6 +12,9 @@ internal static class WorkshopTimedStageRules
 
     public static float TimeScore(float seconds) =>
         Mathf.Clamp(100f - Mathf.Max(0f, seconds - FullTimeScoreSeconds) * (20f / 30f), 0f, 100f);
+
+    public static float FinalScore(float workflow, float time, bool capRetry) =>
+        capRetry ? Mathf.Min((workflow + time) * 0.5f, RetryMaximum) : (workflow + time) * 0.5f;
 }
 
 [Serializable]
@@ -114,7 +117,8 @@ public sealed class WorkshopAssessmentTracker : MonoBehaviour
     }
 
     internal WorkshopStageAssessmentResult LockTimedStageScore(
-        WorkshopProcess process, float workflow, float time, int retries, bool skipped, string details)
+        WorkshopProcess process, float workflow, float time, int retries, bool skipped, string details,
+        bool? capRetry = null, int? wrongActions = null)
     {
         WorkshopStageAssessmentResult result = GetOrCreate(process);
         if (result.usesTimedStageRules) return result;
@@ -123,9 +127,11 @@ public sealed class WorkshopAssessmentTracker : MonoBehaviour
         result.completed = !skipped;
         result.hasDetailedScore = true;
         result.retryCount = retries;
+        if (wrongActions.HasValue)
+            result.ruleViolationCount = wrongActions.Value;
         result.retryPenalty = result.rulePenalty = 0f;
         result.rawScore = skipped ? 0f : (workflow + time) * 0.5f;
-        result.finalScore = retries > 0 ? Mathf.Min(result.rawScore, WorkshopTimedStageRules.RetryMaximum) : result.rawScore;
+        result.finalScore = skipped ? 0f : WorkshopTimedStageRules.FinalScore(workflow, time, capRetry ?? (retries > 0));
         result.details = details;
         return result;
     }

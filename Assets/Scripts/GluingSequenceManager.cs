@@ -6,7 +6,7 @@ using UnityEngine.XR.Interaction.Toolkit;
 using UnityEngine.XR.Interaction.Toolkit.Interactables;
 
 [DisallowMultipleComponent]
-public sealed class GluingSequenceManager : MonoBehaviour
+public sealed partial class GluingSequenceManager : MonoBehaviour
 {
     private sealed class UpperBatch
     {
@@ -26,6 +26,7 @@ public sealed class GluingSequenceManager : MonoBehaviour
 
     private WorkshopSessionManager session;
     private CuttingAssessmentPanel assistantPanel;
+    private BondingBlueprintSheet blueprint;
     private Transform workSurface;
     private Transform assemblySurface;
     private PatternGlueZone activeGlueZone;
@@ -74,14 +75,26 @@ public sealed class GluingSequenceManager : MonoBehaviour
         if (session != null)
             session.ProcessChanged -= OnProcessChanged;
         UnsubscribeActiveGlueZone();
+        EndFreeBonding();
         ClearAssemblyTarget();
         ClearUpperSetAsideZone();
+        if (blueprint != null) Destroy(blueprint.gameObject);
     }
 
     private void OnProcessChanged(WorkshopProcess process)
     {
         if (process == WorkshopProcess.BondingAndGluing)
             ScheduleBegin();
+        else
+        {
+            EndFreeBonding();
+            if (blueprint != null)
+            {
+                blueprint.gameObject.SetActive(false);
+                Destroy(blueprint.gameObject);
+                blueprint = null;
+            }
+        }
     }
 
     private void ScheduleBegin()
@@ -119,16 +132,10 @@ public sealed class GluingSequenceManager : MonoBehaviour
             return;
 
         workSurface = FindOrCreateWorkSurface(tray.transform);
-        BuildSlots();
-        assistantPanel = CuttingAssessmentPanel.Create();
-        activeIndex = 0;
-        completedGlueCoverageTotal = 0f;
-        completedGlueZoneCount = 0;
-        started = true;
-        ActivateCurrentStep();
-        session.RecordEvent(
-            "GluingPlacementStarted",
-            $"Started ordered placement for {orderedPieces.Count} pattern piece(s).");
+        blueprint = BondingBlueprintSheet.Create(workSurface, session.SelectedShoe, orderedPieces);
+        if (WorkshopGuidanceMode.IsGuided)
+            assistantPanel = CuttingAssessmentPanel.Create();
+        BeginFreeBonding(tray);
     }
 
     private bool BuildOrderedPieceList(PatternTray tray, ShoeDefinition shoe)
@@ -553,7 +560,7 @@ public sealed class GluingSequenceManager : MonoBehaviour
 
     public void TryPlacePiece(CutPatternPiece piece, GluingPatternSlot slot)
     {
-        if (!started || activeIndex >= orderedPieces.Count ||
+        if (!started || freeBonding || activeIndex >= orderedPieces.Count ||
             piece == null || slot == null)
         {
             return;
@@ -974,9 +981,9 @@ public sealed class GluingSequenceManager : MonoBehaviour
         return true;
     }
 
-    private void HighlightAssemblyPart(Transform part)
+    private void HighlightAssemblyPart(Transform part, Color? highlightColor = null)
     {
-        Color accent = new(0.20f, 0.85f, 1f);
+        Color accent = highlightColor ?? new Color(0.20f, 0.85f, 1f);
         foreach (Renderer renderer in part.GetComponentsInChildren<Renderer>())
         {
             if (!renderer.enabled || renderer is LineRenderer ||
@@ -1251,10 +1258,10 @@ public sealed class GluingSequenceManager : MonoBehaviour
         }
     }
 
-    internal static void PrepareFinalUpperForStitching(GameObject finalUpper)
+    internal static void PrepareFinalUpperForStitching(GameObject finalUpper, bool enableExistingColliders = true)
     {
         foreach (Collider existing in finalUpper.GetComponentsInChildren<Collider>(true))
-            existing.enabled = true;
+            existing.enabled = enableExistingColliders;
 
         BoxCollider grabCollider = finalUpper.GetComponent<BoxCollider>();
         if (grabCollider == null)
@@ -1412,6 +1419,11 @@ public sealed class GluingSequenceManager : MonoBehaviour
             return;
         }
 
+        FinishBondingHandoff();
+    }
+
+    private void FinishBondingHandoff(bool timedAssessmentLocked = false)
+    {
         PatternTray tray = FindFirstObjectByType<PatternTray>(
             FindObjectsInactive.Include);
         StitchingTableTrayZone stitchingZone =
@@ -1436,13 +1448,16 @@ public sealed class GluingSequenceManager : MonoBehaviour
         session?.RecordEvent(
             "BondedUpperReadyForTray",
             $"Completed {completedGluedUppers.Count} {session.SelectedShoe.DisplayName} glued upper(s) for tray transfer.");
-        float bondingScore = completedGlueZoneCount > 0
-            ? completedGlueCoverageTotal / completedGlueZoneCount
-            : 100f;
-        session?.ReportStageScore(
-            WorkshopProcess.BondingAndGluing,
-            bondingScore,
-            $"Average required glue-zone coverage {bondingScore:0.0}% across {completedGlueZoneCount} zone(s).");
+        if (!timedAssessmentLocked)
+        {
+            float bondingScore = completedGlueZoneCount > 0
+                ? completedGlueCoverageTotal / completedGlueZoneCount
+                : 100f;
+            session?.ReportStageScore(
+                WorkshopProcess.BondingAndGluing,
+                bondingScore,
+                $"Average required glue-zone coverage {bondingScore:0.0}% across {completedGlueZoneCount} zone(s).");
+        }
         if (stopAtTray)
             return;
 

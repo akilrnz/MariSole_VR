@@ -165,6 +165,19 @@ public sealed class PatternTray : MonoBehaviour
             ProductionItemAccepted?.Invoke(identity);
     }
 
+    internal bool IsAboveCollectionZone(Vector3 point)
+    {
+        if (collectionTrigger == null)
+            return false;
+        Bounds local = new(collectionTrigger.center, collectionTrigger.size);
+        Vector3 offset = collectionTrigger.transform.InverseTransformPoint(point);
+        float scaleY = Mathf.Max(0.001f, Mathf.Abs(collectionTrigger.transform.lossyScale.y));
+        return offset.x >= local.min.x && offset.x <= local.max.x &&
+               offset.z >= local.min.z && offset.z <= local.max.z &&
+               offset.y >= local.min.y - 0.025f / scaleY &&
+               offset.y <= local.max.y + 0.10f / scaleY;
+    }
+
     public void PrepareForNextDelivery()
     {
         deliveryArmed = true;
@@ -650,6 +663,12 @@ public sealed class WorkshopTrayAccessory : MonoBehaviour
     public bool IsInTray { get; private set; }
     public bool IsHeld => grab != null && grab.isSelected;
     public bool CanCollectOnTriggerEnter => !needsPlacementRelease || Time.time - lastPlacementReleaseAt <= 0.20f;
+
+    internal void DetachForBondingRetry(Transform storage)
+    {
+        IsInTray = false;
+        transform.SetParent(storage, true);
+    }
 
     public void Configure(XRGrabInteractable interactable)
     {

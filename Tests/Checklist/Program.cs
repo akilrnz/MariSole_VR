@@ -85,7 +85,7 @@ internal static class Program
         progress.Apply(WorkshopProcess.Cutting, "CuttingRetried");
         Check(progress.NextStep(WorkshopProcess.PatternMaking) == 3 && progress.NextStep(WorkshopProcess.Cutting) == 1,
             "Cutting retry resets its own rows and retains completed tracing on the same board.");
-        progress.Apply(WorkshopProcess.BondingAndGluing, "GlueZoneActivated");
+        progress.Apply(WorkshopProcess.BondingAndGluing, "GluingFirstPartsReady");
         Check(progress.IsModuleComplete(WorkshopProcess.PatternMaking), "Progress stays visible on an earlier station after moving on.");
     }
 
@@ -121,7 +121,7 @@ internal static class Program
 
         var sequences = new (WorkshopProcess process, string[] events)[]
         {
-            (WorkshopProcess.BondingAndGluing, new[] { "GlueZoneActivated", "GlueApplicationCompleted", "BondingFlowCompleted" }),
+            (WorkshopProcess.BondingAndGluing, new[] { "GluingFirstPartsReady", "FirstGluedUpperCompleted", "BondedUpperReadyForTray", "AllBondedUppersInTray", "StitchingTrayDelivered" }),
             (WorkshopProcess.Stitching, new[] { "SewingUpperPlaced", "SewingSpoolInstalled", "StitchingFirstSeamCompleted", "StitchingSecondSeamCompleted", "StitchingVerticalSeamCompleted", "StitchingWorkflowCompleted" }),
             (WorkshopProcess.Lasting, new[] { "LastingStandSnapped", "LastingMidsolePlaced", "LastingGlueComplete", "LastingNailingStarted", "LastingNailingComplete", "LastingDryingComplete", "LastingNailRemovalComplete", "LastingOutsoleGlueStarted", "LastingOutsoleGlueComplete", "LastingCompleted" }),
             (WorkshopProcess.FinishingAndBoxing, new[] { "FinishingShoeReceived", "FinishingCleaningComplete", "FinishingPolishOpened", "FinishingPolishingComplete", "FinishingInsoleAttached", "BoxingShoesParked", "BoxingTissuePlaced", "BoxingShoesPlaced", "BoxingTissueFolded", "BoxingLidClosed" })

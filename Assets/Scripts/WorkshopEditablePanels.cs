@@ -568,7 +568,8 @@ public sealed class WorkshopEditablePanels : MonoBehaviour
     }
 
     internal bool ShowTimedStage(string title, string body, string footer,
-        string continueLabel, Action onContinue, Action onRetry = null, Action onSkip = null)
+        string continueLabel, Action onContinue, Action onRetry = null, Action onSkip = null,
+        string skipLabel = "Skip")
     {
         if (stageAssessmentPanel == null || stageContinueButton == null ||
             (onRetry != null && stageRetryButton == null)) return false;
@@ -581,8 +582,9 @@ public sealed class WorkshopEditablePanels : MonoBehaviour
         {
             timedTracingSkipButton = Instantiate(stageContinueButton, stageContinueButton.transform.parent, false);
             timedTracingSkipButton.name = "Unguided Stage Skip Button";
-            SetAssessmentButtonLabel(timedTracingSkipButton, "Skip");
         }
+        if (onSkip != null)
+            SetAssessmentButtonLabel(timedTracingSkipButton, skipLabel);
 
         if (stageAssessmentTitle != null) stageAssessmentTitle.text = title;
         if (stageAssessmentResult != null) stageAssessmentResult.text = body;

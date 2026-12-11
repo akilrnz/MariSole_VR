@@ -145,6 +145,21 @@ public sealed class CutPatternPiece : MonoBehaviour
         transform.SetParent(surface, true);
     }
 
+    internal void FlattenForFreeBonding(Transform surface)
+    {
+        Vector3 normal = transform.TransformVector(initialFaceNormalLocal).normalized;
+        if (normal.sqrMagnitude > 0.0001f)
+            transform.rotation = Quaternion.FromToRotation(normal, surface.up) * transform.rotation;
+    }
+
+    internal void ReturnToBondingTrayForRetry(Transform tray, Pose trayPose)
+    {
+        SetBondingAssemblyEnabled(false);
+        PlaceInTray(tray, trayPose.position);
+        transform.SetLocalPositionAndRotation(trayPose.position, trayPose.rotation);
+        EnableRemovalFromTray();
+    }
+
     public void LockToGluingSlot(Transform slot, Vector3 snapPosition)
     {
         if (slot == null)

@@ -58,6 +58,22 @@ public sealed class CuttingAssessmentPanel : MonoBehaviour
         return panel;
     }
 
+    internal static void ShowGuidedCompletion(string title, string body, string footer, Action next)
+    {
+        // This uses the same authored assessment card as the timed flow,
+        // but does not start a timer, calculate a grade, or offer a retry.
+        if (WorkshopEditablePanels.Instance?.ShowTimedStage(title, body, footer, "Next Stage", next) == true)
+            return;
+
+        CuttingAssessmentPanel panel = Create();
+        panel.ShowFinalSummary(title, body, footer);
+        panel.continueAction = next;
+        TMP_Text label = panel.continueButton.GetComponentInChildren<TMP_Text>(true);
+        if (label != null)
+            label.text = "Next Stage";
+        panel.continueButton.gameObject.SetActive(true);
+    }
+
     public void Show(
         CuttingAssessmentResult result,
         Action onRetry,

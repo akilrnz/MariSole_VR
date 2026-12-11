@@ -5,7 +5,7 @@ using UnityEngine.XR.Interaction.Toolkit;
 using UnityEngine.XR.Interaction.Toolkit.Interactables;
 
 // The Start Scene selects this mode; replay keeps it without carrying along
-// any stage progress. Only presentation reads it, never the workflow rules.
+// any stage progress. Stages can use it for mode-specific interaction rules.
 public static class WorkshopGuidanceMode
 {
     public const string PreferenceKey = "SimulationGuidance";
@@ -125,6 +125,7 @@ public sealed class WorkshopGuidanceManager : MonoBehaviour
     private XRGrabInteractable rugbyGrab;
     private bool brushCollectedForGluing;
     private bool rugbyCollectedForGluing;
+    private bool guidedBondingNeedsTools;
     private PatternManager patternManager;
     private GameObject activeStepArrow;
     private float nextArrowStateRefresh;
@@ -320,8 +321,10 @@ public sealed class WorkshopGuidanceManager : MonoBehaviour
         {
             brushCollectedForGluing = false;
             rugbyCollectedForGluing = false;
-            ShowOnlyStepArrow(gluingArrow);
-            ShowNextGluingToolCue();
+            guidedBondingNeedsTools = false;
+            ShowOnlyStepArrow(WorkshopGuidanceMode.IsGuided ? null : gluingArrow);
+            if (!WorkshopGuidanceMode.IsGuided)
+                ShowNextGluingToolCue();
         }
         else if (process != WorkshopProcess.PatternMaking)
         {
@@ -421,6 +424,8 @@ public sealed class WorkshopGuidanceManager : MonoBehaviour
             return;
 
         brushCollectedForGluing = true;
+        if (WorkshopGuidanceMode.IsGuided && !guidedBondingNeedsTools)
+            return;
         RefreshGluingArrow();
         ShowNextGluingToolCue();
     }
@@ -432,6 +437,8 @@ public sealed class WorkshopGuidanceManager : MonoBehaviour
             return;
 
         rugbyCollectedForGluing = true;
+        if (WorkshopGuidanceMode.IsGuided && !guidedBondingNeedsTools)
+            return;
         RefreshGluingArrow();
         ShowNextGluingToolCue();
     }
@@ -442,6 +449,26 @@ public sealed class WorkshopGuidanceManager : MonoBehaviour
             brushCollectedForGluing && rugbyCollectedForGluing
                 ? null
                 : gluingArrow);
+    }
+
+    internal void SetGuidedBondingToolCue(bool needed)
+    {
+        if (session == null || session.CurrentProcess != WorkshopProcess.BondingAndGluing ||
+            !WorkshopGuidanceMode.IsGuided || guidedBondingNeedsTools == needed)
+            return;
+        guidedBondingNeedsTools = needed;
+        if (needed)
+        {
+            ResolveToolGrabs();
+            RefreshGluingArrow();
+            ShowNextGluingToolCue();
+        }
+        else
+        {
+            ShowOnlyStepArrow(null);
+            if (brushGrab != null) GuidedToolCue.HideFor(brushGrab.transform);
+            if (rugbyGrab != null) GuidedToolCue.HideFor(rugbyGrab.transform);
+        }
     }
 
     private void ShowNextGluingToolCue()

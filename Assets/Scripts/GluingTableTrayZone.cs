@@ -41,8 +41,10 @@ public sealed class GluingTableTrayZone : MonoBehaviour
 
     private void OnTriggerExit(Collider other)
     {
+        if (other == null || trayInside == null)
+            return;
         PatternTray tray = other.GetComponentInParent<PatternTray>();
-        if (tray == trayInside)
+        if (tray != null && tray == trayInside)
         {
             trayInside.Released -= OnTrayReleased;
             trayInside = null;
@@ -74,6 +76,20 @@ public sealed class GluingTableTrayZone : MonoBehaviour
         SetReady(false);
         CompleteTrayPlaced?.Invoke(trayInside);
     }
+
+#if UNITY_EDITOR
+    internal bool SnapPreparedTestTray(PatternTray tray)
+    {
+        if (tray == null || !tray.AllCollected || tray.IsHeld) return false;
+        EnsureSnapPoint(GetComponent<Collider>());
+        trayInside = tray;
+        completed = true;
+        trayInside.Released -= OnTrayReleased;
+        trayInside.SnapTo(snapPoint, FindPhysicalTableSurface(trayInside));
+        SetReady(false);
+        return true;
+    }
+#endif
 
     private Vector3 FindPhysicalTableSurface(PatternTray tray)
     {

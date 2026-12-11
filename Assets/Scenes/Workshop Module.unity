@@ -4853,6 +4853,7 @@ Transform:
   m_ConstrainProportionsScale: 0
   m_Children:
   - {fileID: 1312849751}
+  - {fileID: 1466405674}
   m_Father: {fileID: 1933119255}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &8789637
@@ -104150,7 +104151,7 @@ MonoBehaviour:
       m_Calls: []
   m_text: 'BONDING & GLUING
 
-    CHECKLIST  0 / 6'
+    CHECKLIST  0 / 5'
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
   m_sharedMaterial: {fileID: 2180264, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
@@ -114057,7 +114058,7 @@ RectTransform:
   m_AnchorMin: {x: 0, y: 1}
   m_AnchorMax: {x: 0, y: 1}
   m_AnchoredPosition: {x: 28, y: -147}
-  m_SizeDelta: {x: 594, y: 50}
+  m_SizeDelta: {x: 594, y: 79}
   m_Pivot: {x: 0, y: 1}
 --- !u!114 &185928844
 MonoBehaviour:
@@ -134357,7 +134358,7 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0, y: 1}
   m_AnchorMax: {x: 0, y: 1}
-  m_AnchoredPosition: {x: 28, y: -321}
+  m_AnchoredPosition: {x: 28, y: -350}
   m_SizeDelta: {x: 594, y: 50}
   m_Pivot: {x: 0, y: 1}
 --- !u!114 &216738500
@@ -143401,7 +143402,7 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0, y: 1}
   m_AnchorMax: {x: 0, y: 1}
-  m_AnchoredPosition: {x: 14, y: -16}
+  m_AnchoredPosition: {x: 14, y: -30.5}
   m_SizeDelta: {x: 18, y: 18}
   m_Pivot: {x: 0, y: 1}
 --- !u!114 &232949416
@@ -222424,7 +222425,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: '[ ]  Glue and assemble the second upper'
+  m_text: '[ ]  Place both glued uppers in the PatternTray'
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
   m_sharedMaterial: {fileID: 2180264, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
@@ -264558,7 +264559,7 @@ RectTransform:
   m_AnchorMin: {x: 0.5, y: 0.5}
   m_AnchorMax: {x: 0.5, y: 0.5}
   m_AnchoredPosition: {x: -1.7494843, y: 2.1262}
-  m_SizeDelta: {x: 650, y: 509}
+  m_SizeDelta: {x: 650, y: 480}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!114 &424808171
 MonoBehaviour:
@@ -301599,7 +301600,7 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0, y: 1}
   m_AnchorMax: {x: 0, y: 1}
-  m_AnchoredPosition: {x: 28, y: -205}
+  m_AnchoredPosition: {x: 28, y: -234}
   m_SizeDelta: {x: 594, y: 50}
   m_Pivot: {x: 0, y: 1}
 --- !u!114 &482587518
@@ -537447,7 +537448,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!224 &859380546
 RectTransform:
   m_ObjectHideFlags: 0
@@ -613393,7 +613394,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: '[ ]  Set the first upper aside'
+  m_text: '[ ]  Glue and assemble the second upper'
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
   m_sharedMaterial: {fileID: 2180264, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
@@ -906123,6 +906124,52 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1466312076}
   m_Mesh: {fileID: 10210, guid: 0000000000000000e000000000000000, type: 0}
+--- !u!1 &1466405673
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1466405674}
+  - component: {fileID: 1466405675}
+  m_Layer: 0
+  m_Name: Bonding Blueprint Anchor
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1466405674
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1466405673}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0.7071068, y: 0, z: 0, w: 0.7071068}
+  m_LocalPosition: {x: -0.065, y: -0.0038359165, z: -0.36499977}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 8569388}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1466405675
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1466405673}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4ac758f2854e42e3881f3aefbd2b9657, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::BondingBlueprintAuthoring
+  showPreviewInEditMode: 1
+  previewShoe: {fileID: 11400000, guid: a7c9f2620df84bd5a0b149d649f9f01c, type: 2}
 --- !u!1 &1466500912
 GameObject:
   m_ObjectHideFlags: 0
@@ -1037860,7 +1037907,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: '[ ]  Place both glued uppers in the PatternTray'
+  m_text: '[ ]  Deliver the tray to the stitching table'
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
   m_sharedMaterial: {fileID: 2180264, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
@@ -1079365,7 +1079412,7 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0, y: 1}
   m_AnchorMax: {x: 0, y: 1}
-  m_AnchoredPosition: {x: 28, y: -263}
+  m_AnchoredPosition: {x: 28, y: -292}
   m_SizeDelta: {x: 594, y: 50}
   m_Pivot: {x: 0, y: 1}
 --- !u!114 &1740810223
@@ -1153832,7 +1153879,7 @@ RectTransform:
   m_AnchorMin: {x: 0, y: 1}
   m_AnchorMax: {x: 0, y: 1}
   m_AnchoredPosition: {x: 46, y: -9}
-  m_SizeDelta: {x: 536, y: 32}
+  m_SizeDelta: {x: 536, y: 61}
   m_Pivot: {x: 0, y: 1}
 --- !u!114 &1858896584
 MonoBehaviour:
@@ -1153854,7 +1153901,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: '[ ]  Place the first upper''s pieces in order'
+  m_text: '[ ]  Place the first required pieces in the BondingZone'
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
   m_sharedMaterial: {fileID: 2180264, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
@@ -1154378,7 +1154425,7 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0, y: 1}
   m_AnchorMax: {x: 0, y: 1}
-  m_AnchoredPosition: {x: 28, y: -379}
+  m_AnchoredPosition: {x: 28, y: -408}
   m_SizeDelta: {x: 594, y: 50}
   m_Pivot: {x: 0, y: 1}
 --- !u!114 &1859851302

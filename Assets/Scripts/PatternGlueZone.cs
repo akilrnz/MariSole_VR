@@ -25,6 +25,12 @@ public sealed class PatternGlueZone : MonoBehaviour
     private MaterialPropertyBlock propertyBlock;
     private AudioSource glueAudioSource;
     private bool active;
+    private bool freeBonding;
+    private bool freeBondingPaused;
+    private readonly Dictionary<Renderer, Material> originalFreePointMaterials = new();
+    private static readonly Color UngluedFreePoint = new(1f, 0.94f, 0.79f);
+    private static readonly Color GluedFreePoint = new(1f, 0.53f, 0.10f);
+    private static readonly List<PatternGlueZone> freeBondingZones = new();
 
     public static PatternGlueZone ActiveZone { get; private set; }
     public string ZoneId => gameObject.name;
@@ -67,6 +73,7 @@ public sealed class PatternGlueZone : MonoBehaviour
 
     private void OnDestroy()
     {
+        freeBondingZones.Remove(this);
         if (ActiveZone == this)
             ActiveZone = null;
     }
@@ -80,6 +87,7 @@ public sealed class PatternGlueZone : MonoBehaviour
             requiredCoverage = Mathf.Clamp(requiredCoverageOverride, 0.25f, 1f);
         RefreshPoints();
         coveredPoints.Clear();
+        freeBonding = false;
         active = true;
         ActiveZone = this;
         SetPointVisualsVisible(true);
@@ -89,10 +97,86 @@ public sealed class PatternGlueZone : MonoBehaviour
 
     public void Deactivate()
     {
+        freeBondingZones.Remove(this);
         active = false;
+        freeBonding = false;
+        freeBondingPaused = false;
+        foreach (var entry in originalFreePointMaterials)
+            if (entry.Key != null)
+                entry.Key.sharedMaterial = entry.Value;
+        originalFreePointMaterials.Clear();
         if (ActiveZone == this)
             ActiveZone = null;
         SetPointVisualsVisible(false);
+    }
+
+    internal void ActivateForFreeBonding(float coverage)
+    {
+        requiredCoverage = Mathf.Clamp(coverage, 0.25f, 1f);
+        coveredPoints.Clear();
+        active = true;
+        freeBonding = true;
+        SetPointVisualsVisible(false);
+        if (!freeBondingZones.Contains(this))
+            freeBondingZones.Add(this);
+    }
+
+    internal void RevealFreeBondingPoints(Material markerMaterial, bool guided = false)
+    {
+        if (!active || !freeBonding || IsComplete)
+            return;
+        for (int i = 0; i < pointRenderers.Count; i++)
+        {
+            Renderer marker = pointRenderers[i];
+            if (marker == null)
+                continue;
+            if (markerMaterial != null && !originalFreePointMaterials.ContainsKey(marker))
+            {
+                originalFreePointMaterials.Add(marker, marker.sharedMaterial);
+                marker.sharedMaterial = markerMaterial;
+            }
+            Color availableColor = guided ? new Color(0.24f, 1f, 0.38f) : UngluedFreePoint;
+            SetPointColor(i, coveredPoints.Contains(i) ? GluedFreePoint : availableColor);
+            marker.enabled = true;
+        }
+    }
+
+    internal void HideFreeBondingPoints()
+    {
+        if (freeBonding)
+            SetPointVisualsVisible(false);
+    }
+
+    internal static bool HasBrushTarget => ActiveZone != null || freeBondingZones.Count != 0;
+
+    internal void SetFreeBondingPaused(bool paused) => freeBondingPaused = paused;
+
+    internal static int ApplyBrushContact(Bounds bounds)
+    {
+        if (ActiveZone != null)
+            return ActiveZone.TryApplyGlue(bounds);
+
+        // Only coat the nearest reachable surface in a single pass, so
+        // adjacent/stacked pieces don't both receive credit through the leather.
+        PatternGlueZone nearest = null;
+        float best = float.PositiveInfinity;
+        foreach (PatternGlueZone zone in freeBondingZones)
+        {
+            if (zone == null || !zone.isActiveAndEnabled || zone.freeBondingPaused || zone.IsComplete)
+                continue;
+            float limit = zone.brushDetectionRadius * zone.brushDetectionRadius;
+            foreach (Transform point in zone.points)
+            {
+                if (point == null || bounds.SqrDistance(point.position) > limit)
+                    continue;
+                float distance = (point.position - bounds.center).sqrMagnitude;
+                if (distance >= best)
+                    continue;
+                best = distance;
+                nearest = zone;
+            }
+        }
+        return nearest != null ? nearest.TryApplyGlue(bounds) : 0;
     }
 
     public int TryApplyGlue(Vector3 brushTipPosition) =>
@@ -118,7 +202,7 @@ public sealed class PatternGlueZone : MonoBehaviour
             newlyCoveredPositions ??= new List<Vector3>();
             newlyCoveredPositions.Add(points[i].position);
             newlyCovered++;
-            SetPointColor(i, new Color(1f, 0.72f, 0.12f, 1f));
+            SetPointColor(i, freeBonding ? GluedFreePoint : new Color(1f, 0.72f, 0.12f, 1f));
         }
 
         if (newlyCovered == 0)
@@ -128,8 +212,11 @@ public sealed class PatternGlueZone : MonoBehaviour
         CoverageChanged?.Invoke(this, CoveredCount, PointCount);
         if (IsComplete)
         {
-            for (int i = 0; i < points.Count; i++)
-                SetPointColor(i, new Color(0.10f, 1f, 0.28f, 1f));
+            if (freeBonding)
+                SetPointVisualsVisible(false);
+            else
+                for (int i = 0; i < points.Count; i++)
+                    SetPointColor(i, new Color(0.10f, 1f, 0.28f, 1f));
             Completed?.Invoke(this);
         }
         return newlyCovered;
@@ -151,7 +238,10 @@ public sealed class PatternGlueZone : MonoBehaviour
         glueAudioSource.PlayOneShot(gluePointSound, gluePointSoundVolume);
     }
 
-    public static List<PatternGlueZone> EnsureForPiece(CutPatternPiece piece)
+    public static List<PatternGlueZone> EnsureForPiece(CutPatternPiece piece) =>
+        EnsureOn(piece != null ? piece.transform : null);
+
+    internal static List<PatternGlueZone> EnsureOn(Transform piece)
     {
         List<PatternGlueZone> result = new();
         if (piece == null)
@@ -219,7 +309,8 @@ public sealed class PatternGlueZone : MonoBehaviour
         if (zone == null)
             zone = zoneRoot.gameObject.AddComponent<PatternGlueZone>();
         zone.RefreshPoints();
-        zone.SetPointVisualsVisible(false);
+        if (!zone.freeBonding)
+            zone.SetPointVisualsVisible(false);
         zone.DisablePointColliders();
         return zone;
     }

@@ -56,8 +56,8 @@ public sealed class WorkshopChecklistProgress
         },
         WorkshopProcess.BondingAndGluing => new[]
         {
-            "Place the first upper's pieces in order", "Glue and assemble the first upper",
-            "Set the first upper aside", "Glue and assemble the second upper",
+            "Place the first required pieces in the BondingZone", "Glue and assemble the first upper",
+            "Glue and assemble the second upper",
             "Place both glued uppers in the PatternTray",
             "Deliver the tray to the stitching table"
         },
@@ -112,6 +112,11 @@ public sealed class WorkshopChecklistProgress
             nextSteps[process] = Math.Min(previous, 1);
             completedModules.Remove(process);
         }
+        else if (process == WorkshopProcess.BondingAndGluing && eventType == "BondingAttemptReset")
+        {
+            nextSteps[process] = 0;
+            completedModules.Remove(process);
+        }
         else if (!wasComplete)
         {
             int step = process switch
@@ -128,12 +133,11 @@ public sealed class WorkshopChecklistProgress
                 },
                 WorkshopProcess.BondingAndGluing => eventType switch
                 {
-                    "GlueZoneActivated" => 1,
+                    "GluingFirstPartsReady" or "GluingPlacementCompleted" => 1,
                     "FirstGluedUpperCompleted" => 2,
-                    "FirstGluedUpperSetAside" => 3,
-                    "BondedUpperReadyForTray" => 4,
-                    "BondedUpperPlacedInTray" => 5,
-                    "StitchingTrayDelivered" => 6, _ => previous
+                    "BondedUpperReadyForTray" => 3,
+                    "AllBondedUppersInTray" => 4,
+                    "StitchingTrayDelivered" => 5, _ => previous
                 },
                 WorkshopProcess.Stitching => eventType switch
                 {

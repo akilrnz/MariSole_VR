@@ -89,6 +89,8 @@ public class ShoeDefinition : ScriptableObject
     [Tooltip("Ordered gluing steps for this shoe. The final step should " +
              "produce the Glued Upper, not the Finished Shoe.")]
     [SerializeField] private List<ShoeAssemblyStepDefinition> assemblySteps = new();
+    [Tooltip("Optional custom art for the flat bonding reference. With no override, the page uses the actual models from the recipe.")]
+    [SerializeField] private Sprite bondingBlueprintArtwork;
 
     [Header("Materials and Later Process Assets")]
     [SerializeField] private GameObject leatherPrefab;
@@ -106,6 +108,7 @@ public class ShoeDefinition : ScriptableObject
     public Sprite Thumbnail => thumbnail;
     public IReadOnlyList<ShoePatternDefinition> Patterns => patterns;
     public IReadOnlyList<ShoeAssemblyStepDefinition> AssemblySteps => assemblySteps;
+    public Sprite BondingBlueprintArtwork => bondingBlueprintArtwork;
     public GameObject LeatherPrefab => leatherPrefab;
     public Material LeatherMaterial => leatherMaterial;
     public GameObject StitchedUpperPrefab => stitchedUpperPrefab;
