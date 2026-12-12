@@ -43,6 +43,10 @@ public sealed class CutPatternPiece : MonoBehaviour
         if (grab == null)
             grab = gameObject.AddComponent<XRGrabInteractable>();
 
+        // Each hand can carry its own piece; grabbing an already held piece
+        // shouldn't consume the other hand's selection.
+        grab.selectMode = InteractableSelectMode.Single;
+
         grab.selectExited.RemoveListener(OnReleased);
         grab.selectExited.AddListener(OnReleased);
         grab.selectEntered.RemoveListener(OnSelected);

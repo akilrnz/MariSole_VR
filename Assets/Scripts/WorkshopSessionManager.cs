@@ -608,7 +608,8 @@ public sealed partial class LastingWorkflowManager : MonoBehaviour
         WaitingForOutsole,
         LastingComplete,
         WaitingForRightUpper,
-        CarryRightToStand
+        CarryRightToStand,
+        PairRack
     }
 
     private const float UpperFitDistance = 0.24f;
@@ -713,11 +714,15 @@ public sealed partial class LastingWorkflowManager : MonoBehaviour
     private Transform lastingNailBox;
     private Vector3 nailBoxCueLocalAnchor;
     private GameObject dryingGuide;
-    private GameObject dryingBarBackground;
-    private GameObject dryingBarFill;
-    private TMP_Text dryingCountdownText;
-    private Vector3 dryingBarCenter;
-    private static readonly Quaternion DryingBarRotation = Quaternion.AngleAxis(90f, Vector3.up);
+    private sealed class DryingDisplay
+    {
+        public GameObject Background;
+        public GameObject Fill;
+        public TMP_Text Countdown;
+        public Vector3 Center;
+    }
+    private DryingDisplay dryingDisplay;
+    private static readonly Quaternion DryingBarRotation = Quaternion.AngleAxis(270f, Vector3.up);
     private static readonly Vector3 DryingBarFillAxis = DryingBarRotation * Vector3.right;
     private float dryingStartedAt;
     private float nextDryingPanelUpdate;
@@ -1021,8 +1026,12 @@ public sealed partial class LastingWorkflowManager : MonoBehaviour
         if (unguidedPairFittingActive)
         {
             UpdateUnguidedPairFitting();
+            RefreshUnguidedLastingHint();
             return;
         }
+        UpdateUnguidedRack();
+        if (unguidedPreparationActive || unguidedPairMidsoleActive || stage == Stage.PairRack)
+            RefreshUnguidedLastingHint();
         if (unguidedPreparationActive)
         {
             if (unguidedPairMidsoleActive)
@@ -1455,7 +1464,13 @@ public sealed partial class LastingWorkflowManager : MonoBehaviour
         waitingForStretchRelease = false;
         if (alreadyPrepared)
         {
-            ResumeUnguidedPreparedShoe(unguidedRightMount.Preparation);
+            if (unguidedRightMount.Preparation.RackState != PairRackState.None)
+            {
+                stage = Stage.PairRack;
+                TryResumeReturnedShoe();
+            }
+            else
+                ResumeUnguidedPreparedShoe(unguidedRightMount.Preparation);
             return;
         }
         SnapActiveAssemblyForMidsole();
@@ -2221,7 +2236,18 @@ public sealed partial class LastingWorkflowManager : MonoBehaviour
         stage = Stage.Drying;
         dryingStartedAt = Time.time;
         nextDryingPanelUpdate = 0f;
-        CreateDryingProgressBar();
+        HideDryingProgressBar();
+        dryingDisplay = CreateDryingProgressBar(dryingZone.position + Vector3.up * 0.32f);
+        StartDryingClock(dryingZone.position);
+        panel?.ShowHandoff(
+            "DRYING",
+            $"Drying time: <b>{DryingDuration:0} seconds</b>",
+            "Leave the lasting assembly inside the DryingZone.");
+        session?.RecordEvent("LastingDryingStarted", $"{DryingDuration:0}-second drying timer started.");
+    }
+
+    private void StartDryingClock(Vector3 position)
+    {
         if (dryingTickSource == null)
         {
             GameObject sourceObject = new("Drying Clock SFX");
@@ -2234,21 +2260,16 @@ public sealed partial class LastingWorkflowManager : MonoBehaviour
             dryingTickSource.maxDistance = 4f;
             dryingTickSource.volume = 0.32f;
         }
-        dryingTickSource.transform.position = dryingZone != null ? dryingZone.position : lastingLeft.position;
+        dryingTickSource.transform.position = position;
         dryingTickSource.clip = WorkshopProceduralSfx.ClockTick;
         dryingTickSource.Play();
-        panel?.ShowHandoff(
-            "DRYING",
-            $"Drying time: <b>{DryingDuration:0} seconds</b>",
-            "Leave the lasting assembly inside the DryingZone.");
-        session?.RecordEvent("LastingDryingStarted", $"{DryingDuration:0}-second drying timer started.");
     }
 
     private void UpdateDrying()
     {
         float elapsed = Time.time - dryingStartedAt;
         float progress = Mathf.Clamp01(elapsed / DryingDuration);
-        UpdateDryingProgressBar(progress);
+        UpdateDryingProgressBar(dryingDisplay, dryingStartedAt);
         if (Time.time >= nextDryingPanelUpdate && progress < 1f)
         {
             nextDryingPanelUpdate = Time.time + 1f;
@@ -3397,6 +3418,7 @@ public sealed partial class LastingWorkflowManager : MonoBehaviour
                 finalShoeAuthoredRotation);
             finalShoeAsset.localScale = finalShoeAuthoredScale;
             pullGrab = ConfigureGrab(finalShoeAsset.gameObject);
+            pullGrab.selectMode = InteractableSelectMode.Single;
         }
         else
         {
@@ -3887,25 +3909,24 @@ public sealed partial class LastingWorkflowManager : MonoBehaviour
         return Quaternion.FromToRotation(currentWorldAxis, desired) * nail.rotation;
     }
 
-    private void CreateDryingProgressBar()
+    private static DryingDisplay CreateDryingProgressBar(Vector3 center, string label = "")
     {
-        HideDryingProgressBar();
-        dryingBarCenter = dryingZone.position + Vector3.up * 0.32f;
-        dryingBarBackground = CreateGuide(
+        var display = new DryingDisplay { Center = center };
+        display.Background = CreateGuide(
             "Drying Progress Background",
-            new Bounds(dryingBarCenter, new Vector3(0.34f, 0.045f, 0.025f)),
+            new Bounds(center, new Vector3(0.34f, 0.045f, 0.025f)),
             new Color(0.08f, 0.08f, 0.08f, 0.72f));
-        dryingBarFill = CreateGuide(
+        display.Fill = CreateGuide(
             "Drying Progress Fill",
-            new Bounds(dryingBarCenter - DryingBarFillAxis * 0.165f, new Vector3(0.01f, 0.032f, 0.03f)),
+            new Bounds(center - DryingBarFillAxis * 0.165f, new Vector3(0.01f, 0.032f, 0.03f)),
             new Color(0.1f, 0.75f, 1f, 0.9f));
-        dryingBarBackground.transform.rotation = DryingBarRotation;
-        dryingBarFill.transform.rotation = DryingBarRotation;
+        display.Background.transform.rotation = DryingBarRotation;
+        display.Fill.transform.rotation = DryingBarRotation;
 
         GameObject countdownObject = new("Drying Countdown");
         TextMeshPro countdown = countdownObject.AddComponent<TextMeshPro>();
-        dryingCountdownText = countdown;
-        countdown.text = $"{Mathf.CeilToInt(DryingDuration)}s";
+        display.Countdown = countdown;
+        countdown.text = $"{label}{Mathf.CeilToInt(DryingDuration)}s";
         countdown.fontSize = 5.5f;
         countdown.fontStyle = FontStyles.Bold;
         countdown.alignment = TextAlignmentOptions.Center;
@@ -3913,7 +3934,7 @@ public sealed partial class LastingWorkflowManager : MonoBehaviour
         countdown.outlineColor = new Color32(30, 18, 8, 255);
         countdown.outlineWidth = 0.18f;
         countdown.rectTransform.sizeDelta = new Vector2(2.2f, 0.55f);
-        countdown.transform.position = dryingBarCenter + Vector3.up * 0.10f;
+        countdown.transform.position = center + Vector3.up * 0.10f;
         countdown.transform.localScale = Vector3.one * 0.095f;
         countdown.renderer.sortingOrder = 50;
         foreach (TMP_Text sceneText in FindObjectsByType<TMP_Text>(
@@ -3926,56 +3947,55 @@ public sealed partial class LastingWorkflowManager : MonoBehaviour
             countdown.font = sceneText.font;
             break;
         }
-        FaceDryingCountdownTowardUser();
+        FaceDryingCountdownTowardUser(display);
+        return display;
     }
 
     private void HideDryingProgressBar()
     {
-        if (dryingBarBackground != null)
-        {
-            dryingBarBackground.SetActive(false);
-            Destroy(dryingBarBackground);
-            dryingBarBackground = null;
-        }
-        if (dryingBarFill != null)
-        {
-            dryingBarFill.SetActive(false);
-            Destroy(dryingBarFill);
-            dryingBarFill = null;
-        }
-        if (dryingCountdownText != null)
-        {
-            dryingCountdownText.gameObject.SetActive(false);
-            Destroy(dryingCountdownText.gameObject);
-            dryingCountdownText = null;
-        }
+        DestroyDryingDisplay(dryingDisplay);
+        dryingDisplay = null;
     }
 
-    private void UpdateDryingProgressBar(float progress)
+    private static void DestroyDryingDisplay(DryingDisplay display)
     {
-        if (dryingBarFill == null)
+        if (display == null) return;
+        foreach (GameObject visual in new[] { display.Background, display.Fill,
+                     display.Countdown != null ? display.Countdown.gameObject : null })
+            if (visual != null)
+            {
+                visual.SetActive(false);
+                Destroy(visual);
+            }
+    }
+
+    private static void UpdateDryingProgressBar(DryingDisplay display, float startedAt, string label = "")
+    {
+        if (display?.Fill == null)
             return;
+        float elapsed = Time.time - startedAt;
+        float progress = Mathf.Clamp01(elapsed / DryingDuration);
         float width = Mathf.Max(0.01f, 0.33f * progress);
-        dryingBarFill.transform.localScale = new Vector3(width, 0.032f, 0.03f);
-        dryingBarFill.transform.position = dryingBarCenter + DryingBarFillAxis * (-0.165f + width * 0.5f);
-        if (dryingCountdownText != null)
+        display.Fill.transform.localScale = new Vector3(width, 0.032f, 0.03f);
+        display.Fill.transform.position = display.Center + DryingBarFillAxis * (-0.165f + width * 0.5f);
+        if (display.Countdown != null)
         {
-            float remaining = Mathf.Max(0f, DryingDuration - (Time.time - dryingStartedAt));
-            dryingCountdownText.text = $"{Mathf.CeilToInt(remaining)}s";
-            FaceDryingCountdownTowardUser();
+            float remaining = Mathf.Max(0f, DryingDuration - elapsed);
+            display.Countdown.text = $"{label}{Mathf.CeilToInt(remaining)}s";
+            FaceDryingCountdownTowardUser(display);
         }
     }
 
-    private void FaceDryingCountdownTowardUser()
+    private static void FaceDryingCountdownTowardUser(DryingDisplay display)
     {
-        if (dryingCountdownText == null || Camera.main == null)
+        if (display.Countdown == null || Camera.main == null)
             return;
-        Vector3 towardCamera = (Camera.main.transform.position - dryingBarCenter).normalized;
-        dryingCountdownText.transform.position =
-            dryingBarCenter + Vector3.up * 0.10f + towardCamera * 0.035f;
-        Vector3 forward = dryingCountdownText.transform.position - Camera.main.transform.position;
+        Vector3 towardCamera = (Camera.main.transform.position - display.Center).normalized;
+        display.Countdown.transform.position =
+            display.Center + Vector3.up * 0.10f + towardCamera * 0.035f;
+        Vector3 forward = display.Countdown.transform.position - Camera.main.transform.position;
         if (forward.sqrMagnitude > 0.001f)
-            dryingCountdownText.transform.rotation = Quaternion.LookRotation(forward.normalized, Vector3.up);
+            display.Countdown.transform.rotation = Quaternion.LookRotation(forward.normalized, Vector3.up);
     }
 
     private static void SetGuideColor(GameObject guide, Color color)

@@ -20,6 +20,10 @@ public sealed partial class LastingWorkflowManager
         public readonly List<LockedNailPose> Poses = new();
         public int Secured;
         public float AccuracyTotal;
+        public PairRackState RackState;
+        public DryingDisplay RackDisplay;
+        public float RackStarted;
+        public UnityEngine.Events.UnityAction<UnityEngine.XR.Interaction.Toolkit.SelectExitEventArgs> RackRelease;
         public bool CanStretch => GlueDone && Stretched.Count < Points.Count;
         public bool CanNail => GlueDone && Points.Count > 0 && Stretched.Count == Points.Count;
         public bool IsReady => CanNail && Secured == Nails.Count;
@@ -151,12 +155,22 @@ public sealed partial class LastingWorkflowManager
         UnguidedPreparation right = unguidedRightMount?.Preparation;
         UpdateUnguidedStretching(left, right);
         UpdateUnguidedHammering(left, right);
+        if (dryingZone != null)
+        {
+            EnableUnguidedRackCarry(left);
+            EnableUnguidedRackCarry(right);
+        }
         if (left?.IsReady != true || right?.IsReady != true)
             return;
 
-        // The rack and all steps after it still use the original single-shoe flow.
         StopUnguidedPreparation();
-        ResumeUnguidedPreparedShoe(left);
+        if (dryingZone == null)
+            ResumeUnguidedPreparedShoe(left);
+        else
+        {
+            stage = Stage.PairRack;
+            TryResumeReturnedShoe();
+        }
     }
 
     private void UpdateUnguidedStretching(UnguidedPreparation left, UnguidedPreparation right)
@@ -406,7 +420,7 @@ public sealed partial class LastingWorkflowManager
         }
     }
 
-    private void ResumeUnguidedPreparedShoe(UnguidedPreparation prep)
+    private void ResumeUnguidedPreparedShoe(UnguidedPreparation prep, bool alreadyDried = false)
     {
         authoredNailPoses.Clear();
         pokedNailPoses.Clear();
@@ -430,7 +444,13 @@ public sealed partial class LastingWorkflowManager
             });
         }
         activeNailTarget = prep.Nails.Count;
-        FinishNailing();
+        if (alreadyDried)
+        {
+            LockCompletedNailsToAssembly();
+            BeginNailRemoval();
+        }
+        else
+            FinishNailing();
     }
 
     private void ResolveLastingHammer()

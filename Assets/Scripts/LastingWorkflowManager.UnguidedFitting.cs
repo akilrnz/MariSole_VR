@@ -272,6 +272,7 @@ public sealed partial class LastingWorkflowManager
 
     private void UnbindUnguidedFitting()
     {
+        ClearUnguidedRack();
         StopUnguidedPreparation();
         unguidedPairFittingActive = false;
         unguidedPairMidsoleActive = false;

@@ -41,6 +41,8 @@ public sealed class WorkshopUnguidedAssist : MonoBehaviour
     private Transform suggestedObject;
     private int suggestedOrder;
     private Transform highlightedTarget;
+    private bool pairLastingContext;
+    private Transform pairLastingTarget;
     private GameObject toolHint;
     private GameObject rejectionMarker;
     private readonly Dictionary<Renderer, Material[]> rejectedMeshMaterials = new();
@@ -92,6 +94,30 @@ public sealed class WorkshopUnguidedAssist : MonoBehaviour
     }
 
     public static void Context(string title) => Current?.UpdateContext(title);
+
+    internal static void PairLastingHint(string key, string hint, Transform target)
+    {
+        if (Current is not WorkshopUnguidedAssist assist)
+            return;
+        if (key == null)
+        {
+            if (assist.pairLastingContext)
+            {
+                assist.pairLastingContext = false;
+                assist.pairLastingTarget = null;
+                assist.step = null;
+                assist.clue = null;
+                assist.ClearHint();
+            }
+            return;
+        }
+        if (assist.step != key || assist.pairLastingTarget != target)
+            assist.ClearHint();
+        assist.pairLastingContext = true;
+        assist.pairLastingTarget = target;
+        assist.step = key;
+        assist.clue = hint;
+    }
 
     public static void ClearSuggestion(Transform target = null)
     {
@@ -186,6 +212,8 @@ public sealed class WorkshopUnguidedAssist : MonoBehaviour
         if (process == next) return;
         RestoreRejectedMeshes();
         process = next;
+        pairLastingContext = false;
+        pairLastingTarget = null;
         step = null;
         clue = null;
         ClearHint();
@@ -399,6 +427,9 @@ public sealed class WorkshopUnguidedAssist : MonoBehaviour
 
     private bool RevealCurrentTarget()
     {
+        if (pairLastingContext)
+            return RevealHintObject(pairLastingTarget);
+
         Guide latest = null;
         foreach (Guide candidate in guides.Values)
             if (candidate.Process == process && candidate.Requested && candidate.Renderer != null &&
@@ -413,10 +444,18 @@ public sealed class WorkshopUnguidedAssist : MonoBehaviour
             highlightedTarget = latest.VisualRoot;
             return true;
         }
+        return RevealHintObject(suggestedObject);
+    }
+
+    private bool RevealHintObject(Transform target)
+    {
+        if (target == null || !target.gameObject.activeInHierarchy)
+            return false;
+        hintUntil = Time.unscaledTime + 4f;
         if (toolHint != null) Destroy(toolHint);
         // A render-only copy avoids tinting or changing the usable tool.
-        toolHint = BoxingWorkflowManager.CreateGhost(suggestedObject.gameObject, "Unguided Tool Hint", suggestedObject);
-        toolHint.transform.SetPositionAndRotation(suggestedObject.position, suggestedObject.rotation);
+        toolHint = BoxingWorkflowManager.CreateGhost(target.gameObject, "Unguided Tool Hint", target);
+        toolHint.transform.SetPositionAndRotation(target.position, target.rotation);
         toolHint.transform.localScale *= 1.025f;
         toolHint.SetActive(true);
         return true;
@@ -432,7 +471,7 @@ public sealed class WorkshopUnguidedAssist : MonoBehaviour
 
     private void UpdateContext(string title)
     {
-        if (string.IsNullOrWhiteSpace(title)) return;
+        if (pairLastingContext || string.IsNullOrWhiteSpace(title)) return;
         string upper = title.ToUpperInvariant();
         if (upper.Contains("NOT YET") || upper.Contains("INCOMPLETE") || upper.StartsWith("ALIGN ") ||
             upper.Contains("WRONG") || upper.Contains("OUTSIDE") || upper.Contains("ERROR")) return;
@@ -440,6 +479,7 @@ public sealed class WorkshopUnguidedAssist : MonoBehaviour
         string hint = null;
         if (upper.Contains("OUTSOLE")) { key = upper.Contains("GLUE") || upper.Contains("RUGBY") ? "outsole-glue" : "outsole"; hint = "Check the underside of the shoe and match the sole to its side."; }
         else if (upper.Contains("MIDSOLE")) { key = "midsole"; hint = "Look for the layer that fits between the last and the bottom of the upper."; }
+        else if (process == WorkshopProcess.Lasting && upper.Contains("STRETCH")) { key = upper.Contains("RUGBY") || upper.Contains("GLUE") ? "margin-glue" : "stretch"; hint = key == "margin-glue" ? "Dip the brush and coat the bottom margin before stretching." : "Use the plier to pull the leather toward the bottom of the last."; }
         else if (upper.Contains("IN SOLE") || upper.Contains("INSOLE")) { key = "insole"; hint = "Which part belongs inside the finished shoe? Check the side before fitting it."; }
         else if (upper.Contains("DRY")) { key = upper.Contains("RETURN") ? "return" : "dry"; hint = "The glued upper needs time to set before it can move to the next operation."; }
         else if (upper.Contains("NAIL")) { key = upper.Contains("REMOV") ? "nail-removal" : upper.Contains("HAMMER") ? "hammer" : "nail"; hint = "Check whether the holding nails still need to be secured or removed."; }
