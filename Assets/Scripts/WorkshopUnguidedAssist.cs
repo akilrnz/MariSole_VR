@@ -491,6 +491,9 @@ public sealed class WorkshopUnguidedAssist : MonoBehaviour
         string key = null;
         string hint = null;
         if (upper.Contains("OUTSOLE")) { key = upper.Contains("GLUE") || upper.Contains("RUGBY") ? "outsole-glue" : "outsole"; hint = "Check the underside of the shoe and match the sole to its side."; }
+        else if (upper.Contains("SHOELACE CONTAINER")) { key = "lace-pickup"; hint = "Take a loose lace from the container beside the finishing work area."; }
+        else if (upper.Contains("LACE FIRST EYELET")) { key = "lace-first"; hint = "Feed the lace tip into one hole of the first row."; }
+        else if (upper.Contains("LACE SECOND EYELET")) { key = "lace-second"; hint = "Cross the first row and feed the tip into the opposite hole."; }
         else if (upper.Contains("MIDSOLE")) { key = "midsole"; hint = "Look for the layer that fits between the last and the bottom of the upper."; }
         else if (process == WorkshopProcess.Lasting && upper.Contains("STRETCH")) { key = upper.Contains("RUGBY") || upper.Contains("GLUE") ? "margin-glue" : "stretch"; hint = key == "margin-glue" ? "Dip the brush and coat the bottom margin before stretching." : "Use the plier to pull the leather toward the bottom of the last."; }
         else if (upper.Contains("IN SOLE") || upper.Contains("INSOLE")) { key = "insole"; hint = "Which part belongs inside the finished shoe? Check the side before fitting it."; }

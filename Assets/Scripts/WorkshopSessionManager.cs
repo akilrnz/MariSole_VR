@@ -195,7 +195,9 @@ public class WorkshopSessionManager : MonoBehaviour
         }
 
 #if UNITY_EDITOR
-        if (WorkshopGuidanceMode.IsUnguidedEditorTest)
+        bool oxfordFinishingRequested = UnityEditor.SessionState.GetBool(
+            FinishingBoxingWorkflowManager.OxfordFinishingTestKey, false);
+        if (WorkshopGuidanceMode.IsUnguidedEditorTest && !oxfordFinishingRequested)
         {
             ShoeSelectionPanel.Create(this).FacePlayerTowardBoard();
             return;
@@ -205,8 +207,8 @@ public class WorkshopSessionManager : MonoBehaviour
             FinishingBoxingWorkflowManager.DerbyBoxingTestKey, false);
         bool derbyFinishingRequested = UnityEditor.SessionState.GetBool(
             FinishingBoxingWorkflowManager.DerbyFinishingTestKey, false);
-        bool oxfordFinishingRequested = UnityEditor.SessionState.GetBool(
-            FinishingBoxingWorkflowManager.OxfordFinishingTestKey, false);
+        bool oxfordLeftLaceRequested = UnityEditor.SessionState.GetBool(
+            FinishingBoxingWorkflowManager.OxfordLeftLaceTestKey, false);
         bool otherTestRequested =
             UnityEditor.SessionState.GetBool(WorkshopStitchingTestMode.DerbyLastingTableTestKey, false) ||
             UnityEditor.SessionState.GetBool(WorkshopStitchingTestMode.DerbyMidsoleTestKey, false) ||
@@ -214,7 +216,7 @@ public class WorkshopSessionManager : MonoBehaviour
             UnityEditor.SessionState.GetBool(WorkshopStitchingTestMode.DerbyPairTestKey, false);
         bool useDefaultCheckpoint = !otherTestRequested && gameObject.scene.name == "Workshop Module";
         bool useDefaultFinishingCheckpoint = useDefaultCheckpoint &&
-            !oxfordFinishingRequested && !derbyFinishingRequested && !derbyBoxingRequested;
+            !oxfordLeftLaceRequested && !oxfordFinishingRequested && !derbyFinishingRequested && !derbyBoxingRequested;
         if (useDefaultFinishingCheckpoint && WorkshopStitchingTestMode.OpenedDirectlyInWorkshop)
         {
             WorkshopBondingTestMode bondingTest =
@@ -222,7 +224,7 @@ public class WorkshopSessionManager : MonoBehaviour
             if (bondingTest != null && bondingTest.isActiveAndEnabled && bondingTest.TryBegin(this))
                 return;
         }
-        bool startAtOxfordFinishing = oxfordFinishingRequested ||
+        bool startAtOxfordFinishing = oxfordLeftLaceRequested || oxfordFinishingRequested ||
             (useDefaultFinishingCheckpoint && FinishingBoxingWorkflowManager.UseOxfordFinishingForRegularPlay);
         bool startAtBoxing = !startAtOxfordFinishing &&
             (derbyBoxingRequested || (useDefaultFinishingCheckpoint && FinishingBoxingWorkflowManager.UseDerbyBoxingForRegularPlay));
@@ -232,13 +234,15 @@ public class WorkshopSessionManager : MonoBehaviour
             UnityEditor.SessionState.EraseBool(FinishingBoxingWorkflowManager.DerbyFinishingTestKey);
             UnityEditor.SessionState.EraseBool(FinishingBoxingWorkflowManager.DerbyBoxingTestKey);
             UnityEditor.SessionState.EraseBool(FinishingBoxingWorkflowManager.OxfordFinishingTestKey);
+            UnityEditor.SessionState.EraseBool(FinishingBoxingWorkflowManager.OxfordLeftLaceTestKey);
             string testShoeId = startAtOxfordFinishing ? "oxford" : "derby";
             ShoeDefinition testShoe = availableShoes.Find(shoe => shoe != null &&
                 string.Equals(shoe.ShoeId, testShoeId, StringComparison.OrdinalIgnoreCase));
             Material testLeather = startAtOxfordFinishing
                 ? UnityEditor.AssetDatabase.LoadAssetAtPath<Material>("Assets/Prefabs/Models/ShoePattern/TanLeather.mat") : null;
             if (finishingBoxingWorkflowManager != null &&
-                finishingBoxingWorkflowManager.TrySeedFinishingTray(testShoe, startAtBoxing, testLeather))
+                finishingBoxingWorkflowManager.TrySeedFinishingTray(testShoe, startAtBoxing, testLeather,
+                    skipToLeftLace: oxfordLeftLaceRequested))
             {
                 SelectedShoe = testShoe;
                 foreach (WorkshopProcess process in new[] { WorkshopProcess.ShoeSelection, WorkshopProcess.PatternMaking,

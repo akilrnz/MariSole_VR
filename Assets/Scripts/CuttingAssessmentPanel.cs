@@ -59,18 +59,19 @@ public sealed class CuttingAssessmentPanel : MonoBehaviour
     }
 
     internal static void ShowGuidedCompletion(string title, string body, string footer, Action next)
+        => ShowStageAction(title, body, footer, "Next Stage", next);
+
+    internal static void ShowStageAction(string title, string body, string footer, string actionLabel, Action action)
     {
-        // This uses the same authored assessment card as the timed flow,
-        // but does not start a timer, calculate a grade, or offer a retry.
-        if (WorkshopEditablePanels.Instance?.ShowTimedStage(title, body, footer, "Next Stage", next) == true)
+        if (WorkshopEditablePanels.Instance?.ShowTimedStage(title, body, footer, actionLabel, action) == true)
             return;
 
         CuttingAssessmentPanel panel = Create();
         panel.ShowFinalSummary(title, body, footer);
-        panel.continueAction = next;
+        panel.continueAction = action;
         TMP_Text label = panel.continueButton.GetComponentInChildren<TMP_Text>(true);
         if (label != null)
-            label.text = "Next Stage";
+            label.text = actionLabel;
         panel.continueButton.gameObject.SetActive(true);
     }
 

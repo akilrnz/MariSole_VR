@@ -32,6 +32,8 @@ public static class WorkshopGuidanceMode
     internal static bool IsUnguidedEditorTest => Application.isPlaying &&
         UnityEditor.SessionState.GetBool(ActiveTestKey, false);
 
+    internal static void QueueUnguidedEditorTest() => UnityEditor.SessionState.SetBool(PendingTestKey, true);
+
     [UnityEditor.InitializeOnLoadMethod]
     private static void TrackEditorPlayMode()
     {
@@ -61,7 +63,7 @@ public static class WorkshopGuidanceMode
     private static void TestUnguided()
     {
         if (!CanTestUnguided()) return;
-        UnityEditor.SessionState.SetBool(PendingTestKey, true);
+        QueueUnguidedEditorTest();
         UnityEditor.EditorApplication.EnterPlaymode();
     }
 #endif

@@ -110,6 +110,7 @@ public sealed class BoxingWorkflowManager : MonoBehaviour
     private bool rightShoeBoxed;
     private bool placingRightShoe;
     private bool lidWasGrabbed;
+    private bool overallAssessmentOpened;
 
     public void Begin(
         WorkshopSessionManager owner,
@@ -744,10 +745,19 @@ public sealed class BoxingWorkflowManager : MonoBehaviour
         SetHighlight(lidPlacementHighlight, false);
         stage = Stage.Complete;
         session?.RecordEvent("BoxingLidClosed", "The lid snapped onto the box.");
-        session?.ReportStageScore(
-            WorkshopProcess.FinishingAndBoxing,
-            100f,
-            "Cleaning, polishing, insole placement, tissue folding, shoe placement, and lid closure completed.");
+        FinishingBoxingWorkflowManager finishing = GetComponent<FinishingBoxingWorkflowManager>();
+        if (finishing != null && finishing.ShowUnguidedFinishingAssessment(FinishAndShowOverall)) return;
+        finishing?.StopUnguidedFinishingTiming(record: false);
+        if (WorkshopGuidanceMode.IsGuided)
+            session?.ReportStageScore(WorkshopProcess.FinishingAndBoxing, 100f,
+                "All required finishing and boxing steps completed in Guided mode.");
+        FinishAndShowOverall();
+    }
+
+    private void FinishAndShowOverall()
+    {
+        if (overallAssessmentOpened) return;
+        overallAssessmentOpened = true;
         bool processCompleted = session == null ||
                                 session.TryCompleteCurrentProcess(
                                     true,

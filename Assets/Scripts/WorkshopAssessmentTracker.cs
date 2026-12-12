@@ -10,8 +10,8 @@ internal static class WorkshopTimedStageRules
     public const float CheckpointSeconds = 180f;
     public const float RetryMaximum = 50f;
 
-    public static float TimeScore(float seconds) =>
-        Mathf.Clamp(100f - Mathf.Max(0f, seconds - FullTimeScoreSeconds) * (20f / 30f), 0f, 100f);
+    public static float TimeScore(float seconds, float fullTimeScoreSeconds = FullTimeScoreSeconds) =>
+        Mathf.Clamp(100f - Mathf.Max(0f, seconds - fullTimeScoreSeconds) * (20f / 30f), 0f, 100f);
 
     public static float FinalScore(float workflow, float time, bool capRetry) =>
         capRetry ? Mathf.Min((workflow + time) * 0.5f, RetryMaximum) : (workflow + time) * 0.5f;
