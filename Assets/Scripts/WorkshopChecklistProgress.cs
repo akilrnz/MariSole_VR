@@ -122,6 +122,11 @@ public sealed class WorkshopChecklistProgress
             nextSteps[process] = 0;
             completedModules.Remove(process);
         }
+        else if (process == WorkshopProcess.Lasting && eventType == "LastingAttemptReset")
+        {
+            nextSteps[process] = 0;
+            completedModules.Remove(process);
+        }
         else if (!wasComplete)
         {
             int step = process switch

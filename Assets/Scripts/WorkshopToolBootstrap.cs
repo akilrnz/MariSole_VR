@@ -76,10 +76,55 @@ public static class WorkshopToolBootstrap
         foreach (GameObject toolRoot in toolRoots)
             ConfigureTool(toolRoot);
 
-        // LastingTable and LastingTable2 use their authored BoxColliders.
-        // Do not generate an extra work surface at runtime because its bounds
-        // can overlap the table and make placed tools jump or float.
+        ConfigureSecondLastingTableCollision(transforms);
         ConfigureHammerAndNails(transforms);
+    }
+
+    private static void ConfigureSecondLastingTableCollision(Transform[] transforms)
+    {
+        foreach (Transform table in transforms)
+        {
+            if (table == null || (table.name != "LastingTable2" && table.name != "LastingTable (2)"))
+                continue;
+            Transform surface = table.Find("Object_4");
+            if (surface == null || !surface.TryGetComponent(out MeshCollider original) ||
+                !TryGetLocalRendererBounds(surface, out Bounds meshBounds))
+                continue;
+
+            Vector3 scale = surface.lossyScale;
+            float yScale = Mathf.Max(0.001f, Mathf.Abs(scale.y));
+            float thickness = 0.04f / yScale;
+            var top = surface.GetComponent<BoxCollider>() ?? surface.gameObject.AddComponent<BoxCollider>();
+            top.center = new Vector3(meshBounds.center.x, meshBounds.max.y - thickness / 2f, meshBounds.center.z);
+            top.size = new Vector3(meshBounds.size.x, thickness, meshBounds.size.z);
+            top.isTrigger = false;
+            top.enabled = true;
+            original.enabled = false;
+
+            // Keep the tabletop solid for tools while letting the locomotion
+            // capsule reach past the overhang to the narrower cabinet body.
+            foreach (var origin in UnityEngine.Object.FindObjectsByType<Unity.XR.CoreUtils.XROrigin>(
+                         FindObjectsInactive.Include, FindObjectsSortMode.None))
+                foreach (var locomotionBody in origin.GetComponentsInChildren<CharacterController>())
+                    if (locomotionBody.enabled)
+                        Physics.IgnoreCollision(top, locomotionBody);
+
+            float bodyHeight = meshBounds.size.y - 0.12f / yScale;
+            if (bodyHeight <= 0f) continue;
+            const string bodyName = "Lasting Table 2 Cabinet Collision";
+            Transform body = surface.Find(bodyName);
+            if (body == null)
+            {
+                body = new GameObject(bodyName).transform;
+                body.SetParent(surface, false);
+            }
+            var cabinet = body.GetComponent<BoxCollider>() ?? body.gameObject.AddComponent<BoxCollider>();
+            cabinet.center = new Vector3(meshBounds.center.x, meshBounds.min.y + bodyHeight / 2f, meshBounds.center.z);
+            cabinet.size = new Vector3(
+                Mathf.Max(meshBounds.size.x * 0.5f, meshBounds.size.x - 0.24f / Mathf.Max(0.001f, Mathf.Abs(scale.x))),
+                bodyHeight,
+                Mathf.Max(meshBounds.size.z * 0.5f, meshBounds.size.z - 0.24f / Mathf.Max(0.001f, Mathf.Abs(scale.z))));
+        }
     }
 
     private static void ConfigureHammerAndNails(Transform[] transforms)
@@ -102,6 +147,7 @@ public static class WorkshopToolBootstrap
             ConfigureHammerIndicator(hammer, "HammerClaw");
             ConfigureHammerIndicator(hammer, "Sphere");
             XRGrabInteractable hammerGrab = ConfigureSimplePickup(hammer.gameObject, true);
+            hammerGrab.selectMode = InteractableSelectMode.Single;
             WorkshopDetachOnGrab detach = hammer.GetComponent<WorkshopDetachOnGrab>() ??
                                           hammer.gameObject.AddComponent<WorkshopDetachOnGrab>();
             detach.Configure(hammerGrab);
@@ -1094,8 +1140,6 @@ public sealed class WorkshopNailPickup : MonoBehaviour
 public sealed class WorkshopHammerController : MonoBehaviour
 {
     private XRGrabInteractable grab;
-    private InputDevice heldController;
-    private XRNode heldNode;
     private Vector3 lastPosition;
     private Vector3 lastHeadPosition;
     private Vector3 lastClawPosition;
@@ -1141,7 +1185,6 @@ public sealed class WorkshopHammerController : MonoBehaviour
     private void OnDisable()
     {
         Unsubscribe();
-        heldController = default;
         Speed = 0f;
         HeadVelocity = Vector3.zero;
         ClawVelocity = Vector3.zero;
@@ -1170,11 +1213,20 @@ public sealed class WorkshopHammerController : MonoBehaviour
 
     public void SendHapticImpulse(float amplitude, float duration)
     {
-        if (!IsHeld || !heldController.isValid)
+        if (!IsHeld)
             return;
-        if (heldController.TryGetHapticCapabilities(out HapticCapabilities capabilities) &&
+        var holder = grab.interactorsSelecting.Count > 0 ? grab.interactorsSelecting[0] : null;
+        float strength = Mathf.Clamp01(amplitude);
+        float seconds = Mathf.Max(0f, duration);
+        if (holder is XRBaseInputInteractor input && input.SendHapticImpulse(strength, seconds))
+            return;
+        if (holder == null || holder.handedness == InteractorHandedness.None)
+            return;
+        var node = holder.handedness == InteractorHandedness.Left ? XRNode.LeftHand : XRNode.RightHand;
+        InputDevice device = InputDevices.GetDeviceAtXRNode(node);
+        if (device.isValid && device.TryGetHapticCapabilities(out HapticCapabilities capabilities) &&
             capabilities.supportsImpulse)
-            heldController.SendHapticImpulse(0u, Mathf.Clamp01(amplitude), Mathf.Max(0f, duration));
+            device.SendHapticImpulse(0u, strength, seconds);
     }
 
     public void PlayImpactFeedback(float amplitude, float duration, float pitch)
@@ -1207,10 +1259,6 @@ public sealed class WorkshopHammerController : MonoBehaviour
 
     private void OnGrabbed(SelectEnterEventArgs args)
     {
-        heldNode = args.interactorObject.handedness == InteractorHandedness.Left
-            ? XRNode.LeftHand
-            : XRNode.RightHand;
-        heldController = InputDevices.GetDeviceAtXRNode(heldNode);
         lastPosition = transform.position;
         lastHeadPosition = HeadPosition;
         lastClawPosition = ClawPosition;
@@ -1220,7 +1268,7 @@ public sealed class WorkshopHammerController : MonoBehaviour
 
     private void OnReleased(SelectExitEventArgs args)
     {
-        heldController = default;
+        if (IsHeld) return;
         Speed = 0f;
         HeadVelocity = Vector3.zero;
         ClawVelocity = Vector3.zero;

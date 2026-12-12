@@ -32,7 +32,7 @@ public sealed class WorkshopUnguidedAssist : MonoBehaviour
     private readonly List<XRGrabInteractable> staleGrabs = new();
     private readonly HashSet<XRGrabInteractable> subscribed = new();
     private readonly Dictionary<string, int> hintCounts = new();
-    private readonly List<(Transform item, Vector3 contact, Renderer triedGuide)> pendingRejections = new();
+    private readonly List<(Transform item, Vector3 contact, Renderer triedGuide, string meshRejection)> pendingRejections = new();
     private WorkshopSessionManager session;
     private int guideOrder;
     private WorkshopProcess process;
@@ -130,7 +130,16 @@ public sealed class WorkshopUnguidedAssist : MonoBehaviour
     public static void RejectedRelease(Transform item, Vector3 contact, Renderer triedGuide = null)
     {
         if (item != null && Current is WorkshopUnguidedAssist assist)
-            assist.pendingRejections.Add((item, contact, triedGuide));
+            assist.pendingRejections.Add((item, contact, triedGuide, null));
+    }
+
+    internal static void RejectedNailRelease(Transform nail)
+        => RejectedMeshRelease(nail, "Nail released outside an available nail site.");
+
+    internal static void RejectedMeshRelease(Transform item, string details)
+    {
+        if (item != null && Current is WorkshopUnguidedAssist assist)
+            assist.pendingRejections.Add((item, default, null, details));
     }
 
     // Free bonding validates the actual XR release itself. Do not play the
@@ -138,7 +147,7 @@ public sealed class WorkshopUnguidedAssist : MonoBehaviour
     internal static void FlashFreeBondingRejection(Transform pattern)
     {
         if (!WorkshopGuidanceMode.IsGuided && Current is WorkshopUnguidedAssist assist)
-            assist.FlashPatternMesh(pattern);
+            assist.FlashRejectedMesh(pattern, "Released pattern was rejected.");
     }
 
     internal static void RestoreFreeBondingMeshColors()
@@ -147,9 +156,9 @@ public sealed class WorkshopUnguidedAssist : MonoBehaviour
             assist.RestoreRejectedMeshes();
     }
 
-    private void FlashPatternMesh(Transform pattern)
+    private void FlashRejectedMesh(Transform item, string details)
     {
-        if (pattern == null)
+        if (item == null)
             return;
         RestoreRejectedMeshes();
         if (rejectedMeshTint == null)
@@ -157,11 +166,11 @@ public sealed class WorkshopUnguidedAssist : MonoBehaviour
             Shader shader = Shader.Find("Universal Render Pipeline/Unlit");
             if (shader == null)
                 return;
-            rejectedMeshTint = new Material(shader) { name = "Unguided Pattern Rejection Tint" };
+            rejectedMeshTint = new Material(shader) { name = "Unguided Placement Rejection Tint" };
             rejectedMeshTint.SetColor("_BaseColor", new Color(1f, 0.12f, 0.08f));
         }
 
-        foreach (Renderer renderer in pattern.GetComponentsInChildren<Renderer>())
+        foreach (Renderer renderer in item.GetComponentsInChildren<Renderer>())
         {
             if (!renderer.enabled || (renderer is not MeshRenderer && renderer is not SkinnedMeshRenderer) ||
                 PatternGlueZone.IsGlueMarker(renderer.transform))
@@ -176,7 +185,7 @@ public sealed class WorkshopUnguidedAssist : MonoBehaviour
             renderer.sharedMaterials = red;
         }
         meshFlashUntil = Time.unscaledTime + 0.5f;
-        session.RecordEvent("UnguidedPlacementRejected", "Released pattern was rejected.");
+        session.RecordEvent("UnguidedPlacementRejected", details);
     }
 
     private void RestoreRejectedMeshes()
@@ -288,7 +297,10 @@ public sealed class WorkshopUnguidedAssist : MonoBehaviour
                 !release.Rejected && now - release.Time < 0.45f)
             {
                 release.Rejected = true;
-                FlashRejection(attempt.contact, attempt.triedGuide);
+                if (attempt.meshRejection != null)
+                    FlashRejectedMesh(attempt.item, attempt.meshRejection);
+                else
+                    FlashRejection(attempt.contact, attempt.triedGuide);
             }
         }
         pendingRejections.Clear();
@@ -322,6 +334,7 @@ public sealed class WorkshopUnguidedAssist : MonoBehaviour
         if (correct != null && correct.bounds.SqrDistance(release.Position) <= renderer.bounds.SqrDistance(release.Position))
             return;
         release.Rejected = true;
+        session.GetComponent<LastingWorkflowManager>()?.NoteLastingMistake(item.ShoeSide, 0);
         FlashRejection(renderer.bounds.center, renderer);
     }
 

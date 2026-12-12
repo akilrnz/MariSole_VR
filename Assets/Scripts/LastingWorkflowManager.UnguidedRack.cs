@@ -54,8 +54,9 @@ public sealed partial class LastingWorkflowManager
             case PairRackState.Dry:
                 return Offer("return", "Take the dried shoe back to its own stand.", mount.Assembly);
             case PairRackState.Returned:
+                return Offer("remove-nails", "Return the dried upper to its own stand, then use the hammer claw to pull out its nails.", hammer?.transform);
             case PairRackState.Resumed:
-                return false;
+                return OfferUnguidedFinishHint(prep);
         }
         if (!prep.GlueDone)
         {
@@ -105,7 +106,7 @@ public sealed partial class LastingWorkflowManager
     private IEnumerator ResolveUnguidedRackRelease(UnguidedPreparation prep, PairRackState releasedFrom)
     {
         yield return null; // XR applies its final hand pose on release.
-        if (prep.Mount.Grab == null || prep.Mount.Grab.isSelected || prep.RackRelease == null ||
+        if (LastingAssessmentPaused || prep.Mount.Grab == null || prep.Mount.Grab.isSelected || prep.RackRelease == null ||
             prep.RackState != releasedFrom || dryingZone == null)
             yield break;
         if (releasedFrom == PairRackState.Ready)
@@ -185,33 +186,26 @@ public sealed partial class LastingWorkflowManager
 
     private void TryReturnUnguidedDriedShoe(UnguidedPreparation prep)
     {
+        if (prep.RackState != PairRackState.Dry)
+            return;
         UnguidedMount mount = prep.Mount;
         Vector3 position = mount.Assembly.position;
         float distance = Vector3.Distance(position, mount.StandPose.position);
         UnguidedMount other = mount == unguidedLeftMount ? unguidedRightMount : unguidedLeftMount;
-        if (distance > StandSnapDistance || (other != null &&
-            distance >= Vector3.Distance(position, other.StandPose.position)))
+        float otherDistance = other != null ? Vector3.Distance(position, other.StandPose.position) : float.PositiveInfinity;
+        if (distance > StandSnapDistance || distance >= otherDistance)
+        {
+            if (otherDistance <= StandSnapDistance && otherDistance < distance)
+                NoteLastingMistake(mount.Side, 3);
             return;
+        }
         mount.Assembly.SetPositionAndRotation(mount.StandPose.position, mount.StandPose.rotation);
         mount.Assembly.localScale = mount.StandScale;
         RestorePreparationNails(prep);
         SetBodyStationary(mount.Assembly.gameObject);
         prep.RackState = PairRackState.Returned;
         mount.Grab.enabled = false;
-        TryResumeReturnedShoe();
-    }
-
-    private void TryResumeReturnedShoe()
-    {
-        if (stage != Stage.PairRack || unguidedPreparationActive)
-            return;
-        UnguidedPreparation prep = (workingOnRight ? unguidedRightMount : unguidedLeftMount)?.Preparation;
-        if (prep?.RackState != PairRackState.Returned)
-            return;
-        prep.RackState = PairRackState.Resumed;
-        UnbindRackRelease(prep);
-        WorkshopUnguidedAssist.PairLastingHint(null, null, null);
-        ResumeUnguidedPreparedShoe(prep, alreadyDried: true);
+        BeginUnguidedFinish(prep);
     }
 
     private static void RestorePreparationNails(UnguidedPreparation prep)
@@ -236,6 +230,7 @@ public sealed partial class LastingWorkflowManager
             if (prep == null)
                 continue;
             UnbindRackRelease(prep);
+            ClearUnguidedFinish(prep.Finish);
             DestroyDryingDisplay(prep.RackDisplay);
             prep.RackDisplay = null;
         }

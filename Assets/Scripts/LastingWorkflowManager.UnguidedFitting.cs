@@ -22,6 +22,8 @@ public sealed partial class LastingWorkflowManager
         public Transform MidsoleTarget;
         public bool MidsoleInstalled;
         public UnguidedPreparation Preparation;
+        public Transform ConsumedUpper;
+        public readonly int[] AssessmentMistakes = new int[5];
     }
 
     private UnguidedMount unguidedLeftMount;
@@ -35,6 +37,7 @@ public sealed partial class LastingWorkflowManager
         if (lastingRight == null || plainLastRight == null)
             return false;
 
+        SetupUnguidedLastingAssessment();
         plainLast.gameObject.SetActive(true);
         plainLastRight.gameObject.SetActive(true);
         unguidedLeftMount = CreateUnguidedMount(WorkshopShoeSide.Left, plainLast, lastingLeft,
@@ -70,7 +73,7 @@ public sealed partial class LastingWorkflowManager
 
     private bool TryFitUnguidedUpper(UnguidedMount mount, UnguidedMount other)
     {
-        if (mount.IsFitted) return false;
+        if (LastingAssessmentPaused || mount.IsFitted) return false;
         Transform upper = FindTaggedStitchedUpper(mount.Side, includeTray: false);
         if (upper == null || IsHeld(upper) || !TryGetRendererBounds(upper, out Bounds upperBounds) ||
             !upper.TryGetComponent(out WorkshopTrayItemIdentity identity))
@@ -101,9 +104,11 @@ public sealed partial class LastingWorkflowManager
         if (TryGetRendererBounds(assembly, out Bounds fittedBounds))
             assembly.position += mount.FitBounds.center - fittedBounds.center;
         upper.gameObject.SetActive(false);
+        mount.ConsumedUpper = upper;
         mount.Last.gameObject.SetActive(false);
 
         mount.IsFitted = true;
+        StartUnguidedLastingClock();
         mount.Grab = ConfigureGrab(assembly.gameObject);
         mount.Release = args => OnUnguidedAssemblyReleased(mount, other, args);
         mount.Grab.selectExited.AddListener(mount.Release);
@@ -130,15 +135,20 @@ public sealed partial class LastingWorkflowManager
 
     private bool TryMountUnguidedAssembly(UnguidedMount mount, UnguidedMount other)
     {
-        if (!unguidedPairFittingActive || !mount.IsFitted || mount.IsMounted || mount.Grab == null || mount.Grab.isSelected)
+        if (LastingAssessmentPaused || !unguidedPairFittingActive || !mount.IsFitted ||
+            mount.IsMounted || mount.Grab == null || mount.Grab.isSelected)
             return false;
 
         const float mountRadius = 0.30f;
         Vector3 position = mount.Assembly.position;
         float distance = (position - mount.StandPose.position).sqrMagnitude;
-        if (distance > mountRadius * mountRadius ||
-            distance >= (position - other.StandPose.position).sqrMagnitude)
+        float otherDistance = (position - other.StandPose.position).sqrMagnitude;
+        if (distance > mountRadius * mountRadius || distance >= otherDistance)
+        {
+            if (otherDistance <= mountRadius * mountRadius && otherDistance < distance)
+                NoteLastingMistake(mount.Side, 0);
             return false;
+        }
 
         mount.IsMounted = true;
         UnbindUnguidedRelease(mount);
@@ -204,7 +214,7 @@ public sealed partial class LastingWorkflowManager
 
     private bool TryPlaceUnguidedMidsole(Transform released)
     {
-        if (!unguidedPairMidsoleActive || stage != Stage.WaitingForMidsole || released == null ||
+        if (LastingAssessmentPaused || !unguidedPairMidsoleActive || stage != Stage.WaitingForMidsole || released == null ||
             released != midsoleSource)
             return false;
 

@@ -24,6 +24,7 @@ public sealed partial class LastingWorkflowManager
         public DryingDisplay RackDisplay;
         public float RackStarted;
         public UnityEngine.Events.UnityAction<UnityEngine.XR.Interaction.Toolkit.SelectExitEventArgs> RackRelease;
+        public UnguidedFinish Finish;
         public bool CanStretch => GlueDone && Stretched.Count < Points.Count;
         public bool CanNail => GlueDone && Points.Count > 0 && Stretched.Count == Points.Count;
         public bool IsReady => CanNail && Secured == Nails.Count;
@@ -167,10 +168,7 @@ public sealed partial class LastingWorkflowManager
         if (dryingZone == null)
             ResumeUnguidedPreparedShoe(left);
         else
-        {
             stage = Stage.PairRack;
-            TryResumeReturnedShoe();
-        }
     }
 
     private void UpdateUnguidedStretching(UnguidedPreparation left, UnguidedPreparation right)
@@ -272,7 +270,7 @@ public sealed partial class LastingWorkflowManager
 
     private void OnUnguidedNailReleased(WorkshopNailPickup nail)
     {
-        if (!unguidedPreparationActive || nail == null || nail.IsHeld)
+        if (LastingAssessmentPaused || !unguidedPreparationActive || nail == null || nail.IsHeld)
             return;
         Vector3 center = GetRendererBoundsOrDefault(nail.transform).center;
         UnguidedPreparation owner = null;
@@ -281,7 +279,11 @@ public sealed partial class LastingWorkflowManager
         FindUnguidedNailSite(unguidedLeftMount?.Preparation, center, ref owner, ref site, ref best);
         FindUnguidedNailSite(unguidedRightMount?.Preparation, center, ref owner, ref site, ref best);
         if (!TryPlaceUnguidedNail(owner, site, nail, center))
-            WorkshopUnguidedAssist.RejectedRelease(nail.transform, center);
+        {
+            if (owner != null && site?.Placed != null)
+                NoteLastingMistake(owner.Mount.Side, 2);
+            WorkshopUnguidedAssist.RejectedNailRelease(nail.transform);
+        }
     }
 
     private static void FindUnguidedNailSite(UnguidedPreparation prep, Vector3 center,
@@ -378,11 +380,11 @@ public sealed partial class LastingWorkflowManager
         site.Armed = false;
         site.Hits++;
         site.StrikeAccuracy += accuracy;
-        hammer?.PlayImpactFeedback(0.68f, 0.09f, Mathf.Lerp(0.78f, 1f, accuracy));
+        hammer?.PlayImpactFeedback(site.Hits >= HammerHitsPerNail ? 0.85f : 0.68f,
+            site.Hits >= HammerHitsPerNail ? 0.14f : 0.09f, Mathf.Lerp(0.78f, 1f, accuracy));
         session?.RecordEvent("LastingNailStrike", $"{prep.Mount.Side} {site.Placed.name}: {site.Hits}/{HammerHitsPerNail}.");
         if (site.Hits < HammerHitsPerNail)
             return;
-        hammer?.SendHapticImpulse(0.85f, 0.14f);
         prep.AccuracyTotal += site.StrikeAccuracy / HammerHitsPerNail;
         prep.Secured++;
         Transform finalVisual = site.Poked != null ? site.Poked : site.Placed;
@@ -420,7 +422,7 @@ public sealed partial class LastingWorkflowManager
         }
     }
 
-    private void ResumeUnguidedPreparedShoe(UnguidedPreparation prep, bool alreadyDried = false)
+    private void ResumeUnguidedPreparedShoe(UnguidedPreparation prep)
     {
         authoredNailPoses.Clear();
         pokedNailPoses.Clear();
@@ -444,13 +446,7 @@ public sealed partial class LastingWorkflowManager
             });
         }
         activeNailTarget = prep.Nails.Count;
-        if (alreadyDried)
-        {
-            LockCompletedNailsToAssembly();
-            BeginNailRemoval();
-        }
-        else
-            FinishNailing();
+        FinishNailing();
     }
 
     private void ResolveLastingHammer()
