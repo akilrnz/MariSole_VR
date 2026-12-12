@@ -53,11 +53,15 @@ public sealed class HistoryClosingNarration : MonoBehaviour
     private List<Renderer> explorationGuideMarkers;
     private Material explorationGuideMaterial;
     private HistoryExplorationExhibit selectedExhibit;
+    private HistoryExplorationExhibit occupiedNarrationGuide;
     private int standPage;
     private float standExitTime = -1f;
     private bool explorationStarted;
     private bool exhibitInteractionsAvailable;
-    private string pendingInteractionVoiceId;
+    private bool awaitingInteractionVoice;
+    private bool useTriviaChoicesLayout;
+    private Bounds triviaChoicesNpcBounds;
+    private Vector3 triviaCaptionScale;
     private Camera playerCamera;
 
     private void Awake()
@@ -67,6 +71,8 @@ public sealed class HistoryClosingNarration : MonoBehaviour
             : null;
         if (marisoleExplorer != null)
             marisoleTrivia = marisoleExplorer.GetComponent<HistoryMarisoleTrivia>();
+        if (marisoleTrivia != null)
+            triviaCaptionScale = marisoleTrivia.CaptionRect.localScale;
         BuildPanels();
         ConfigureExplorationGuides();
         HideChoices();
@@ -125,7 +131,17 @@ public sealed class HistoryClosingNarration : MonoBehaviour
             return;
 
         choicesCanvas.transform.localScale = Vector3.one * 0.00145f;
-        HistoryVrUiFactory.PositionFloatingCanvas(choicesCanvas, playerCamera, 1.35f, -0.05f, marisoleHost);
+        if (useTriviaChoicesLayout && choicesPanel.activeSelf)
+        {
+            RectTransform captionRect = marisoleTrivia.CaptionRect;
+            captionRect.localScale = triviaCaptionScale;
+            HistoryVrUiFactory.PositionTriviaChoices((RectTransform)choicesCanvas.transform, captionRect,
+                playerCamera, triviaChoicesNpcBounds);
+        }
+        else
+        {
+            HistoryVrUiFactory.PositionFloatingCanvas(choicesCanvas, playerCamera, 1.35f, -0.05f, marisoleHost);
+        }
     }
 
     private void PlayClosingNarration()
@@ -153,10 +169,10 @@ public sealed class HistoryClosingNarration : MonoBehaviour
         if (id == StandVoiceId)
             ResetStandPlaybackUi();
 
-        if (pendingInteractionVoiceId != null && id == pendingInteractionVoiceId)
+        if (awaitingInteractionVoice && id == InteractionVoiceId)
         {
-            pendingInteractionVoiceId = null;
-            ShowChoices();
+            awaitingInteractionVoice = false;
+            ShowInteractionChoices();
         }
     }
 
@@ -210,30 +226,34 @@ public sealed class HistoryClosingNarration : MonoBehaviour
 
     internal void ReopenExplorationChoices()
     {
-        if (!isActiveAndEnabled || marisoleExplorer == null || !marisoleExplorer.CanOpenChoices || pendingInteractionVoiceId != null ||
+        if (!isActiveAndEnabled || marisoleExplorer == null || !marisoleExplorer.CanOpenChoices || awaitingInteractionVoice ||
             activityFlowController?.CurrentState != HistoryActivityState.Completed ||
             choicesPanel == null || choicesPanel.activeSelf)
             return;
 
-        bool offerTrivia = marisoleExplorer.IsRoaming;
         HideStandInfo();
         simulationPortalRoute?.PausePortalGuidance();
         marisoleExplorer.PauseForChoices();
         SetStandInteractions(false);
         SetExplorationGuidesVisible(false);
-        if (offerTrivia)
-            pendingInteractionVoiceId = marisoleTrivia?.PlayRandomTrivia();
-        if (pendingInteractionVoiceId == null &&
-            narrationController?.PlayAudioOnly(InteractionVoiceId, interactionVoiceClip, marisoleVoiceSource) == true)
-            pendingInteractionVoiceId = InteractionVoiceId;
-        if (pendingInteractionVoiceId == null)
-            ShowChoices();
+        awaitingInteractionVoice =
+            narrationController?.PlayAudioOnly(InteractionVoiceId, interactionVoiceClip, marisoleVoiceSource) == true;
+        if (!awaitingInteractionVoice)
+            ShowInteractionChoices();
+    }
+
+    private void ShowInteractionChoices()
+    {
+        ShowChoices();
+        useTriviaChoicesLayout = marisoleTrivia?.PlayRandomTrivia() != null;
+        if (useTriviaChoicesLayout && marisoleHost != null && marisoleHost.TryGetVisualBounds(out triviaChoicesNpcBounds))
+            triviaChoicesNpcBounds.Expand(0.10f);
     }
 
     private void StopInteractionVoice()
     {
+        awaitingInteractionVoice = false;
         marisoleTrivia?.StopTrivia();
-        pendingInteractionVoiceId = null;
         if (narrationController != null && narrationController.IsPlaying &&
             narrationController.CurrentNarrationId == InteractionVoiceId)
             narrationController.StopNarration();
@@ -328,6 +348,7 @@ public sealed class HistoryClosingNarration : MonoBehaviour
         standDescription.text = content.Description;
         standClip = stand.Narration;
         standSubtitles = HistoryExplorationStandContent.GetSubtitles(standClip);
+        standPlayButton.gameObject.SetActive(true);
         standPlayButton.interactable = standClip != null;
         standPlayLabel.text = "PLAY NARRATION";
         previousStandPage.gameObject.SetActive(pageCount > 1);
@@ -338,6 +359,24 @@ public sealed class HistoryClosingNarration : MonoBehaviour
         standPageNumber.text = $"{index + 1} / {pageCount}";
     }
 
+    private void ShowGuideNarration(HistoryExplorationExhibit exhibit)
+    {
+        StopStandPlayback();
+        selectedExhibit = exhibit;
+        standExitTime = -1f;
+        standTitle.text = exhibit.GuideTitle;
+        standDescription.text = exhibit.GuideDescription;
+        standClip = exhibit.GuideNarration;
+        standSubtitles = HistoryExplorationStandContent.GetSubtitles(standClip);
+        standSubtitle.text = string.Empty;
+        standPlayButton.gameObject.SetActive(false);
+        previousStandPage.gameObject.SetActive(false);
+        nextStandPage.gameObject.SetActive(false);
+        standPageNumber.gameObject.SetActive(false);
+        standInfoPanel.SetActive(true);
+        ToggleStandPlayback();
+    }
+
     private void UpdateExhibitZones()
     {
         playerCamera ??= Camera.main;
@@ -346,13 +385,31 @@ public sealed class HistoryClosingNarration : MonoBehaviour
 
         // Use the tracked head so the zone works for room-scale movement and locomotion.
         Vector3 head = playerCamera.transform.position;
+        HistoryExplorationExhibit enteredGuide = null;
         foreach (HistoryExplorationExhibit exhibit in explorationExhibits)
         {
-            if (exhibit.Interactable != null)
+            if (exhibit.PlaysOnEntry)
+            {
+                if (enteredGuide == null && exhibit.ContainsNarrationGuide(head))
+                    enteredGuide = exhibit;
+            }
+            else if (exhibit.Interactable != null)
+            {
                 exhibit.Interactable.enabled = exhibit.Contains(head);
+            }
         }
 
-        if (selectedExhibit == null || selectedExhibit.Contains(head))
+        if (enteredGuide != occupiedNarrationGuide)
+        {
+            occupiedNarrationGuide = enteredGuide;
+            if (enteredGuide != null && enteredGuide != selectedExhibit)
+                ShowGuideNarration(enteredGuide);
+        }
+
+        bool insideSelectedExhibit = selectedExhibit != null && (selectedExhibit.PlaysOnEntry
+            ? selectedExhibit.ContainsNarrationGuide(head)
+            : selectedExhibit.Contains(head));
+        if (selectedExhibit == null || insideSelectedExhibit)
         {
             standExitTime = -1f;
             return;
@@ -495,8 +552,7 @@ public sealed class HistoryClosingNarration : MonoBehaviour
         HistoryVrUiFactory.CreateText(
             explorationInstructions.transform,
             "Exploration Instructions",
-            "Enter the green guide to hear about an exhibit.\n" +
-            "Point at its information sign and press the controller trigger, then select Play Narration. " +
+            "Step into a green exhibit guide to hear its narration.\n" +
             "Explore in any order.",
             30f,
             new Vector2(0f, 35f),
@@ -581,6 +637,7 @@ public sealed class HistoryClosingNarration : MonoBehaviour
 
     private void HideChoices()
     {
+        useTriviaChoicesLayout = false;
         if (choicesPanel != null)
             choicesPanel.SetActive(false);
     }

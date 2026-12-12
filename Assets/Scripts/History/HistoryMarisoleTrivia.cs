@@ -16,12 +16,13 @@ public sealed class HistoryMarisoleTrivia : MonoBehaviour
 
     [SerializeField] private HistoryNarrationController narration;
     [SerializeField] private AudioSource voiceSource;
-    [SerializeField] private Transform playerHead;
     [SerializeField] private GameObject speechCloud;
     [SerializeField] private TMP_Text caption;
     [SerializeField] private TriviaLine[] trivia;
     private int lastLine = -1;
     private string playingId;
+
+    internal RectTransform CaptionRect => (RectTransform)speechCloud.transform;
 
     private void Awake()
     {
@@ -70,28 +71,8 @@ public sealed class HistoryMarisoleTrivia : MonoBehaviour
         lastLine = selected;
         playingId = id;
         caption.text = line.caption;
-        PositionCloud();
         speechCloud.SetActive(true);
         return id;
-    }
-
-    private void LateUpdate()
-    {
-        if (playingId != null)
-            PositionCloud();
-    }
-
-    private void PositionCloud()
-    {
-        Vector3 viewDirection = transform.position - playerHead.position;
-        viewDirection.y = 0f;
-        if (viewDirection.sqrMagnitude < 0.001f)
-            viewDirection = transform.forward;
-
-        Vector3 right = Vector3.Cross(Vector3.up, viewDirection.normalized);
-        Vector3 position = transform.position + right * 0.72f + Vector3.up * 0.22f;
-        speechCloud.transform.SetPositionAndRotation(
-            position, Quaternion.LookRotation(viewDirection, Vector3.up));
     }
 
     private void HandleNarrationStarted(string id)

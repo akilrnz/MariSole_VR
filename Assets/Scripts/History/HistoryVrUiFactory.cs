@@ -49,6 +49,102 @@ internal static class HistoryVrUiFactory
         canvas.transform.SetPositionAndRotation(center, Quaternion.LookRotation(facing, Vector3.up));
     }
 
+    internal static void PositionTriviaChoices(RectTransform choices, RectTransform caption, Camera camera, Bounds npcBounds)
+    {
+        const float depth = 1.35f;
+        const float gap = 0.025f;
+        Rect view = Rect.MinMaxRect(0.04f, 0.05f, 0.96f, 0.95f);
+        Vector3 center = camera.ViewportToWorldPoint(new Vector3(0.5f, 0.5f, depth));
+        Vector2 viewSize = new(
+            2f * Vector3.Distance(center, camera.ViewportToWorldPoint(new Vector3(1f, 0.5f, depth))),
+            2f * Vector3.Distance(center, camera.ViewportToWorldPoint(new Vector3(0.5f, 1f, depth))));
+        Vector2 choicesSize = GetViewportSize(choices, viewSize);
+        Vector2 captionSize = GetViewportSize(caption, viewSize);
+
+        Rect region = view;
+        bool sideBySide = false;
+        float scale = 0f;
+        Rect npc = ProjectBounds(camera, npcBounds);
+        if (view.Overlaps(npc))
+        {
+            Consider(Rect.MinMaxRect(npc.xMax + gap, view.yMin, view.xMax, view.yMax), false);
+            Consider(Rect.MinMaxRect(view.xMin, view.yMin, npc.xMin - gap, view.yMax), false);
+            Consider(Rect.MinMaxRect(view.xMin, view.yMin, view.xMax, npc.yMin - gap), true);
+            Consider(Rect.MinMaxRect(view.xMin, npc.yMax + gap, view.xMax, view.yMax), true);
+        }
+        if (scale <= 0f)
+            Consider(view, false);
+
+        Vector2 choicesCenter = region.center;
+        Vector2 captionCenter = region.center;
+        if (sideBySide)
+        {
+            choicesCenter.x -= (captionSize.x * scale + gap) * 0.5f;
+            captionCenter.x += (choicesSize.x * scale + gap) * 0.5f;
+        }
+        else
+        {
+            choicesCenter.y -= (captionSize.y * scale + gap) * 0.5f;
+            captionCenter.y += (choicesSize.y * scale + gap) * 0.5f;
+        }
+
+        Place(choices, choicesCenter);
+        Place(caption, captionCenter);
+
+        void Consider(Rect candidate, bool row)
+        {
+            float width = row ? choicesSize.x + captionSize.x : Mathf.Max(choicesSize.x, captionSize.x);
+            float height = row ? Mathf.Max(choicesSize.y, captionSize.y) : choicesSize.y + captionSize.y;
+            float candidateScale = Mathf.Min(1f, Mathf.Min(
+                (candidate.width - (row ? gap : 0f)) / width,
+                (candidate.height - (row ? 0f : gap)) / height));
+            if (candidateScale <= scale)
+                return;
+
+            scale = candidateScale;
+            region = candidate;
+            sideBySide = row;
+        }
+
+        void Place(RectTransform rect, Vector2 point)
+        {
+            rect.localScale *= scale;
+            Vector3 position = camera.ViewportToWorldPoint(new Vector3(point.x, point.y, depth));
+            rect.SetPositionAndRotation(position, camera.transform.rotation);
+            rect.position += position - rect.TransformPoint(rect.rect.center);
+        }
+    }
+
+    private static Vector2 GetViewportSize(RectTransform rect, Vector2 viewSize)
+    {
+        Vector3 scale = rect.lossyScale;
+        return new Vector2(rect.rect.width * Mathf.Abs(scale.x) / viewSize.x,
+            rect.rect.height * Mathf.Abs(scale.y) / viewSize.y);
+    }
+
+    private static Rect ProjectBounds(Camera camera, Bounds bounds)
+    {
+        if (bounds.size == Vector3.zero)
+            return default;
+
+        Vector2 min = Vector2.one * float.PositiveInfinity;
+        Vector2 max = Vector2.one * float.NegativeInfinity;
+        for (int corner = 0; corner < 8; corner++)
+        {
+            Vector3 point = new((corner & 1) == 0 ? bounds.min.x : bounds.max.x,
+                (corner & 2) == 0 ? bounds.min.y : bounds.max.y,
+                (corner & 4) == 0 ? bounds.min.z : bounds.max.z);
+            Vector3 projected = camera.WorldToViewportPoint(point);
+            if (projected.z <= 0f)
+                continue;
+
+            min = Vector2.Min(min, projected);
+            max = Vector2.Max(max, projected);
+        }
+
+        return float.IsInfinity(min.x) ? default : Rect.MinMaxRect(min.x, min.y, max.x, max.y);
+    }
+
     public static void EnsureXrEventSystem()
     {
         EventSystem eventSystem = Object.FindFirstObjectByType<EventSystem>(FindObjectsInactive.Include);

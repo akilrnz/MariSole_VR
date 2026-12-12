@@ -15,6 +15,10 @@ public sealed class HistoryExhibitFact : MonoBehaviour
     [SerializeField, TextArea(4, 10)] private string factText;
     [SerializeField] private AudioClip optionalFactNarration;
 
+    internal string FactTitle => factTitle;
+    internal string FactText => factText;
+    internal AudioClip Narration => optionalFactNarration;
+
     private HistoryTourSystem tourSystem;
     private HistoryExhibitFactPresenter presenter;
     private XRSimpleInteractable interactable;

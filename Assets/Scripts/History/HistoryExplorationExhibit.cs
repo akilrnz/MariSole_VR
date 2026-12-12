@@ -15,14 +15,42 @@ internal sealed class HistoryExplorationExhibit
     };
 
     private readonly BoxCollider zone;
+    private readonly Renderer narrationGuide;
     public readonly XRSimpleInteractable Interactable;
     public readonly List<HistoryTourStop> Entries;
+    public bool PlaysOnEntry => narrationGuide != null && GuideNarration != null;
+    public AudioClip GuideNarration { get; }
+    public string GuideTitle { get; }
+    public string GuideDescription { get; }
 
-    private HistoryExplorationExhibit(BoxCollider zone, XRSimpleInteractable interactable, List<HistoryTourStop> entries)
+    private HistoryExplorationExhibit(BoxCollider zone, XRSimpleInteractable interactable,
+        List<HistoryTourStop> entries, Renderer narrationGuide, HistoryExhibitFact fact)
     {
         this.zone = zone;
         Interactable = interactable;
         Entries = entries;
+        this.narrationGuide = narrationGuide;
+        if (narrationGuide != null)
+        {
+            HistoryTourStop firstStand = entries[0];
+            var content = HistoryExplorationStandContent.Get(firstStand);
+            GuideNarration = fact != null && fact.Narration != null ? fact.Narration : firstStand.Narration;
+            GuideTitle = fact != null && !string.IsNullOrWhiteSpace(fact.FactTitle) ? fact.FactTitle : content.Title;
+            GuideDescription = fact != null && !string.IsNullOrWhiteSpace(fact.FactText)
+                ? fact.FactText : content.Description;
+        }
+    }
+
+    public bool ContainsNarrationGuide(Vector3 head)
+    {
+        if (!PlaysOnEntry || !narrationGuide.enabled || !narrationGuide.gameObject.activeInHierarchy)
+            return false;
+
+        Bounds bounds = narrationGuide.bounds;
+        // Extend the floor marker upward to reach a seated or standing headset.
+        bounds.SetMinMax(bounds.min - new Vector3(0.1f, 0.25f, 0.1f),
+            bounds.max + new Vector3(0.1f, 2.4f, 0.1f));
+        return bounds.Contains(head);
     }
 
     public bool Contains(Vector3 head)
@@ -148,6 +176,6 @@ internal sealed class HistoryExplorationExhibit
         interactable.colliders.AddRange(signs);
         interactable.enabled = false;
         zoneObject.SetActive(true);
-        return new HistoryExplorationExhibit(zone, interactable, entries);
+        return new HistoryExplorationExhibit(zone, interactable, entries, guide, group.GetComponent<HistoryExhibitFact>());
     }
 }

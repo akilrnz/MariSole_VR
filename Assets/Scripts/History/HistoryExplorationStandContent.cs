@@ -64,7 +64,8 @@ internal static class HistoryExplorationStandContent
             6 => Well,
             7 => ("Marikina Shoe Racks", "Browse examples of Marikina footwear and notice how the shoes differ in shape and construction."),
             8 => ("Fit and Craftsmanship", "Marikina footwear is known for durability, comfort, and custom fit. Compare the shoes on display to see how their shapes and finishes differ."),
-            9 => ("The Marcoses and Footwear", "This display connects the Marcoses with footwear. Look at the exhibit while exploring the museum’s story of shoe design and craftsmanship."),
+            9 => ("The Marcoses and Marikina Footwear",
+                "Trade expos, state support, and Imelda Marcos wearing local shoes helped promote Marikina footwear abroad."),
             10 => ("Shoe Last", "A shoe last is a foot-shaped mold that gives the shoe its form while it is being made."),
             11 => ("Tailor’s Chalk and Leather Scissors", "Tailor’s chalk marks the pattern on the leather. Heavy-duty scissors cut along those marks to form the pieces of the shoe upper."),
             12 => ("Hammer and Nails", "A shoemaking hammer can drive small nails to hold materials in place during assembly."),
@@ -76,5 +77,5 @@ internal static class HistoryExplorationStandContent
 
     private static readonly (string Title, string Description) Well = (
         "The Well",
-        "The well is part of the house exhibit. It offers a glimpse of everyday life alongside the museum’s shoemaking displays.");
+        "Marikina’s early shoemakers used water from this well to soak and soften leather for their first shoes.");
 }
