@@ -13,6 +13,9 @@ public sealed class HistoryModuleMenu : MonoBehaviour
     [Header("References")]
     [SerializeField] private HistoryTourSystem tourSystem;
     [SerializeField] private GameObject menuPanel;
+    [SerializeField] private Button resetViewButton;
+    [Tooltip("Optional. Limit Reset View to these walkable floor colliders.")]
+    [SerializeField] private Collider[] viewHeightFloors;
 
     [Header("Exit")]
     [SerializeField] private string exitSceneName = "Start Scene";
@@ -39,6 +42,9 @@ public sealed class HistoryModuleMenu : MonoBehaviour
     private GameObject confirmationPanel;
     private Camera playerCamera;
     private bool menuVisible;
+    private const string CloseHint = "Press the LEFT MENU button again to close";
+    private const string ResetViewUnavailable = "No clear floor here. Step onto an open part of the floor and try again.";
+    private TMP_Text menuHint;
 
     private void Awake()
     {
@@ -46,6 +52,8 @@ public sealed class HistoryModuleMenu : MonoBehaviour
         EnsureXRUIEventSystem();
         if (menuPanel == null)
             BuildMenuPanel();
+        else if (resetViewButton != null)
+            resetViewButton.onClick.AddListener(ResetView);
 
         tourSystem?.SetBackgroundMusicVolume(initialMusicVolume);
         tourSystem?.SetNarrationVolume(initialNarrationVolume);
@@ -84,6 +92,7 @@ public sealed class HistoryModuleMenu : MonoBehaviour
         PositionPanelInFrontOfPlayer();
         tourSystem?.SetTourAudioPaused(true);
         SetMenuVisible(true);
+        if (menuHint != null) menuHint.text = CloseHint;
         RefreshLabels();
     }
 
@@ -91,6 +100,16 @@ public sealed class HistoryModuleMenu : MonoBehaviour
     {
         tourSystem?.SetTourAudioPaused(false);
         SetMenuVisible(false);
+    }
+
+    public void ResetView()
+    {
+        if (!menuVisible || (confirmationPanel != null && confirmationPanel.activeSelf)) return;
+        var camera = Camera.main != null ? Camera.main : playerCamera;
+        if (WorkshopViewHeight.TryReset(camera, viewHeightFloors))
+            ResumeTour();
+        else if (menuHint != null)
+            menuHint.text = ResetViewUnavailable;
     }
 
     public void SkipNarration()
@@ -210,7 +229,10 @@ public sealed class HistoryModuleMenu : MonoBehaviour
             new Vector2(0f, 315f), new Vector2(700f, 65f), accentColor);
         title.fontStyle = FontStyles.Bold;
 
-        CreateButton(panel.rectTransform, "Resume Button", "RESUME TOUR", new Vector2(0f, 235f), ResumeTour);
+        CreateButton(panel.rectTransform, "Resume Button", "RESUME TOUR",
+            new Vector2(-190f, 235f), ResumeTour, new Vector2(350f, 72f));
+        resetViewButton = CreateButton(panel.rectTransform, "Reset View Button", "Reset View",
+            new Vector2(190f, 235f), ResetView, new Vector2(350f, 72f));
         skipButton = CreateButton(panel.rectTransform, "Skip Button", "SKIP CURRENT NARRATION",
             new Vector2(-190f, 145f), SkipNarration, new Vector2(350f, 72f));
         skipTourButton = CreateButton(panel.rectTransform, "Skip Whole Tour Button", "SKIP WHOLE TOUR",
@@ -234,7 +256,7 @@ public sealed class HistoryModuleMenu : MonoBehaviour
 
         CreateButton(panel.rectTransform, "Restart Button", "RESTART TOUR", new Vector2(-190f, -215f), RestartTour, new Vector2(330f, 72f));
         CreateButton(panel.rectTransform, "Exit Button", "EXIT HISTORY", new Vector2(190f, -215f), ShowExitConfirmation, new Vector2(330f, 72f));
-        CreateText(panel.rectTransform, "Hint", "Press the LEFT MENU button again to close", 21f,
+        menuHint = CreateText(panel.rectTransform, "Hint", CloseHint, 21f,
             new Vector2(0f, -315f), new Vector2(680f, 45f), new Color(1f, 1f, 1f, 0.75f));
 
         BuildConfirmation(panel.rectTransform);

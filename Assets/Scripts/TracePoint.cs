@@ -36,7 +36,7 @@ public class TracePoint : MonoBehaviour
                               authoredClip.name.IndexOf("tick", System.StringComparison.OrdinalIgnoreCase) < 0
             ? authoredClip
             : WorkshopProceduralSfx.ChalkTick;
-        AudioSource.PlayClipAtPoint(traceClip, transform.position, 0.28f);
+        WorkshopSettingsMenu.PlayEffect(traceClip, transform.position, 0.28f);
 
         gameObject.SetActive(false);
     }

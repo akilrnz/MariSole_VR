@@ -14,7 +14,7 @@ public sealed class UnguidedTracingAssessment : MonoBehaviour
     private bool resultLocked;
     private int retries;
 
-    private float Elapsed => (float)((awaitingDecision ? decisionOpened : Time.unscaledTimeAsDouble) - attemptStarted);
+    private float Elapsed => (float)((awaitingDecision ? decisionOpened : WorkshopSettingsMenu.ActiveClock) - attemptStarted);
 
     internal void Configure(WorkshopSessionManager owner, PatternManager patternManager)
     {
@@ -32,7 +32,7 @@ public sealed class UnguidedTracingAssessment : MonoBehaviour
     {
         if (WorkshopGuidanceMode.IsGuided || resultLocked ||
             session.CurrentProcess != WorkshopProcess.PatternMaking) return;
-        attemptStarted = Time.unscaledTimeAsDouble;
+        attemptStarted = WorkshopSettingsMenu.ActiveClock;
         running = true;
         checkpointUsed = false;
         awaitingDecision = false;
@@ -40,12 +40,13 @@ public sealed class UnguidedTracingAssessment : MonoBehaviour
 
     private void Update()
     {
+        if (WorkshopSettingsMenu.IsOpen) return;
         if (!running || checkpointUsed || session.CurrentProcess != WorkshopProcess.PatternMaking ||
             Elapsed < WorkshopTimedStageRules.CheckpointSeconds) return;
         checkpointUsed = true;
         if (patterns.HasTracingProgress) return;
 
-        decisionOpened = Time.unscaledTimeAsDouble;
+        decisionOpened = WorkshopSettingsMenu.ActiveClock;
         awaitingDecision = true;
         patterns.SetTracingPaused(true);
         if (WorkshopEditablePanels.Instance?.ShowTimedStage(
@@ -62,7 +63,7 @@ public sealed class UnguidedTracingAssessment : MonoBehaviour
     private void ContinueAttempt()
     {
         if (!awaitingDecision) return;
-        attemptStarted += Time.unscaledTimeAsDouble - decisionOpened;
+        attemptStarted += WorkshopSettingsMenu.ActiveClock - decisionOpened;
         awaitingDecision = false;
         patterns.SetTracingPaused(false);
     }

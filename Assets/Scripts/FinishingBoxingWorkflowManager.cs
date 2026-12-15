@@ -372,19 +372,12 @@ public sealed partial class FinishingBoxingWorkflowManager : MonoBehaviour
 
     private WorkshopSessionManager session;
     private CuttingAssessmentPanel panel;
-    private Stage stage;
 
-    private Transform finishingShoe;
     private Transform finishingShoeLeft;
     private Transform finishingShoeRight;
-    private Transform installedInsole;
-    private Transform laces;
     private Transform shoePlacementTarget;
     private Collider shoePlacementCollider;
     private Transform finishingTable;
-    private Vector3 finishingPosition;
-    private Quaternion finishingRotation;
-    private Vector3 finishingScale;
     private GameObject shoePlacementGuide;
     private PatternTray finishingTray;
     private Transform finishingTrayZone;
@@ -396,7 +389,6 @@ public sealed partial class FinishingBoxingWorkflowManager : MonoBehaviour
     private GameObject rightWorkGuide;
     private bool[] stagedPair = new bool[2];
     private bool finishingPair;
-    private WorkshopShoeSide activeFinishingSide = WorkshopShoeSide.Left;
     private float nextHandoffCheck;
 
     private Transform shoeBrush;
@@ -411,18 +403,10 @@ public sealed partial class FinishingBoxingWorkflowManager : MonoBehaviour
     private Vector3 lidClosedPosition;
     private Transform insoleContainer;
     private XRSimpleInteractable insoleDispenser;
-    private GameObject insolePlacementHighlight;
 
-    private readonly List<SurfaceSection> sections = new();
     private readonly List<Transform> pokePoints = new();
     private readonly Dictionary<Transform, GameObject> fingerCreamIndicators = new();
     private readonly HashSet<Transform> loadedFingers = new();
-    private int activeSectionIndex;
-    private Vector3 lastToolPosition;
-    private bool hasLastToolPosition;
-    private Transform looseInsole;
-    private XRGrabInteractable looseInsoleGrab;
-    private int lastShownPercent = -1;
     private bool initialized;
     private bool handoffInProgress;
     [Header("Unguided Timing (Testing)")]
@@ -475,6 +459,7 @@ public sealed partial class FinishingBoxingWorkflowManager : MonoBehaviour
 
     private void OnDisable()
     {
+        CleanUpParallelFinishing();
         StopShoeLacing();
         StopUnguidedFinishingTiming(record: false);
         StopShoeBrushSound();
@@ -495,6 +480,7 @@ public sealed partial class FinishingBoxingWorkflowManager : MonoBehaviour
 
     private void OnDestroy()
     {
+        DisposeFinishingRetryPreview();
         foreach (FinishingLeatherSlot[] slots in finishingLeather.Values)
             foreach (FinishingLeatherSlot slot in slots)
                 if (slot?.Appearance != null) Destroy(slot.Appearance);
@@ -503,8 +489,24 @@ public sealed partial class FinishingBoxingWorkflowManager : MonoBehaviour
 
     private void Update()
     {
+        if (WorkshopSettingsMenu.IsOpen) return;
+        if (CheckFinishingTimeLimit())
+        {
+            UpdateUnguidedFinishingTimer();
+            StopShoeBrushSound();
+            return;
+        }
         UpdateUnguidedFinishingTimer();
         brushSoundRequested = false;
+        if (HasParallelFinishing) TickParallelFinishing();
+        else TickActiveFinishingStage();
+
+        if (!brushSoundRequested || (!HasParallelFinishing && stage != Stage.Cleaning))
+            StopShoeBrushSound();
+    }
+
+    private void TickActiveFinishingStage()
+    {
         switch (stage)
         {
             case Stage.ReceiveShoe:
@@ -533,8 +535,6 @@ public sealed partial class FinishingBoxingWorkflowManager : MonoBehaviour
                 break;
         }
 
-        if (!brushSoundRequested || stage != Stage.Cleaning)
-            StopShoeBrushSound();
     }
 
     [ContextMenu("Start Finishing From Cleaning (Testing)")]
@@ -592,6 +592,7 @@ public sealed partial class FinishingBoxingWorkflowManager : MonoBehaviour
             BeginFinishing();
         else
         {
+            CleanUpParallelFinishing();
             StopShoeLacing();
             StopUnguidedFinishingTiming(record: false);
         }
@@ -945,8 +946,9 @@ public sealed partial class FinishingBoxingWorkflowManager : MonoBehaviour
         if (stage != Stage.AwaitStart || finishingTray == null ||
             session?.CurrentProcess != WorkshopProcess.FinishingAndBoxing)
             return;
+        CaptureFinishingRetryPoses();
         ResetFinishingAssessment();
-        finishingStartedAt = Time.unscaledTimeAsDouble;
+        finishingStartedAt = WorkshopSettingsMenu.ActiveClock;
         finishingClockRunning = true;
         finishingTray.HoldLastedShoesForDelivery(false);
         UpdateUnguidedFinishingTimer();
@@ -999,7 +1001,8 @@ public sealed partial class FinishingBoxingWorkflowManager : MonoBehaviour
         }
         if (!finishingTimerLabel.gameObject.activeSelf)
             finishingTimerLabel.gameObject.SetActive(true);
-        int elapsed = (int)(Time.unscaledTimeAsDouble - finishingStartedAt);
+        double timerTime = finishingCheckpointOpen ? finishingCheckpointOpenedAt : WorkshopSettingsMenu.ActiveClock;
+        int elapsed = (int)(timerTime - finishingStartedAt);
         if (elapsed != lastFinishingClockSecond)
         {
             lastFinishingClockSecond = elapsed;
@@ -1016,7 +1019,7 @@ public sealed partial class FinishingBoxingWorkflowManager : MonoBehaviour
     {
         if (finishingClockRunning && record)
         {
-            double elapsed = Time.unscaledTimeAsDouble - finishingStartedAt;
+            double elapsed = WorkshopSettingsMenu.ActiveClock - finishingStartedAt;
             session?.RecordEvent("FinishingTimerStopped", $"Manual start to lid close: {elapsed:0.0}s.");
         }
         finishingClockRunning = false;
@@ -1080,12 +1083,15 @@ public sealed partial class FinishingBoxingWorkflowManager : MonoBehaviour
                 horizontal.sqrMagnitude > wrong.sqrMagnitude) continue;
             Transform work = right ? finishingShoeRight : finishingShoeLeft;
             CaptureHandoffLeather(item.transform);
+            if (!WorkshopGuidanceMode.IsGuided) retryLastedInputs[index] = item.GetComponent<WorkshopTrayAccessory>();
             item.gameObject.SetActive(false);
             StageFinishingShoe(work, target);
             if (guide != null) guide.SetActive(false);
             stagedPair[index] = true;
         }
-        if (stagedPair[0] && stagedPair[1]) BeginStagedFinishingShoe(WorkshopShoeSide.Left);
+        if (!stagedPair[0] || !stagedPair[1]) return;
+        if (WorkshopGuidanceMode.IsGuided) BeginStagedFinishingShoe(WorkshopShoeSide.Left);
+        else BeginParallelFinishing();
     }
 
     private void StageFinishingShoe(Transform work, Transform target)
@@ -1230,7 +1236,7 @@ public sealed partial class FinishingBoxingWorkflowManager : MonoBehaviour
         Bounds sectionBounds = GetRendererBounds(section.Renderers);
         Bounds toolBounds = GetRendererBounds(shoeBrush.GetComponentsInChildren<Renderer>(true));
         sectionBounds.Expand(0.035f);
-        if (!sectionBounds.Intersects(toolBounds))
+        if (!sectionBounds.Intersects(toolBounds) || !OwnsFinishingContact(toolBounds.center, Stage.Cleaning))
         {
             hasLastToolPosition = false;
             return;
@@ -1243,6 +1249,7 @@ public sealed partial class FinishingBoxingWorkflowManager : MonoBehaviour
         if (movement < minimumRubMovement || movement > maximumRubMovement)
             return;
 
+        FocusFinishingLane();
         UpdateShoeBrushSound(toolPosition, movement);
         section.CleanProgress = Mathf.Clamp01(section.CleanProgress + movement / cleaningDistanceRequired);
         ApplySectionAppearance(section, section.CleanProgress, false);
@@ -1283,7 +1290,7 @@ public sealed partial class FinishingBoxingWorkflowManager : MonoBehaviour
         shoeBrushAudio.clip = shoeBrushSound;
         float speed = movement / Mathf.Max(Time.deltaTime, 0.001f);
         float intensity = Mathf.InverseLerp(0.05f, 0.8f, speed);
-        shoeBrushAudio.volume = shoeBrushSoundVolume * Mathf.Lerp(0.3f, 1f, intensity);
+        WorkshopSettingsMenu.SetLoopVolume(shoeBrushAudio, shoeBrushSoundVolume * Mathf.Lerp(0.3f, 1f, intensity));
         shoeBrushAudio.pitch = Mathf.Lerp(0.88f, 1.12f, intensity);
         if (!shoeBrushAudio.isPlaying)
             shoeBrushAudio.Play();
@@ -1383,9 +1390,11 @@ public sealed partial class FinishingBoxingWorkflowManager : MonoBehaviour
                 continue;
             }
 
-            if (!loadedFingers.Contains(point) || !targetBounds.Contains(point.position))
+            if (!loadedFingers.Contains(point) || !targetBounds.Contains(point.position) ||
+                !OwnsFinishingContact(point.position, Stage.ApplyCream))
                 continue;
 
+            FocusFinishingLane();
             DepositCream(point, sections[activeSectionIndex]);
             stage = Stage.BuffPolish;
             if (wipingArrow != null)
@@ -1410,7 +1419,7 @@ public sealed partial class FinishingBoxingWorkflowManager : MonoBehaviour
         Bounds sectionBounds = GetRendererBounds(section.Renderers);
         Bounds clothBounds = GetRendererBounds(wipingCloth.GetComponentsInChildren<Renderer>(true));
         sectionBounds.Expand(0.035f);
-        if (!sectionBounds.Intersects(clothBounds))
+        if (!sectionBounds.Intersects(clothBounds) || !OwnsFinishingContact(clothBounds.center, Stage.BuffPolish))
         {
             hasLastToolPosition = false;
             return;
@@ -1423,6 +1432,7 @@ public sealed partial class FinishingBoxingWorkflowManager : MonoBehaviour
         if (movement < minimumRubMovement || movement > maximumRubMovement)
             return;
 
+        FocusFinishingLane();
         section.PolishProgress = Mathf.Clamp01(section.PolishProgress + movement / polishingDistanceRequired);
         ApplySectionAppearance(section, section.PolishProgress, true);
         FadeCreamPatch(section, section.PolishProgress);
@@ -1493,23 +1503,32 @@ public sealed partial class FinishingBoxingWorkflowManager : MonoBehaviour
 
     private void OnInsoleContainerSelected(SelectEnterEventArgs args)
     {
-        if (stage != Stage.DispenseInsole && stage != Stage.AttachInsole)
-            return;
-        if (looseInsole != null)
-            return;
-        GuidedToolCue.Hide();
-        StartCoroutine(DispenseInsoleToHand(args.interactorObject));
+        var target = FindSupplyLane(args.interactorObject, CanTakeInsole);
+        if (target == null) return;
+        WithFinishingLane(target, () =>
+        {
+            FocusFinishingLane();
+            GuidedToolCue.Hide();
+            lane.DispensingInsole = true;
+            StartCoroutine(DispenseInsoleToHand(args.interactorObject, lane));
+        });
     }
 
-    private IEnumerator DispenseInsoleToHand(IXRSelectInteractor interactor)
+    private IEnumerator DispenseInsoleToHand(IXRSelectInteractor interactor, FinishingLane owner)
     {
-        if (installedInsole == null || interactor == null)
-            yield break;
-
         XRInteractionManager manager = insoleDispenser.interactionManager;
-        manager?.SelectExit(interactor, insoleDispenser);
+        if (interactor != null) manager?.SelectExit(interactor, insoleDispenser);
         yield return null;
+        while (FinishingCheckpointOpen || WorkshopSettingsMenu.IsOpen) yield return null;
+        owner.DispensingInsole = false;
+        if (!isActiveAndEnabled || !IsCurrentFinishingLane(owner) ||
+            owner.InstalledInsole == null || interactor == null ||
+            (owner.Stage != Stage.DispenseInsole && owner.Stage != Stage.AttachInsole)) yield break;
+        WithFinishingLane(owner, () => DispenseInsoleNow(interactor, manager));
+    }
 
+    private void DispenseInsoleNow(IXRSelectInteractor interactor, XRInteractionManager manager)
+    {
         // Clone it under the same scaled shoe parent first, then detach while
         // preserving its world transform. Instantiating it directly at the
         // scene root incorrectly applies its very large authored local scale.
@@ -1531,8 +1550,14 @@ public sealed partial class FinishingBoxingWorkflowManager : MonoBehaviour
 
     private void UpdateInsoleAttachment()
     {
-        if (looseInsole == null || installedInsole == null || IsHeld(looseInsole))
-            return;
+        if (looseInsole == null || installedInsole == null) return;
+        bool held = IsHeld(looseInsole);
+        if (InParallelLane)
+        {
+            if (held && !lane.HintHeldInsole) FocusFinishingLane();
+            lane.HintHeldInsole = held;
+        }
+        if (held) return;
 
         Bounds looseBounds = GetRendererBounds(looseInsole.GetComponentsInChildren<Renderer>(true));
         Renderer[] targetRenderers = insolePlacementHighlight != null
@@ -1541,10 +1566,17 @@ public sealed partial class FinishingBoxingWorkflowManager : MonoBehaviour
         Bounds targetBounds = GetRendererBounds(targetRenderers);
         Bounds forgivingTarget = targetBounds;
         forgivingTarget.Expand(0.10f);
+        if (InParallelLane && OtherFinishingLane().InstalledInsole != null)
+        {
+            Bounds otherBounds = GetRendererBounds(OtherFinishingLane().InstalledInsole.GetComponentsInChildren<Renderer>(true));
+            if ((looseBounds.center - otherBounds.center).sqrMagnitude <
+                (looseBounds.center - targetBounds.center).sqrMagnitude) return;
+        }
         if (!forgivingTarget.Intersects(looseBounds) &&
             Vector3.Distance(looseBounds.center, targetBounds.center) > Mathf.Max(insolePlacementTolerance, 0.22f))
             return;
 
+        FocusFinishingLane();
         Destroy(looseInsole.gameObject);
         looseInsole = null;
         looseInsoleGrab = null;
@@ -1560,6 +1592,7 @@ public sealed partial class FinishingBoxingWorkflowManager : MonoBehaviour
     private void CompleteCurrentFinishingShoe()
     {
         stage = Stage.InsoleComplete;
+        if (InParallelLane) return; // The station unlocks Boxing only after both have finished.
         if (finishingPair)
         {
             if (activeFinishingSide == WorkshopShoeSide.Left)
@@ -1854,6 +1887,7 @@ public sealed partial class FinishingBoxingWorkflowManager : MonoBehaviour
 
     private void Show(string title, string status, string instruction)
     {
+        if (InParallelLane && lane != parallelFocus) return;
         panel ??= FindFirstObjectByType<CuttingAssessmentPanel>(FindObjectsInactive.Include)
             ?? CuttingAssessmentPanel.Create();
         panel?.ShowHandoff(title, status, instruction);

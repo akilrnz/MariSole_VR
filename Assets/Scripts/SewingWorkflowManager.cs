@@ -139,6 +139,7 @@ public sealed partial class SewingWorkflowManager : MonoBehaviour
 
     private void Update()
     {
+        if (WorkshopSettingsMenu.IsOpen) return;
         if (!IsStitchingProcessActive)
         {
             machineController?.SetOperating(false);
@@ -245,6 +246,7 @@ public sealed partial class SewingWorkflowManager : MonoBehaviour
 
     private void LateUpdate()
     {
+        if (WorkshopSettingsMenu.IsOpen) return;
         if (constrainWorkpieceToMatte && upper != null && upperGrab != null &&
             upperGrab.isSelected && (stage == Stage.SewingLeft || stage == Stage.SewingRight || stage == Stage.SewingVertical))
         {
@@ -2128,7 +2130,7 @@ public sealed class SewingMachineController : MonoBehaviour
         audioSource.playOnAwake = false;
         audioSource.loop = true;
         audioSource.spatialBlend = 0.55f;
-        audioSource.volume = 0.38f;
+        WorkshopSettingsMenu.SetLoopVolume(audioSource, 0.38f);
         audioSource.minDistance = 0.4f;
         audioSource.maxDistance = 8f;
         audioSource.dopplerLevel = 0f;
@@ -2163,7 +2165,7 @@ public sealed class SewingMachineController : MonoBehaviour
     public void PlayAcceptedStitchSound()
     {
         if (stitchFeedbackSource != null && acceptedStitchClip != null)
-            stitchFeedbackSource.PlayOneShot(acceptedStitchClip);
+            stitchFeedbackSource.PlayOneShot(acceptedStitchClip, WorkshopSettingsMenu.EffectGain);
     }
     public void Shutdown() { SetOperating(false); if (stitchFeedbackSource != null) stitchFeedbackSource.Stop(); triggerAction?.Disable(); triggerAction?.Dispose(); triggerAction = null; }
     private void OnDestroy() => Shutdown();

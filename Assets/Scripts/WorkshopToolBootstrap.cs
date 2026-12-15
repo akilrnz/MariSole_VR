@@ -87,19 +87,21 @@ public static class WorkshopToolBootstrap
             if (table == null || (table.name != "LastingTable2" && table.name != "LastingTable (2)"))
                 continue;
             Transform surface = table.Find("Object_4");
-            if (surface == null || !surface.TryGetComponent(out MeshCollider original) ||
-                !TryGetLocalRendererBounds(surface, out Bounds meshBounds))
+            if (surface == null || !TryGetLocalRendererBounds(surface, out Bounds meshBounds))
                 continue;
+            surface.TryGetComponent(out MeshCollider original);
 
             Vector3 scale = surface.lossyScale;
             float yScale = Mathf.Max(0.001f, Mathf.Abs(scale.y));
             float thickness = 0.04f / yScale;
-            var top = surface.GetComponent<BoxCollider>() ?? surface.gameObject.AddComponent<BoxCollider>();
+            // GetComponent can return a Unity null object that CLR's ?? does not catch.
+            if (!surface.TryGetComponent(out BoxCollider top) || top == null)
+                top = surface.gameObject.AddComponent<BoxCollider>();
             top.center = new Vector3(meshBounds.center.x, meshBounds.max.y - thickness / 2f, meshBounds.center.z);
             top.size = new Vector3(meshBounds.size.x, thickness, meshBounds.size.z);
             top.isTrigger = false;
             top.enabled = true;
-            original.enabled = false;
+            if (original != null) original.enabled = false;
 
             // Keep the tabletop solid for tools while letting the locomotion
             // capsule reach past the overhang to the narrower cabinet body.
@@ -118,7 +120,8 @@ public static class WorkshopToolBootstrap
                 body = new GameObject(bodyName).transform;
                 body.SetParent(surface, false);
             }
-            var cabinet = body.GetComponent<BoxCollider>() ?? body.gameObject.AddComponent<BoxCollider>();
+            if (!body.TryGetComponent(out BoxCollider cabinet) || cabinet == null)
+                cabinet = body.gameObject.AddComponent<BoxCollider>();
             cabinet.center = new Vector3(meshBounds.center.x, meshBounds.min.y + bodyHeight / 2f, meshBounds.center.z);
             cabinet.size = new Vector3(
                 Mathf.Max(meshBounds.size.x * 0.5f, meshBounds.size.x - 0.24f / Mathf.Max(0.001f, Mathf.Abs(scale.x))),
@@ -1236,7 +1239,7 @@ public sealed class WorkshopHammerController : MonoBehaviour
         if (impactAudio == null || impactAudio.clip == null)
             return;
         impactAudio.pitch = Mathf.Clamp(pitch, 0.7f, 1.2f);
-        impactAudio.PlayOneShot(impactAudio.clip);
+        impactAudio.PlayOneShot(impactAudio.clip, WorkshopSettingsMenu.EffectGain);
     }
 
     private void Subscribe()

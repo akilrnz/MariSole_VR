@@ -97,6 +97,8 @@ public class WorkshopSessionManager : MonoBehaviour
         }
 
         Instance = this;
+        if (GetComponent<WorkshopSettingsMenu>() == null)
+            gameObject.AddComponent<WorkshopSettingsMenu>();
         eventLogger = GetComponent<WorkshopEventLogger>();
         assessmentTracker = GetComponent<WorkshopAssessmentTracker>();
         if (assessmentTracker == null)
@@ -1023,6 +1025,7 @@ public sealed partial class LastingWorkflowManager : MonoBehaviour
 
     private void Update()
     {
+        if (WorkshopSettingsMenu.IsOpen) return;
 #if UNITY_EDITOR
         if (UnityEngine.InputSystem.Keyboard.current?.f8Key.wasPressedThisFrame == true)
             StartAtNailRemovalForTesting();
@@ -1097,6 +1100,7 @@ public sealed partial class LastingWorkflowManager : MonoBehaviour
 
     private void LateUpdate()
     {
+        if (WorkshopSettingsMenu.IsOpen) return;
         // Apply the constrained heel drag after XRI has updated the grabbed
         // transform, so the whole shoe cannot visually follow the controller.
         if (stage == Stage.PullingHeelPart && !heelPullAnimating)
@@ -1939,7 +1943,7 @@ public sealed partial class LastingWorkflowManager : MonoBehaviour
         waitingForStretchRelease = true;
         completed.Unstretched.gameObject.SetActive(false);
         completed.Finished.gameObject.SetActive(true);
-        AudioSource.PlayClipAtPoint(
+        WorkshopSettingsMenu.PlayEffect(
             WorkshopProceduralSfx.LeatherStretch,
             completed.Finished.position,
             0.38f);
@@ -2263,7 +2267,7 @@ public sealed partial class LastingWorkflowManager : MonoBehaviour
             dryingTickSource.spatialBlend = 1f;
             dryingTickSource.minDistance = 0.25f;
             dryingTickSource.maxDistance = 4f;
-            dryingTickSource.volume = 0.32f;
+            WorkshopSettingsMenu.SetLoopVolume(dryingTickSource, 0.32f);
         }
         dryingTickSource.transform.position = position;
         dryingTickSource.clip = WorkshopProceduralSfx.ClockTick;
@@ -2289,7 +2293,7 @@ public sealed partial class LastingWorkflowManager : MonoBehaviour
         stage = Stage.DryingComplete;
         if (dryingTickSource != null)
             dryingTickSource.Stop();
-        AudioSource.PlayClipAtPoint(
+        WorkshopSettingsMenu.PlayEffect(
             WorkshopProceduralSfx.Completion,
             dryingZone != null ? dryingZone.position : lastingLeft.position,
             0.48f);
@@ -2448,7 +2452,7 @@ public sealed partial class LastingWorkflowManager : MonoBehaviour
             return;
 
         SetNailVisualVisible(targetNail, false);
-        AudioSource.PlayClipAtPoint(
+        WorkshopSettingsMenu.PlayEffect(
             WorkshopProceduralSfx.NailPull,
             targetNail.position,
             0.42f);
@@ -2746,7 +2750,7 @@ public sealed partial class LastingWorkflowManager : MonoBehaviour
         pullGrab.selectExited.RemoveListener(OnWholeShoePullReleased);
         pullGrab.enabled = false;
         session?.RecordEvent("LastingWholeShoePullComplete", "Manual whole-shoe pull reached the removal threshold.");
-        AudioSource.PlayClipAtPoint(WorkshopProceduralSfx.LeatherPull, pullRoot.position, 0.48f);
+        WorkshopSettingsMenu.PlayEffect(WorkshopProceduralSfx.LeatherPull, pullRoot.position, 0.48f);
         FinishPullRemoval();
         if (releasedAtOutsoleZone) SnapRemovedUpperToOutsoleZone();
     }

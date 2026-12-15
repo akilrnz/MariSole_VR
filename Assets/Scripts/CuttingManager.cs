@@ -121,7 +121,7 @@ public sealed class CuttingManager : MonoBehaviour
         ? unguidedBladeStripTolerance
         : Mathf.Max(bladeStripTolerance, unguidedBladeStripTolerance);
     private float TimedElapsed => timedAttemptRunning
-        ? (float)((timedCheckpointOpen ? timedCheckpointOpened : Time.unscaledTimeAsDouble) - timedAttemptStarted)
+        ? (float)((timedCheckpointOpen ? timedCheckpointOpened : WorkshopSettingsMenu.ActiveClock) - timedAttemptStarted)
         : 0f;
 
     public CuttingAssessmentResult LatestResult => latestResult;
@@ -185,6 +185,7 @@ public sealed class CuttingManager : MonoBehaviour
 
     private void LateUpdate()
     {
+        if (WorkshopSettingsMenu.IsOpen) return;
         if (redDash >= 0 && Time.unscaledTime >= redDashUntil)
             ClearDashFlash();
         if (!cuttingActive || awaitingDecision || timedCheckpointOpen)
@@ -899,7 +900,7 @@ public sealed class CuttingManager : MonoBehaviour
 
         cuttingAudio.transform.position = lastSnipPosition;
         cuttingAudio.pitch = UnityEngine.Random.Range(0.94f, 1.06f);
-        cuttingAudio.PlayOneShot(cuttingSound, cuttingSoundVolume);
+        cuttingAudio.PlayOneShot(cuttingSound, cuttingSoundVolume * WorkshopSettingsMenu.EffectGain);
         nextCutSoundTime = Time.unscaledTime + cuttingSoundInterval;
     }
 
@@ -955,7 +956,7 @@ public sealed class CuttingManager : MonoBehaviour
 
     private void StartTimedAttempt()
     {
-        timedAttemptStarted = Time.unscaledTimeAsDouble;
+        timedAttemptStarted = WorkshopSettingsMenu.ActiveClock;
         timedAttemptRunning = true;
         timedCheckpointUsed = timedCheckpointOpen = false;
     }
@@ -967,7 +968,7 @@ public sealed class CuttingManager : MonoBehaviour
         timedCheckpointUsed = true;
         if (sampleCount > 0) return false;
 
-        timedCheckpointOpened = Time.unscaledTimeAsDouble;
+        timedCheckpointOpened = WorkshopSettingsMenu.ActiveClock;
         timedCheckpointOpen = true;
         ClearDashFlash();
         ResetSamplingState();
@@ -986,7 +987,7 @@ public sealed class CuttingManager : MonoBehaviour
     private void ContinueTimedCutting()
     {
         if (!timedCheckpointOpen) return;
-        timedAttemptStarted += Time.unscaledTimeAsDouble - timedCheckpointOpened;
+        timedAttemptStarted += WorkshopSettingsMenu.ActiveClock - timedCheckpointOpened;
         timedCheckpointOpen = false;
     }
 

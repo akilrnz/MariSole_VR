@@ -245,7 +245,7 @@ public sealed partial class LastingWorkflowManager
             return;
         point.Unstretched.gameObject.SetActive(false);
         point.Finished.gameObject.SetActive(true);
-        AudioSource.PlayClipAtPoint(WorkshopProceduralSfx.LeatherStretch, point.Finished.position, 0.38f);
+        WorkshopSettingsMenu.PlayEffect(WorkshopProceduralSfx.LeatherStretch, point.Finished.position, 0.38f);
         lastingPlier?.SendHapticImpulse(0.72f, 0.13f);
         session?.RecordEvent("LastingPointStretched", $"{prep.Mount.Side} StretchPoint{point.Index} completed.");
         if (prep.CanNail)

@@ -62,6 +62,7 @@ public class LeatherRespawn : MonoBehaviour
 
     private void Update()
     {
+        if (WorkshopSettingsMenu.IsOpen) return;
         if (!waitingForRespawn || isHeld || isPlaced || isConfirmed)
             return;
 

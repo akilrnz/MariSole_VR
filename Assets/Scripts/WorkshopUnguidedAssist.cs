@@ -43,6 +43,8 @@ public sealed class WorkshopUnguidedAssist : MonoBehaviour
     private Transform highlightedTarget;
     private bool pairLastingContext;
     private Transform pairLastingTarget;
+    private string pairFinishingSide;
+    private Transform pairFinishingTarget;
     private GameObject toolHint;
     private GameObject rejectionMarker;
     private readonly Dictionary<Renderer, Material[]> rejectedMeshMaterials = new();
@@ -53,6 +55,7 @@ public sealed class WorkshopUnguidedAssist : MonoBehaviour
     private float hintUntil, errorUntil, nextScan;
 
     public string HintText { get; private set; }
+    internal string HintSideLabel => pairFinishingSide;
     public bool CanAsk => session != null && session.CurrentProcess > WorkshopProcess.ShoeSelection &&
         session.CurrentProcess < WorkshopProcess.Completed &&
         (!hintCounts.TryGetValue(StepKey, out int count) || count < 2);
@@ -94,6 +97,27 @@ public sealed class WorkshopUnguidedAssist : MonoBehaviour
     }
 
     public static void Context(string title) => Current?.UpdateContext(title);
+
+    internal static void PairFinishingHint(string key, string side, string hint, Transform target)
+    {
+        if (Current is not WorkshopUnguidedAssist assist) return;
+        if (key == null)
+        {
+            if (assist.pairFinishingSide == null) return;
+            assist.pairFinishingSide = null;
+            assist.pairFinishingTarget = null;
+            assist.step = null;
+            assist.clue = null;
+            assist.suggestedObject = null;
+            assist.ClearHint();
+            return;
+        }
+        if (assist.step != key || assist.pairFinishingTarget != target) assist.ClearHint();
+        assist.pairFinishingSide = side;
+        assist.pairFinishingTarget = target;
+        assist.step = key;
+        assist.clue = hint;
+    }
 
     internal static void PairLastingHint(string key, string hint, Transform target)
     {
@@ -223,6 +247,8 @@ public sealed class WorkshopUnguidedAssist : MonoBehaviour
         process = next;
         pairLastingContext = false;
         pairLastingTarget = null;
+        pairFinishingSide = null;
+        pairFinishingTarget = null;
         step = null;
         clue = null;
         ClearHint();
@@ -397,7 +423,7 @@ public sealed class WorkshopUnguidedAssist : MonoBehaviour
         errorSource.playOnAwake = false;
         errorSource.spatialBlend = 0f;
         errorClip ??= CreateErrorSound();
-        errorSource.PlayOneShot(errorClip, 0.45f);
+        errorSource.PlayOneShot(errorClip, 0.45f * WorkshopSettingsMenu.EffectGain);
         WorkshopEditablePanels.Instance?.ShowToast("Placement not accepted");
         session.RecordEvent("UnguidedPlacementRejected", "Released item was rejected.");
     }
@@ -423,23 +449,28 @@ public sealed class WorkshopUnguidedAssist : MonoBehaviour
         hintCounts.TryGetValue(StepKey, out int currentCount);
         if (currentCount == 0)
         {
-            HintText = clue ?? "Look at the tools and work surface for the current stage.";
+            HintText = LabelFinishingHint(clue ?? "Look at the tools and work surface for the current stage.");
         }
         else
         {
             if (!RevealCurrentTarget())
             {
-                HintText = (clue ?? "Check the current workpiece.") + " The task has no placement target to highlight right now.";
+                HintText = LabelFinishingHint((clue ?? "Check the current workpiece.") +
+                    " The task has no placement target to highlight right now.");
                 return;
             }
-            HintText = "Look for the highlighted target. It will fade in a few seconds.";
+            HintText = LabelFinishingHint("Look for the highlighted target. It will fade in a few seconds.");
         }
         hintCounts[StepKey] = currentCount + 1;
         session.RecordEvent("UnguidedHintUsed", currentCount == 0 ? "Clue requested." : "Temporary target highlight requested.");
     }
 
+    private string LabelFinishingHint(string message) =>
+        pairFinishingSide == null ? message : $"{pairFinishingSide} shoe: {message}";
+
     private bool RevealCurrentTarget()
     {
+        if (pairFinishingSide != null) return RevealFinishingTarget();
         if (pairLastingContext)
             return RevealHintObject(pairLastingTarget);
 
@@ -458,6 +489,23 @@ public sealed class WorkshopUnguidedAssist : MonoBehaviour
             return true;
         }
         return RevealHintObject(suggestedObject);
+    }
+
+    private bool RevealFinishingTarget()
+    {
+        Transform target = pairFinishingTarget;
+        if (target == null || !target.gameObject.activeInHierarchy) return false;
+        foreach (Guide guide in guides.Values)
+            if (guide.VisualRoot == target && guide.Requested && guide.Process == process &&
+                guide.Renderer != null && guide.Renderer.enabled && guide.Renderer.gameObject.activeInHierarchy)
+            {
+                // Reveal this shoe's exact authored guide, including its lace color.
+                // Do not borrow the last registered guide from the other shoe.
+                highlightedTarget = target;
+                hintUntil = Time.unscaledTime + 4f;
+                return true;
+            }
+        return RevealHintObject(target);
     }
 
     private bool RevealHintObject(Transform target)
@@ -484,7 +532,7 @@ public sealed class WorkshopUnguidedAssist : MonoBehaviour
 
     private void UpdateContext(string title)
     {
-        if (pairLastingContext || string.IsNullOrWhiteSpace(title)) return;
+        if (pairLastingContext || pairFinishingSide != null || string.IsNullOrWhiteSpace(title)) return;
         string upper = title.ToUpperInvariant();
         if (upper.Contains("NOT YET") || upper.Contains("INCOMPLETE") || upper.StartsWith("ALIGN ") ||
             upper.Contains("WRONG") || upper.Contains("OUTSIDE") || upper.Contains("ERROR")) return;

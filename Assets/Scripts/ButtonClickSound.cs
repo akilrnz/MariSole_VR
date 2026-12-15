@@ -77,7 +77,7 @@ public sealed class ButtonClickSound : MonoBehaviour
     private void PlayClick()
     {
         if (clickClip != null)
-            audioSource.PlayOneShot(clickClip);
+            audioSource.PlayOneShot(clickClip, WorkshopSettingsMenu.EffectGain);
     }
 
     public static void Play()

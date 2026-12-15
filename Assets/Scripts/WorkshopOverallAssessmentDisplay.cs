@@ -94,8 +94,10 @@ public sealed class WorkshopOverallAssessmentDisplay : MonoBehaviour
                 if (row.value != null)
                     row.value.text = measured ? $"{result.finalScore:0.#}%" : completed ? "Not scored" : "Incomplete";
                 if (row.deductions != null)
-                    row.deductions.text = result?.skipped == true ? "Skipped (assisted)" :
-                        result?.usesTimedStageRules == true && result.retryCount > 0 ? "Retry: 50% maximum" :
+                    row.deductions.text = result?.skipped == true
+                        ? row.process == WorkshopProcess.FinishingAndBoxing ? "Skipped" : "Skipped (assisted)" :
+                        result?.usesTimedStageRules == true && result.retryCount > 0
+                        ? row.process == WorkshopProcess.FinishingAndBoxing ? "Retry: best kept" : "Retry: 50% maximum" :
                         result != null && (result.retryPenalty > 0f || result.rulePenalty > 0f)
                         ? $"Retry -{result.retryPenalty:0}  /  Rules -{result.rulePenalty:0}" : string.Empty;
                 if (row.progressFill != null)
@@ -240,7 +242,7 @@ public sealed class WorkshopOverallAssessmentDisplay : MonoBehaviour
         return pivot;
     }
 
-    private static void CopyMeshes(Transform source, Transform copy, MaterialPropertyBlock block)
+    internal static void CopyMeshes(Transform source, Transform copy, MaterialPropertyBlock block)
     {
         if (source.TryGetComponent(out MeshFilter mesh) && mesh.sharedMesh != null &&
             source.TryGetComponent(out MeshRenderer original) && original.enabled)

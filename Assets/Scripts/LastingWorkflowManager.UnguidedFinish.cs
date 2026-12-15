@@ -89,7 +89,7 @@ public sealed partial class LastingWorkflowManager
         clawOwner = null;
         owner.Nails.Remove(removed);
         SetNailVisualVisible(removed, false);
-        AudioSource.PlayClipAtPoint(WorkshopProceduralSfx.NailPull, removed.position, 0.42f);
+        WorkshopSettingsMenu.PlayEffect(WorkshopProceduralSfx.NailPull, removed.position, 0.42f);
         hammer.SendHapticImpulse(0.5f, 0.07f);
         session?.RecordEvent("LastingNailRemoved", $"{owner.Side}: {owner.Nails.Count} nails remaining.");
         if (owner.Nails.Count == 0)
@@ -268,7 +268,7 @@ public sealed partial class LastingWorkflowManager
         finish.Grab.selectMode = InteractableSelectMode.Single;
         finish.Grab.selectExited.AddListener(finish.Released);
         finish.Step = PairFinishStep.Dock;
-        AudioSource.PlayClipAtPoint(WorkshopProceduralSfx.LeatherPull, center, 0.48f);
+        WorkshopSettingsMenu.PlayEffect(WorkshopProceduralSfx.LeatherPull, center, 0.48f);
         session?.RecordEvent("LastingUpperRemovedFromLast", $"{finish.Side} upper removed and unbent.");
     }
 

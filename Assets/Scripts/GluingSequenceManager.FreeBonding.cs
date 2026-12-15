@@ -92,12 +92,12 @@ public sealed partial class GluingSequenceManager
     private static readonly Color FreeGuideGreen = new(0.28f, 1f, 0.43f);
 
     private float FreeElapsed => (float)((freeCheckpointOpen ?
-        freeDecisionOpened : Time.unscaledTimeAsDouble) - freeAttemptStarted);
+        freeDecisionOpened : WorkshopSettingsMenu.ActiveClock) - freeAttemptStarted);
 
     private void StartFreeBondingAttempt()
     {
         freeAttemptVersion++;
-        freeAttemptStarted = Time.unscaledTimeAsDouble;
+        freeAttemptStarted = WorkshopSettingsMenu.ActiveClock;
         freeTimerRunning = true;
         freeCheckpointUsed = freeCheckpointOpen = false;
         freeWrongJoins = freeValidJoins = 0;
@@ -107,6 +107,7 @@ public sealed partial class GluingSequenceManager
 
     private void Update()
     {
+        if (WorkshopSettingsMenu.IsOpen) return;
         if (!freeBonding || !freeTimerRunning || freeCheckpointUsed ||
             FreeElapsed < WorkshopTimedStageRules.CheckpointSeconds)
             return;
@@ -114,7 +115,7 @@ public sealed partial class GluingSequenceManager
         if (freeHasGlueProgress || freeValidJoins > 0)
             return;
 
-        freeDecisionOpened = Time.unscaledTimeAsDouble;
+        freeDecisionOpened = WorkshopSettingsMenu.ActiveClock;
         freeCheckpointOpen = true;
         PauseFreeGlue(true);
         bool shown = freeImprovementUsed
@@ -150,7 +151,7 @@ public sealed partial class GluingSequenceManager
     {
         if (!freeCheckpointOpen)
             return;
-        freeAttemptStarted += Time.unscaledTimeAsDouble - freeDecisionOpened;
+        freeAttemptStarted += WorkshopSettingsMenu.ActiveClock - freeDecisionOpened;
         freeCheckpointOpen = false;
         PauseFreeGlue(false);
     }

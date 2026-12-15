@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.XR.Interaction.Toolkit;
 using UnityEngine.XR.Interaction.Toolkit.Interactables;
@@ -111,6 +112,11 @@ public sealed class BoxingWorkflowManager : MonoBehaviour
     private bool placingRightShoe;
     private bool lidWasGrabbed;
     private bool overallAssessmentOpened;
+    private FinishingBoxingWorkflowManager finishingController;
+    private List<FinishingBoxingWorkflowManager.FinishingRetryPose> boxingRetryPoses;
+    private bool AssessmentPaused => WorkshopSettingsMenu.IsOpen ||
+        (finishingController != null && finishingController.FinishingCheckpointOpen);
+    internal bool CanResetBoxingAttempt => boxingRetryPoses != null;
 
     public void Begin(
         WorkshopSessionManager owner,
@@ -130,6 +136,13 @@ public sealed class BoxingWorkflowManager : MonoBehaviour
         if (!ValidateSetup())
             return;
 
+        finishingController = GetComponent<FinishingBoxingWorkflowManager>();
+        if (!WorkshopGuidanceMode.IsGuided && boxingRetryPoses == null)
+        {
+            boxingRetryPoses = new List<FinishingBoxingWorkflowManager.FinishingRetryPose>();
+            foreach (Transform item in new[] { shoeBox, boxLid, tissueRoot, tissueBottom, tissueSide, tissueTop, tissuePickup })
+                if (item != null) boxingRetryPoses.Add(new FinishingBoxingWorkflowManager.FinishingRetryPose(item));
+        }
         started = true;
         tissueRoot.gameObject.SetActive(false);
         lidClosedLocalPosition = boxLid.localPosition;
@@ -149,6 +162,7 @@ public sealed class BoxingWorkflowManager : MonoBehaviour
 
     private void Update()
     {
+        if (AssessmentPaused) return;
         switch (stage)
         {
             case Stage.ParkShoes:
@@ -319,6 +333,7 @@ public sealed class BoxingWorkflowManager : MonoBehaviour
     private IEnumerator AcceptBoxAfterRelease()
     {
         yield return null;
+        while (AssessmentPaused) yield return null;
         if (stage != Stage.MoveBox || boxGrab.isSelected)
             yield break;
         if (Vector3.Distance(shoeBox.position, boxTargetPosition) > 0.24f)
@@ -428,6 +443,7 @@ public sealed class BoxingWorkflowManager : MonoBehaviour
     private IEnumerator AfterRelease(Stage expectedStage, Transform item, Action tryAccept)
     {
         yield return null;
+        while (AssessmentPaused) yield return null;
         if (stage == expectedStage && item != null && !IsHeld(item))
             tryAccept();
     }
@@ -665,7 +681,7 @@ public sealed class BoxingWorkflowManager : MonoBehaviour
 
     private void RequestTissueFold()
     {
-        if (stage != Stage.FoldTissue) return;
+        if (stage != Stage.FoldTissue || AssessmentPaused) return;
         stage = Stage.FoldingTissue;
         SetHighlight(tissueTopHighlight, false);
         SetHighlight(tissueGripCue, false);
@@ -683,12 +699,15 @@ public sealed class BoxingWorkflowManager : MonoBehaviour
         yield return null; // Let XRI finish the select event before disabling the handle.
         tissueTopGrab.selectEntered.RemoveListener(OnTissueTopGrabbed);
         tissueDragHandle.gameObject.SetActive(false);
-        for (float elapsed = 0f; elapsed < TissueCloseDuration; elapsed += Time.deltaTime)
+        for (float elapsed = 0f; elapsed < TissueCloseDuration;)
         {
+            if (AssessmentPaused) { yield return null; continue; }
             float eased = Mathf.SmoothStep(0f, 1f, elapsed / TissueCloseDuration);
             ApplyTissueFold(eased);
+            elapsed += Time.deltaTime;
             yield return null;
         }
+        while (AssessmentPaused) yield return null;
         ApplyTissueFold(1f);
         SetHighlight(tissueFoldTarget, false);
         session?.RecordEvent("BoxingTissueFolded", "The paper cover reached its final folded position.");
@@ -746,7 +765,7 @@ public sealed class BoxingWorkflowManager : MonoBehaviour
         stage = Stage.Complete;
         session?.RecordEvent("BoxingLidClosed", "The lid snapped onto the box.");
         FinishingBoxingWorkflowManager finishing = GetComponent<FinishingBoxingWorkflowManager>();
-        if (finishing != null && finishing.ShowUnguidedFinishingAssessment(FinishAndShowOverall)) return;
+        if (finishing != null && finishing.ShowUnguidedFinishingAssessment()) return;
         finishing?.StopUnguidedFinishingTiming(record: false);
         if (WorkshopGuidanceMode.IsGuided)
             session?.ReportStageScore(WorkshopProcess.FinishingAndBoxing, 100f,
@@ -762,10 +781,75 @@ public sealed class BoxingWorkflowManager : MonoBehaviour
                                 session.TryCompleteCurrentProcess(
                                     true,
                                     "The selected shoe order was finished and boxed successfully.");
-        ShowOverallAssessment(processCompleted);
+        ShowOverallAssessment(processCompleted, leftShoe, requiresRightShoeParking ? rightShoe : null);
     }
 
-    private void ShowOverallAssessment(bool processCompleted)
+    internal void StopBoxingAttempt()
+    {
+        stage = Stage.Complete;
+        StopAllCoroutines();
+        if (boxGrab != null) boxGrab.selectExited.RemoveListener(OnBoxReleased);
+        if (lidGrab != null)
+        {
+            lidGrab.selectExited.RemoveListener(OnLidRemovalReleased);
+            lidGrab.selectEntered.RemoveListener(OnLidGrabbed);
+            lidGrab.selectExited.RemoveListener(OnLidReleased);
+        }
+        if (tissuePickupGrab != null) tissuePickupGrab.selectExited.RemoveListener(OnTissuePickupReleased);
+        if (shoeGrab != null) shoeGrab.selectExited.RemoveListener(OnLeftShoeReleased);
+        if (rightShoeGrab != null) rightShoeGrab.selectExited.RemoveListener(OnRightShoeReleased);
+        if (tissueTopGrab != null) tissueTopGrab.selectEntered.RemoveListener(OnTissueTopGrabbed);
+        foreach (XRGrabInteractable grab in new[] { boxGrab, lidGrab, tissuePickupGrab, shoeGrab, rightShoeGrab, tissueTopGrab })
+            if (grab != null) grab.enabled = false;
+        foreach (GameObject guide in new[] { tissuePlacementHighlight, shoePlacementHighlight, rightShoePlacementHighlight,
+                     leftShoeParkingHighlight, rightShoeParkingHighlight, tissueTopHighlight, lidPlacementHighlight,
+                     boxPlacementHighlight, tissueFoldTarget, tissueGripCue })
+            if (guide != null)
+            {
+                SetHighlight(guide, false);
+                Destroy(guide);
+            }
+        if (tissueDragHandle != null)
+        {
+            tissueDragHandle.gameObject.SetActive(false);
+            Destroy(tissueDragHandle.gameObject);
+        }
+        tissuePlacementHighlight = shoePlacementHighlight = rightShoePlacementHighlight = null;
+        leftShoeParkingHighlight = rightShoeParkingHighlight = tissueTopHighlight = lidPlacementHighlight = null;
+        boxPlacementHighlight = tissueFoldTarget = tissueGripCue = null;
+        tissueDragHandle = null;
+        boxGrab = tissuePickupGrab = shoeGrab = rightShoeGrab = tissueTopGrab = lidGrab = null;
+    }
+
+    internal void ResetBoxingAttempt()
+    {
+        StopBoxingAttempt();
+        if (boxingRetryPoses != null)
+            foreach (var pose in boxingRetryPoses) pose.Restore();
+        started = false;
+        leftShoeParked = rightShoeParked = leftShoeBoxed = rightShoeBoxed = false;
+        placingRightShoe = requiresRightShoeParking = lidWasGrabbed = false;
+        stage = Stage.Dormant;
+    }
+
+    internal void ShowAssessedOverall(WorkshopSessionManager owner, Transform scoredLeft, Transform scoredRight, bool skipped)
+    {
+        if (overallAssessmentOpened || owner == null) return;
+        overallAssessmentOpened = true;
+        session = owner;
+        if (skipped)
+        {
+            session.TryAdvanceSkippedProcess(WorkshopProcess.FinishingAndBoxing, "Finishing & Boxing skipped before lid closure.");
+            ShowOverallAssessment(false, null, null, skipped: true);
+        }
+        else
+        {
+            bool completed = session.TryCompleteCurrentProcess(true, "The assessed pair was finished and boxed.");
+            ShowOverallAssessment(completed, scoredLeft, scoredRight);
+        }
+    }
+
+    private void ShowOverallAssessment(bool processCompleted, Transform scoredLeft, Transform scoredRight, bool skipped = false)
     {
         WorkshopProcess[] productionStages =
         {
@@ -802,11 +886,11 @@ public sealed class BoxingWorkflowManager : MonoBehaviour
             $"Sequential Validation: <b>{(fullSequencePassed ? "PASSED" : "REVIEW REQUIRED")}</b>\n" +
             $"Rule-Based Validation: <b>{(processCompleted ? "PASSED" : "REVIEW REQUIRED")}</b>";
 
-        string footer = fullSequencePassed
+        string footer = skipped ? "Finishing & Boxing was skipped. No boxed pair is shown." : fullSequencePassed
             ? "Simulation complete. The finished shoes are boxed and ready for delivery."
             : "Review the incomplete workshop stages before ending the simulation.";
         bool usedThreePanels = WorkshopOverallAssessmentDisplay.TryShow(
-            session, leftShoe, requiresRightShoeParking ? rightShoe : null, fullSequencePassed, processCompleted);
+            session, scoredLeft, scoredRight, fullSequencePassed, processCompleted);
         if (!usedThreePanels && !WorkshopEditablePanels.TryShowOverall(
                 "OVERALL WORKSHOP ASSESSMENT",
                 status,

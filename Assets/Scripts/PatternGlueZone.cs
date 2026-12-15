@@ -184,6 +184,7 @@ public sealed class PatternGlueZone : MonoBehaviour
 
     public int TryApplyGlue(Bounds brushContactBounds)
     {
+        if (WorkshopSettingsMenu.IsOpen) return 0;
         if (!active || IsComplete)
             return 0;
 
@@ -235,7 +236,7 @@ public sealed class PatternGlueZone : MonoBehaviour
         // One quiet stroke per interaction is more natural than triggering a
         // separate dab for every GluePoint crossed in the same frame.
         glueAudioSource.pitch = UnityEngine.Random.Range(0.92f, 1.06f);
-        glueAudioSource.PlayOneShot(gluePointSound, gluePointSoundVolume);
+        glueAudioSource.PlayOneShot(gluePointSound, gluePointSoundVolume * WorkshopSettingsMenu.EffectGain);
     }
 
     public static List<PatternGlueZone> EnsureForPiece(CutPatternPiece piece) =>

@@ -51,7 +51,7 @@ public sealed partial class SewingWorkflowManager
 
     private void StartTimedStitchingClock()
     {
-        timedStarted = Time.unscaledTimeAsDouble;
+        timedStarted = WorkshopSettingsMenu.ActiveClock;
         timedCompletedElapsed = 0f;
         timedStitchingRunning = true;
         timedCheckpointUsed = false;
@@ -60,7 +60,7 @@ public sealed partial class SewingWorkflowManager
     private void FreezeTimedStitchingClock()
     {
         if (!timedStitchingRunning) return;
-        timedCompletedElapsed = (float)((timedStitchingPaused ? timedDecisionStarted : Time.unscaledTimeAsDouble) - timedStarted);
+        timedCompletedElapsed = (float)((timedStitchingPaused ? timedDecisionStarted : WorkshopSettingsMenu.ActiveClock) - timedStarted);
         timedStitchingRunning = false;
     }
 
@@ -68,13 +68,13 @@ public sealed partial class SewingWorkflowManager
     {
         if (!timedStitching || !timedStitchingRunning) return false;
         if (timedStitchingPaused) return true;
-        if (timedCheckpointUsed || Time.unscaledTimeAsDouble - timedStarted < WorkshopTimedStageRules.CheckpointSeconds)
+        if (timedCheckpointUsed || WorkshopSettingsMenu.ActiveClock - timedStarted < WorkshopTimedStageRules.CheckpointSeconds)
             return false;
         timedCheckpointUsed = true;
         if (timedValidStitches > 0) return false;
 
         timedStitchingPaused = true;
-        timedDecisionStarted = Time.unscaledTimeAsDouble;
+        timedDecisionStarted = WorkshopSettingsMenu.ActiveClock;
         machineController?.SetOperating(false);
         machineController?.SetIndicatorVisible(false);
         stationPreparation?.SetAssessmentPaused(true);
@@ -95,7 +95,7 @@ public sealed partial class SewingWorkflowManager
     private void ResumeTimedStitching()
     {
         if (!timedStitchingPaused) return;
-        timedStarted += Time.unscaledTimeAsDouble - timedDecisionStarted;
+        timedStarted += WorkshopSettingsMenu.ActiveClock - timedDecisionStarted;
         timedStitchingPaused = false;
         stationPreparation?.SetAssessmentPaused(false);
     }

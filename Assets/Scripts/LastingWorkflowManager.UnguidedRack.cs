@@ -179,7 +179,7 @@ public sealed partial class LastingWorkflowManager
         DestroyDryingDisplay(prep.RackDisplay);
         prep.RackDisplay = null;
         prep.Mount.Grab.enabled = true;
-        AudioSource.PlayClipAtPoint(WorkshopProceduralSfx.Completion, prep.Mount.Assembly.position, 0.48f);
+        WorkshopSettingsMenu.PlayEffect(WorkshopProceduralSfx.Completion, prep.Mount.Assembly.position, 0.48f);
         session?.RecordEvent(prep.Mount.Side == WorkshopShoeSide.Right ? "RightLastingDryingComplete" :
             "LastingDryingComplete", $"{prep.Mount.Side} drying timer completed.");
     }

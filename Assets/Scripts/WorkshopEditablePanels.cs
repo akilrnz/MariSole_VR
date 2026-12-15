@@ -298,13 +298,14 @@ public sealed class WorkshopEditablePanels : MonoBehaviour
 
     private GameObject unguidedWrist;
     private Button hintButton;
+    private TMP_Text hintButtonLabel;
     private TMP_Text hintText;
 
     private void UpdateUnguidedWrist()
     {
         WorkshopUnguidedAssist assist = WorkshopUnguidedAssist.ForWrist();
         var session = WorkshopSessionManager.Instance;
-        bool visible = assist != null && session != null && session.CurrentProcess > WorkshopProcess.ShoeSelection &&
+        bool visible = !WorkshopSettingsMenu.IsOpen && assist != null && session != null && session.CurrentProcess > WorkshopProcess.ShoeSelection &&
             session.CurrentProcess < WorkshopProcess.Completed &&
             (stageAssessmentPanel == null || !stageAssessmentPanel.activeSelf);
         if (!visible || leftWrist == null || playerCamera == null)
@@ -315,6 +316,8 @@ public sealed class WorkshopEditablePanels : MonoBehaviour
         if (unguidedWrist == null) BuildUnguidedWrist();
         unguidedWrist.SetActive(true);
         hintButton.interactable = assist.CanAsk;
+        string caption = assist.HintSideLabel == null ? "Get Hint" : $"Get Hint · {assist.HintSideLabel}";
+        if (hintButtonLabel.text != caption) hintButtonLabel.text = caption;
         string message = assist.HintText ?? string.Empty;
         if (hintText.text != message) hintText.text = message;
         hintText.transform.parent.gameObject.SetActive(message.Length > 0);
@@ -343,7 +346,7 @@ public sealed class WorkshopEditablePanels : MonoBehaviour
         hintButton = buttonBackground.gameObject.AddComponent<Button>();
         hintButton.targetGraphic = buttonBackground;
         hintButton.onClick.AddListener(() => WorkshopUnguidedAssist.ForWrist()?.RequestHint());
-        CreateHintText(buttonBackground.rectTransform, "Get Hint", 32);
+        hintButtonLabel = CreateHintText(buttonBackground.rectTransform, "Get Hint", 32);
         Image clueCard = CreateHintBackground(root, "Clue Card", new Vector2(0, 115), new Vector2(380, 150),
             new Color(0.17f, 0.09f, 0.06f, 0.97f));
         clueCard.raycastTarget = false;

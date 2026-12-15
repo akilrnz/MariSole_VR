@@ -8,18 +8,93 @@ public sealed partial class FinishingBoxingWorkflowManager
 
     private const float FinishingPassingScore = 50f;
     private const float FinishingFullTimeSeconds = 180f;
+    private const float FinishingCheckpointSeconds = 240f;
     private const float FinishingWorkflowFloor = 25f;
     private readonly FinishingMilestone[] finishingMilestones = new FinishingMilestone[2];
     private int finishingWrongEyelets, finishingLacePasses;
-    private Transform latchedWrongEyelet;
-    private GameObject wrongEyeletFlash;
-    private float wrongEyeletFlashUntil;
+    private bool finishingCheckpointUsed, finishingCheckpointOpen, finishingRetryUsed, finishingReviewOpen;
+    private double finishingCheckpointOpenedAt;
+    private FinishingResult firstFinishingResult, retryFinishingResult, bestFinishingResult;
+    private bool useFirstFinishingPreview;
+    internal bool FinishingCheckpointOpen => finishingCheckpointOpen;
+
+    private sealed class FinishingResult
+    {
+        public float Workflow, Time;
+        public int WrongEyelets;
+        public string Breakdown;
+        public bool Skipped;
+        public float Score => WorkshopTimedStageRules.FinalScore(Workflow, Time, capRetry: false);
+    }
 
     private void ResetFinishingAssessment()
     {
         finishingWrongEyelets = finishingLacePasses = 0;
         Array.Clear(finishingMilestones, 0, finishingMilestones.Length);
         latchedWrongEyelet = null;
+        finishingCheckpointUsed = finishingCheckpointOpen = false;
+    }
+
+    private bool CheckFinishingTimeLimit()
+    {
+        if (finishingCheckpointOpen) return true;
+        if (!finishingClockRunning || finishingCheckpointUsed ||
+            WorkshopSettingsMenu.ActiveClock - finishingStartedAt < FinishingCheckpointSeconds) return false;
+
+        finishingCheckpointUsed = finishingCheckpointOpen = true;
+        finishingCheckpointOpenedAt = WorkshopSettingsMenu.ActiveClock;
+        string footer = finishingRetryUsed
+            ? $"Continue the retry, or keep your saved first result ({firstFinishingResult.Score:0.#}%)."
+            : "Continue this attempt, or skip Finishing & Boxing for 0%.";
+        if (WorkshopEditablePanels.Instance?.ShowTimedStage("FINISHING CHECKPOINT",
+                "The pair is not boxed after 4:00.", footer,
+                "Continue", ContinueFinishingAttempt, onSkip: SkipFinishingAttempt,
+                skipLabel: finishingRetryUsed ? "Keep First Result" : "Skip Stage") != true)
+            ContinueFinishingAttempt();
+        return finishingCheckpointOpen;
+    }
+
+    private void ContinueFinishingAttempt()
+    {
+        if (!finishingCheckpointOpen) return;
+        finishingStartedAt += WorkshopSettingsMenu.ActiveClock - finishingCheckpointOpenedAt;
+        finishingCheckpointOpen = false;
+        hasLastToolPosition = hasLaceTipSample = false;
+        if (HasParallelFinishing)
+            foreach (FinishingLane work in parallelFinishingLanes)
+            {
+                work.HasLastToolPosition = false;
+                work.HasLaceTipSample = false;
+            }
+    }
+
+    private void SkipFinishingAttempt()
+    {
+        if (!finishingCheckpointOpen) return;
+        // Exclude checkpoint reading time from the attempt log as well.
+        ContinueFinishingAttempt();
+        StopUnguidedFinishingTiming(record: true);
+        CleanUpParallelFinishing();
+        StopShoeLacing();
+        ClearFingerCream();
+        StopShoeBrushSound();
+        stage = Stage.InsoleComplete;
+        if (leftWorkGuide != null) leftWorkGuide.SetActive(false);
+        if (rightWorkGuide != null) rightWorkGuide.SetActive(false);
+        if (finishingTray != null) finishingTray.ProductionItemAccepted -= OnFinishedShoeReturned;
+        GetComponent<BoxingWorkflowManager>()?.StopBoxingAttempt();
+        if (finishingRetryUsed)
+        {
+            bestFinishingResult = firstFinishingResult;
+            useFirstFinishingPreview = true;
+            session.RecordEvent("FinishingRetrySkipped", "First score and breakdown restored.");
+        }
+        else
+        {
+            bestFinishingResult = new FinishingResult { Skipped = true, Breakdown = "Skipped before the pair was boxed." };
+            session.RecordEvent("FinishingSkipped", "First attempt skipped for 0%.");
+        }
+        ShowFinishingResult();
     }
 
     private void MarkFinishingMilestone(FinishingMilestone step)
@@ -107,12 +182,12 @@ public sealed partial class FinishingBoxingWorkflowManager
         wrongEyeletFlash = null;
     }
 
-    internal bool ShowUnguidedFinishingAssessment(Action showOverall)
+    internal bool ShowUnguidedFinishingAssessment()
     {
         if (WorkshopGuidanceMode.IsGuided || !finishingClockRunning ||
             session?.CurrentProcess != WorkshopProcess.FinishingAndBoxing) return false;
 
-        float elapsed = Mathf.Max(0f, (float)(Time.unscaledTimeAsDouble - finishingStartedAt));
+        float elapsed = Mathf.Max(0f, (float)(WorkshopSettingsMenu.ActiveClock - finishingStartedAt));
         StopUnguidedFinishingTiming(record: true);
         float brushing = FinishingMilestonePoints(FinishingMilestone.Brushing, 10f);
         float polishing = FinishingMilestonePoints(FinishingMilestone.Polishing, 10f);
@@ -125,21 +200,70 @@ public sealed partial class FinishingBoxingWorkflowManager
         float deduction = Mathf.Min(finishingWrongEyelets, Mathf.Max(0f, earned - FinishingWorkflowFloor));
         float workflow = (earned - deduction) * 2f;
         float time = WorkshopTimedStageRules.TimeScore(elapsed, FinishingFullTimeSeconds);
-        float score = WorkshopTimedStageRules.FinalScore(workflow, time, capRetry: false);
         int seconds = Mathf.FloorToInt(elapsed);
         string breakdown = $"Workflow: {workflow * 0.5f:0.#}/50  |  Time: {time * 0.5f:0.#}/50\n" +
             $"Brushing {brushing:0.#}/10  |  Polishing {polishing:0.#}/10  |  Insole {insole:0.#}/5\n" +
             $"Lacing {lacing:0.#}/15  |  Boxing {boxing:0.#}/10\n" +
             $"Elapsed: {seconds / 60}:{seconds % 60:00}  |  Wrong eyelets: {finishingWrongEyelets} (−{deduction:0.#} pts)";
+        var result = new FinishingResult { Workflow = workflow, Time = time, WrongEyelets = finishingWrongEyelets, Breakdown = breakdown };
+        if (!finishingRetryUsed) firstFinishingResult = bestFinishingResult = result;
+        else
+        {
+            retryFinishingResult = result;
+            useFirstFinishingPreview = firstFinishingResult.Score >= result.Score;
+            bestFinishingResult = useFirstFinishingPreview ? firstFinishingResult : result;
+        }
+        session.RecordEvent("FinishingAttemptScored", $"{result.Score:0.#}%. {breakdown}\nLace passes: {finishingLacePasses}.");
+        ShowFinishingResult();
+        return true;
+    }
+
+    private bool CanRetryFinishing =>
+        !finishingRetryUsed && firstFinishingResult != null && firstFinishingResult.Score < FinishingPassingScore &&
+        CanRestoreFinishingInputs && GetComponent<BoxingWorkflowManager>()?.CanResetBoxingAttempt == true;
+
+    private void ShowFinishingResult()
+    {
+        finishingReviewOpen = true;
+        FinishingResult result = bestFinishingResult;
+        float score = result.Score;
         bool passed = score >= FinishingPassingScore;
         // Don't round a below-passing score into a displayed passing score.
         float shownScore = passed ? score : Mathf.Floor(score * 10f) / 10f;
-        session.AssessmentTracker?.LockTimedStageScore(WorkshopProcess.FinishingAndBoxing, workflow, time, 0,
-            false, breakdown, capRetry: false, wrongActions: finishingWrongEyelets);
-        session.RecordEvent("FinishingAssessmentLocked", $"{shownScore:0.#}%. {breakdown}\nLace passes: {finishingLacePasses}.");
-        CuttingAssessmentPanel.ShowStageAction("FINISHING & BOXING ASSESSMENT",
-            $"<b>{shownScore:0.#}% — {(passed ? "Passed" : "Below passing")}</b>\n{breakdown}",
-            "Score locked. View your results for the full workshop.", "View Overall", showOverall);
-        return true;
+        string body = $"<b>{shownScore:0.#}% — {(result.Skipped ? "Skipped" : passed ? "Passed" : "Below passing")}</b>\n{result.Breakdown}";
+        string footer = CanRetryFinishing ? "Retry once without a cap, or keep this result." :
+            retryFinishingResult != null ? "The higher score and its original breakdown were kept." :
+            finishingRetryUsed ? "The first score and breakdown were kept." : "View your results for the full workshop.";
+        if (WorkshopEditablePanels.Instance?.ShowTimedStage("FINISHING & BOXING ASSESSMENT",
+                body, footer, "View Overall", FinishScoredWorkshop,
+                CanRetryFinishing ? RetryFinishingAttempt : null) != true)
+            CuttingAssessmentPanel.ShowStageAction("FINISHING & BOXING ASSESSMENT",
+                body, footer, "View Overall", FinishScoredWorkshop);
+    }
+
+    private void RetryFinishingAttempt()
+    {
+        if (!finishingReviewOpen || !CanRetryFinishing) return;
+        finishingReviewOpen = false;
+        finishingRetryUsed = true;
+        SaveFirstBoxedPairPreview();
+        GetComponent<BoxingWorkflowManager>().ResetBoxingAttempt();
+        RestoreFinishingInputs();
+        session.RecordEvent("FinishingRetryStarted", "The pair and finishing station were reset. First score retained.");
+    }
+
+    private void FinishScoredWorkshop()
+    {
+        if (!finishingReviewOpen || session?.CurrentProcess != WorkshopProcess.FinishingAndBoxing) return;
+        finishingReviewOpen = false;
+        FinishingResult result = bestFinishingResult;
+        session.AssessmentTracker?.LockTimedStageScore(WorkshopProcess.FinishingAndBoxing, result.Workflow,
+            result.Time, finishingRetryUsed ? 1 : 0, result.Skipped, result.Breakdown,
+            capRetry: false, wrongActions: result.WrongEyelets);
+        session.RecordEvent("FinishingAssessmentLocked", $"{result.Score:0.#}%. {result.Breakdown}");
+        Transform left = result.Skipped ? null : useFirstFinishingPreview ? firstBoxedLeft : finishingShoeLeft;
+        Transform right = result.Skipped ? null : useFirstFinishingPreview ? firstBoxedRight : finishingShoeRight;
+        var boxing = GetComponent<BoxingWorkflowManager>() ?? gameObject.AddComponent<BoxingWorkflowManager>();
+        boxing.ShowAssessedOverall(session, left, right, result.Skipped);
     }
 }

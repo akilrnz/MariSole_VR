@@ -10,9 +10,7 @@ public sealed partial class FinishingBoxingWorkflowManager
 {
     private enum LacePullPhase { None, AwaitEndPickup, Feeding, AwaitRegrab, Pulling }
     private const float LacePullDistance = 0.038f;
-    private Transform laceContainer, installedLaceRow, laceEyeletA, laceEyeletB, looseLaceTip;
-    private Transform laceCarryAnchor;
-    private readonly List<(Transform Mesh, Transform EyeletA, Transform EyeletB)> laceRows = new();
+    private Transform laceContainer;
     // The route is interleaved so each visible bar is finished bottom-to-top.
     // A pass takes one end under the tongue from Entry to Exit. Between passes
     // that end travels over the shoe from its previous exit to the next entry.
@@ -26,40 +24,15 @@ public sealed partial class FinishingBoxingWorkflowManager
         (0, "B1", "B3", 0), (1, "A1", "A2", 1), (1, "B2", "B4", 2),
         (0, "A3", "A5", 3), (1, "A4", "A6", 4), (0, "B5", "B6", 5)
     };
-    private readonly (XRGrabInteractable Grab, MeshFilter Mesh, BoxCollider Collider, Transform Tip)[] routedEnds = new (XRGrabInteractable, MeshFilter, BoxCollider, Transform)[2];
-    private readonly Transform[] routedEndExits = new Transform[2];
-    private (int End, string Entry, string Exit, int RevealBar)[] activeLaceRoute;
-    private int laceRouteIndex = -1;
-    private bool laceRouteSidesFlipped;
     private bool HasSixRowRoute => laceRouteIndex >= 0;
-    private int laceRowIndex;
     private XRSimpleInteractable laceDispenser;
-    private XRGrabInteractable looseLaceGrab;
     private Collider lacePickupCollider;
     private XRBaseInputInteractor[] laceHands;
-    private readonly HashSet<XRBaseInputInteractor> heldLaceIndexInputs = new();
-    private XRBaseInputInteractor indexLaceHand;
-    private Vector3 indexLaceOffset;
-    private Quaternion indexLaceRotation;
-    private GameObject laceGuide;
     private GameObject lacingBlueprint;
-    private LineRenderer laceBridge;
-    private Mesh dispensedLaceMesh;
-    private Mesh dispensedAgletMesh;
-    private MeshFilter looseLaceMeshFilter;
-    private BoxCollider looseLaceCollider;
-    private Material dispensedLaceMaterial;
     private FinishingLooseLaceStyle looseLaceStyle;
     private float AgletLength => looseLaceStyle != null ? looseLaceStyle.AgletLength : FinishingLooseLaceStyle.DefaultAgletLength;
     private float LaceTipExposure => Mathf.Min(0.012f, AgletLength * 0.9f);
     private Color LaceTipColor(int tip) => looseLaceStyle != null ? looseLaceStyle.TipColor(tip) : FinishingLooseLaceStyle.DefaultTipColor(tip);
-    private LacePullPhase lacePullPhase;
-    private float laceFeedElapsed;
-    private Vector3 lacePullHandStart;
-    private Vector3 laceFeedTailStart;
-    private XRBaseInputInteractor laceGripToRelease;
-    private Vector3 previousLaceTip;
-    private bool laceDispensing, firstEyeletThreaded, hasLaceTipSample, laceArmed;
 
     private bool TryResolveLaceCheckpoint(Transform laceSegments)
     {
@@ -102,7 +75,7 @@ public sealed partial class FinishingBoxingWorkflowManager
         {
             OrientLaceRouteOnShoe();
             SelectRoutedPass();
-            if (!WorkshopGuidanceMode.IsGuided)
+            if (!WorkshopGuidanceMode.IsGuided && lacingBlueprint == null)
                 lacingBlueprint = FinishingLacingBlueprint.Create(finishingTable, leftWorkTarget, rightWorkTarget,
                     session.SelectedShoe.DisplayName, activeLaceRoute, LaceTipColor(0), LaceTipColor(1),
                     activeLaceRoute == OxfordSixRowLaceRoute);
@@ -192,7 +165,16 @@ public sealed partial class FinishingBoxingWorkflowManager
         installedLaceRow != null && FinishingLaceEyelets.GetRowNumber(installedLaceRow) <= 2;
 
     private void OnLaceContainerSelected(SelectEnterEventArgs args)
-        => QueueLacePickup(args.interactorObject);
+    {
+        if (!HasParallelFinishing)
+        {
+            QueueLacePickup(args.interactorObject);
+            return;
+        }
+        var target = FindSupplyLane(args.interactorObject, CanTakeLace);
+        if (target != null)
+            WithFinishingLane(target, () => QueueLacePickup(args.interactorObject));
+    }
 
     private void QueueLacePickup(IXRSelectInteractor hand, XRBaseInputInteractor indexHand = null)
     {
@@ -200,19 +182,28 @@ public sealed partial class FinishingBoxingWorkflowManager
             (HasSixRowRoute && looseLaceGrab != null) ||
             lacePullPhase != LacePullPhase.None || laceCarryAnchor != null) return;
         laceDispensing = true;
-        StartCoroutine(DispenseLaceToHand(hand, indexHand));
+        StartCoroutine(DispenseLaceToHand(hand, indexHand, lane));
     }
 
-    private IEnumerator DispenseLaceToHand(IXRSelectInteractor hand, XRBaseInputInteractor indexHand)
+    private IEnumerator DispenseLaceToHand(IXRSelectInteractor hand, XRBaseInputInteractor indexHand, FinishingLane owner)
     {
         yield return null;
+        while (FinishingCheckpointOpen || WorkshopSettingsMenu.IsOpen) yield return null;
+        if (!isActiveAndEnabled || !IsCurrentFinishingLane(owner) || owner.Stage != Stage.Lacing) yield break;
+        WithFinishingLane(owner, () => DispenseLaceNow(hand, indexHand));
+    }
+
+    private void DispenseLaceNow(IXRSelectInteractor hand, XRBaseInputInteractor indexHand)
+    {
         laceDispensing = false;
-        if (stage != Stage.Lacing || hand == null || laceDispenser == null || IsLooseLaceHeld()) yield break;
-        if (indexHand != null && (!indexHand.isActiveAndEnabled || !IsLaceIndexHeld(indexHand))) yield break;
+        if (stage != Stage.Lacing || hand == null || laceDispenser == null || IsLooseLaceHeld()) return;
+        if (indexHand != null && (!indexHand.isActiveAndEnabled || !IsLaceIndexHeld(indexHand) ||
+            (InParallelLane && SameLaceHand(indexHand, OtherFinishingLane().IndexLaceHand)))) return;
         var manager = laceDispenser.interactionManager;
-        if (manager == null) yield break;
+        if (manager == null) return;
         if (hand.IsSelecting(laceDispenser)) manager.SelectExit(hand, laceDispenser);
-        else if (hand.hasSelection) yield break;
+        else if (hand.hasSelection) return;
+        FocusFinishingLane();
         RemoveDispensedLace();
         GameObject lace = CreateDispensedLace(hand.transform);
         looseLaceGrab = ConfigureGrab(lace, false);
@@ -230,7 +221,9 @@ public sealed partial class FinishingBoxingWorkflowManager
         var lace = new GameObject("Shoelace (Dispensed Cord)");
         lace.transform.SetPositionAndRotation(hand.position, hand.rotation);
 
-        FinishingLooseLaceStyle.Build(looseLaceStyle, out dispensedLaceMesh, out dispensedAgletMesh, out Vector3 tip);
+        FinishingLooseLaceStyle.Build(looseLaceStyle, out Mesh fullMesh, out Mesh agletMesh, out Vector3 tip);
+        dispensedLaceMesh = fullMesh;
+        dispensedAgletMesh = agletMesh;
         looseLaceMeshFilter = lace.AddComponent<MeshFilter>();
 
         Shader shader = Shader.Find("Universal Render Pipeline/Lit") ??
@@ -387,6 +380,7 @@ public sealed partial class FinishingBoxingWorkflowManager
     {
         ClearFinishingEyeletFlash(dispose: false);
         UpdateLaceHoldInputs();
+        FollowFinishingLaceInteraction();
         if (lacePullPhase != LacePullPhase.None)
         {
             UpdateLacePull();
@@ -416,6 +410,7 @@ public sealed partial class FinishingBoxingWorkflowManager
         hasLaceTipSample = true;
         if (!inserted) return;
 
+        FocusFinishingLane();
         PulseLaceHand();
         if (HasSixRowRoute || UsesPullPrototype)
         {
@@ -452,7 +447,7 @@ public sealed partial class FinishingBoxingWorkflowManager
             if (pulled && laceCarryAnchor == null)
             {
                 SetLaceAgletOnly(false);
-                laceDispenser.enabled = true;
+                if (!HasParallelFinishing) laceDispenser.enabled = true;
             }
             ShowLaceEyelet();
             return;
@@ -533,7 +528,7 @@ public sealed partial class FinishingBoxingWorkflowManager
         ReleaseCurrentLaceEnd();
         looseLaceGrab.enabled = false;
         looseLaceCollider.enabled = false;
-        laceDispenser.enabled = false;
+        if (!HasParallelFinishing) laceDispenser.enabled = false;
         laceCarryAnchor = null;
         ClearLaceBridge();
         HideLaceGuide();
@@ -597,6 +592,7 @@ public sealed partial class FinishingBoxingWorkflowManager
                 if (!IsLooseLaceHeld() && laceGripToRelease == null) looseLaceGrab.enabled = true;
                 IXRSelectInteractor hand = GetLaceHoldingHand();
                 if (hand == null) break;
+                FocusFinishingLane();
                 if (lacePullPhase == LacePullPhase.AwaitEndPickup)
                 {
                     lacePullPhase = LacePullPhase.None;
@@ -623,6 +619,7 @@ public sealed partial class FinishingBoxingWorkflowManager
                     Vector3.Dot(pull, LaceExitDirection) >= 0.022f &&
                     Vector3.Dot(looseLaceTip.position - laceEyeletB.position, LaceExitDirection) >= 0.025f)
                 {
+                    FocusFinishingLane();
                     PulseLaceHand();
                     laceGripToRelease = null;
                     lacePullPhase = LacePullPhase.None;
@@ -699,12 +696,15 @@ public sealed partial class FinishingBoxingWorkflowManager
 
             float reach = lacePullPhase == LacePullPhase.AwaitRegrab ? 0.04f : 0.08f;
             if (indexDown && lacePullPhase != LacePullPhase.Feeding && looseLaceGrab != null &&
-                IsNearLaceCollider(looseLaceCollider, hand.transform.position, reach))
+                IsNearLaceCollider(looseLaceCollider, hand.transform.position, reach) &&
+                CanUseIndexForCurrentLace(hand))
             {
                 BeginIndexLaceHold(hand);
                 continue;
             }
 
+            if (HasParallelFinishing && (FindSupplyLane(hand, CanTakeLace) != lane ||
+                SameLaceHand(hand, OtherFinishingLane().IndexLaceHand))) continue;
             bool nearContainer = IsNearLaceCollider(lacePickupCollider, hand.transform.position);
             if (nearContainer && hand.selectInput.ReadWasPerformedThisFrame()) QueueLacePickup(hand);
             else if (indexDown && (nearContainer || hand.IsHovering(laceDispenser))) QueueLacePickup(hand, hand);
@@ -791,7 +791,7 @@ public sealed partial class FinishingBoxingWorkflowManager
     {
         ClearFinishingEyeletFlash(dispose: true);
         latchedWrongEyelet = null;
-        if (laceDispenser != null)
+        if (!HasParallelFinishing && laceDispenser != null)
         {
             laceDispenser.selectEntered.RemoveListener(OnLaceContainerSelected);
             laceDispenser.enabled = false;
@@ -805,13 +805,13 @@ public sealed partial class FinishingBoxingWorkflowManager
         }
         ClearLaceBridge();
         RemoveDispensedLace();
-        if (lacingBlueprint != null)
+        if (!HasParallelFinishing && lacingBlueprint != null)
         {
             lacingBlueprint.SetActive(false);
             Destroy(lacingBlueprint);
             lacingBlueprint = null;
         }
-        laceDispenser = null;
+        if (!HasParallelFinishing) laceDispenser = null;
         laceGuide = null;
         laceBridge = null;
         indexLaceHand = null;

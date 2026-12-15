@@ -125,6 +125,7 @@ public sealed class GluingPatternSlot : MonoBehaviour
 
     private void LateUpdate()
     {
+        if (WorkshopSettingsMenu.IsOpen) return;
         if (!accepting)
             return;
 
