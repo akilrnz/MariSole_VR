@@ -22,8 +22,7 @@ public sealed class PortraitMatchingActivity : MonoBehaviour
         public Rigidbody body;
         public Renderer[] renderers;
         public PortraitPlacementGuide guide;
-        public Vector3 displayLocalPosition;
-        public Quaternion displayLocalRotation;
+        public Transform displayParent;
         public Vector3 displayLocalScale;
         public bool placed;
     }
@@ -136,10 +135,10 @@ public sealed class PortraitMatchingActivity : MonoBehaviour
             interactable = interactable,
             highlight = highlight,
             body = body,
-            renderers = portrait.GetComponentsInChildren<Renderer>(true),
+            renderers = Array.FindAll(portrait.GetComponentsInChildren<Renderer>(true),
+                renderer => renderer.GetComponentInParent<PortraitHighlightVisual>(true) == null),
             guide = guide,
-            displayLocalPosition = portrait.localPosition,
-            displayLocalRotation = portrait.localRotation,
+            displayParent = portrait.parent,
             displayLocalScale = portrait.localScale
         };
         portraits.Add(entry);
@@ -153,33 +152,6 @@ public sealed class PortraitMatchingActivity : MonoBehaviour
         interactable.retainTransformParent = true;
         interactable.selectEntered.AddListener(OnPortraitSelectEntered);
         interactable.selectExited.AddListener(OnPortraitSelectExited);
-    }
-
-    private void LateUpdate()
-    {
-        // Keep only placed portraits locked. While held, XR Grab owns the
-        // transform and velocity state.
-        foreach (PortraitEntry entry in portraits)
-        {
-            if (!entry.placed)
-                continue;
-
-            Quaternion targetRotation = entry.guideTransform.rotation;
-            entry.portrait.rotation = targetRotation;
-            Physics.SyncTransforms();
-
-            Vector3 targetPosition = GetRootPositionForVisualCenter(
-                entry,
-                entry.guideTransform.position);
-            entry.portrait.position = targetPosition;
-
-            if (entry.body != null)
-            {
-                StopBody(entry.body);
-                entry.body.position = targetPosition;
-                entry.body.rotation = targetRotation;
-            }
-        }
     }
 
     private void OnActivityReady(HistoryActivityId activity)
@@ -373,31 +345,35 @@ public sealed class PortraitMatchingActivity : MonoBehaviour
             return;
 
         PortraitEntry entry = portraits[currentIndex];
+        // Disabling the grab ends any active selection and lets XR restore the
+        // parent. Mark placement first so the exit callback cannot reenter.
+        entry.placed = true;
+        entry.interactable.enabled = false;
+        entry.highlight.SetHighlighted(false);
+
+        if (entry.portrait.parent != entry.displayParent)
+            entry.portrait.SetParent(entry.displayParent, true);
+        entry.portrait.localScale = entry.displayLocalScale;
+
         if (entry.body != null)
+        {
             StopBody(entry.body);
-        // The green guide marks the visible portrait center, not necessarily
-        // the imported model's root pivot. Align the visible mesh center to
-        // the guide so internal child offsets cannot place it behind the altar.
+            entry.body.interpolation = RigidbodyInterpolation.None;
+        }
+
         Quaternion targetRotation = entry.guideTransform.rotation;
         entry.portrait.rotation = targetRotation;
-        entry.portrait.localScale = entry.displayLocalScale;
         Physics.SyncTransforms();
 
-        Vector3 targetPosition = GetRootPositionForVisualCenter(
-            entry,
-            entry.guideTransform.position);
-        entry.portrait.position = targetPosition;
+        // The guide marks the visible frame center. The model pivot is offset.
+        Vector3 targetPosition = GetRootPositionForVisualCenter(entry, entry.guideTransform.position);
+        entry.portrait.SetPositionAndRotation(targetPosition, targetRotation);
         if (entry.body != null)
         {
             entry.body.position = targetPosition;
             entry.body.rotation = targetRotation;
         }
-        // Preserve the portrait's original authored scale. Snap poses define
-        // the final position and rotation; they must not resize the portrait.
         Physics.SyncTransforms();
-        entry.placed = true;
-        entry.interactable.enabled = false;
-        entry.highlight.SetHighlighted(false);
         entry.guide.SetVisible(false);
         CompletedCount++;
         currentIndex++;
@@ -477,8 +453,11 @@ public sealed class PortraitMatchingActivity : MonoBehaviour
 
     private static void StopBody(Rigidbody body)
     {
-        body.linearVelocity = Vector3.zero;
-        body.angularVelocity = Vector3.zero;
+        if (!body.isKinematic)
+        {
+            body.linearVelocity = Vector3.zero;
+            body.angularVelocity = Vector3.zero;
+        }
         StabilizeBody(body);
     }
 
@@ -500,7 +479,7 @@ public sealed class PortraitMatchingActivity : MonoBehaviour
         Bounds bounds = default;
         foreach (Renderer renderer in entry.renderers)
         {
-            if (renderer == null || !renderer.enabled)
+            if (renderer == null || !renderer.enabled || !renderer.gameObject.activeInHierarchy)
                 continue;
 
             if (!hasBounds)
