@@ -1,0 +1,4013 @@
+[
+  {
+    "scene": "Start Scene",
+    "path": "Game Menu UI/Menu/Menu Heading",
+    "text": "MAIN MENU",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Start Scene",
+    "path": "Game Menu UI/Menu/Quit/Text (TMP)",
+    "text": "Quit",
+    "font": "Roboto-Light SDF",
+    "active": false
+  },
+  {
+    "scene": "Start Scene",
+    "path": "Game Menu UI/Options/Turn Options/Text (TMP)",
+    "text": "Turn",
+    "font": "Roboto-Light SDF",
+    "active": false
+  },
+  {
+    "scene": "Start Scene",
+    "path": "Game Menu UI/Options/Turn Options/Drop Down/Label",
+    "text": "Snap",
+    "font": "Roboto-Light SDF",
+    "active": false
+  },
+  {
+    "scene": "Start Scene",
+    "path": "Game Menu UI/Options/Turn Options/Drop Down/Template/Viewport/Content/Item/Item Label",
+    "text": "Option A",
+    "font": "Roboto-Light SDF",
+    "active": false
+  },
+  {
+    "scene": "Start Scene",
+    "path": "Game Menu UI/Options/Volume Options/Text (TMP)",
+    "text": "Volume",
+    "font": "Roboto-Light SDF",
+    "active": false
+  },
+  {
+    "scene": "Start Scene",
+    "path": "Game Menu UI/Options/Back/Text (TMP)",
+    "text": "BACK",
+    "font": "Roboto-Light SDF",
+    "active": false
+  },
+  {
+    "scene": "Start Scene",
+    "path": "Game Menu UI/About/Back/Text (TMP)",
+    "text": "BACK",
+    "font": "Roboto-Light SDF",
+    "active": false
+  },
+  {
+    "scene": "Start Scene",
+    "path": "Game Menu UI/About/Text (TMP)",
+    "text": "KAMI ANG MARI SOLE SHOE TRADITIONAL SHOE MAKING , TBH NAPAKA HIRAP NG PROJECT NATOH HUHUHUHU....",
+    "font": "Roboto-Light SDF",
+    "active": false
+  },
+  {
+    "scene": "Start Scene",
+    "path": "Game Menu UI/Mode Selection/History Module/Label",
+    "text": "History Module",
+    "font": "Roboto-Light SDF",
+    "active": false
+  },
+  {
+    "scene": "Start Scene",
+    "path": "Game Menu UI/Mode Selection/Simulation Module/Label",
+    "text": "Simulation Module",
+    "font": "Roboto-Light SDF",
+    "active": false
+  },
+  {
+    "scene": "Start Scene",
+    "path": "Game Menu UI/Mode Selection/Back/Label",
+    "text": "Back",
+    "font": "Roboto-Light SDF",
+    "active": false
+  },
+  {
+    "scene": "Start Scene",
+    "path": "Game Menu UI/Guidance Selection/Guidance Title",
+    "text": "Guided or Unguided?",
+    "font": "Roboto-Light SDF",
+    "active": false
+  },
+  {
+    "scene": "Start Scene",
+    "path": "Game Menu UI/Guidance Selection/GUIDED/Label",
+    "text": "GUIDED",
+    "font": "Roboto-Light SDF",
+    "active": false
+  },
+  {
+    "scene": "Start Scene",
+    "path": "Game Menu UI/Guidance Selection/UNGUIDED/Label",
+    "text": "UNGUIDED",
+    "font": "Roboto-Light SDF",
+    "active": false
+  },
+  {
+    "scene": "Start Scene",
+    "path": "Game Menu UI/Guidance Selection/BACK/Label",
+    "text": "BACK",
+    "font": "Roboto-Light SDF",
+    "active": false
+  },
+  {
+    "scene": "Start Scene",
+    "path": "Game Menu UI/Workshop Preview/Workshop Title",
+    "text": "WORKSHOP",
+    "font": "Roboto-Light SDF",
+    "active": false
+  },
+  {
+    "scene": "Start Scene",
+    "path": "Game Menu UI/Workshop Preview/Preview Title",
+    "text": "WORKSHOP PREVIEW",
+    "font": "Roboto-Light SDF",
+    "active": false
+  },
+  {
+    "scene": "Start Scene",
+    "path": "Game Menu UI/Workshop Preview/Workshop Name",
+    "text": "Kapitan Moy's Workshop",
+    "font": "Roboto-Light SDF",
+    "active": false
+  },
+  {
+    "scene": "Start Scene",
+    "path": "Game Menu UI/Workshop Preview/ENTER WORKSHOP/Label",
+    "text": "ENTER WORKSHOP",
+    "font": "Roboto-Light SDF",
+    "active": false
+  },
+  {
+    "scene": "Start Scene",
+    "path": "Game Menu UI/Workshop Preview/BACK/Label",
+    "text": "BACK",
+    "font": "Roboto-Light SDF",
+    "active": false
+  },
+  {
+    "scene": "Start Scene",
+    "path": "Game Title",
+    "text": "Shoe Making Simulation",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Tutorial Module",
+    "path": "ToolsGrabbingTable (1)/Hammer/GRAB Indicator/GRAB Label/Text",
+    "text": "GRAB",
+    "font": "LiberationSans SDF",
+    "active": false
+  },
+  {
+    "scene": "Tutorial Module",
+    "path": "ToolsGrabbingTable (2)/Hammer/GRAB Indicator/GRAB Label/Text",
+    "text": "GRAB",
+    "font": "LiberationSans SDF",
+    "active": false
+  },
+  {
+    "scene": "Tutorial Module",
+    "path": "TutorialSystem/TutorialPanels/Main Tutorial Canvas/WelcomePanel/Title",
+    "text": "Welcome, shoemaker!",
+    "font": "Roboto-Regular SDF",
+    "active": true
+  },
+  {
+    "scene": "Tutorial Module",
+    "path": "TutorialSystem/TutorialPanels/Main Tutorial Canvas/WelcomePanel/Instructions",
+    "text": "Before exploring the virtual workshop, let's learn how to move and use your VR controllers.",
+    "font": "Roboto-Regular SDF",
+    "active": true
+  },
+  {
+    "scene": "Tutorial Module",
+    "path": "TutorialSystem/TutorialPanels/Main Tutorial Canvas/WelcomePanel/Brand",
+    "text": "MARISOLE  /  VR BASICS",
+    "font": "Roboto-Regular SDF",
+    "active": true
+  },
+  {
+    "scene": "Tutorial Module",
+    "path": "TutorialSystem/TutorialPanels/Main Tutorial Canvas/WelcomePanel/Step Label",
+    "text": "GETTING STARTED",
+    "font": "Roboto-Regular SDF",
+    "active": true
+  },
+  {
+    "scene": "Tutorial Module",
+    "path": "TutorialSystem/TutorialPanels/Main Tutorial Canvas/WelcomePanel/Control Hint",
+    "text": "Listen to the voice guide to begin",
+    "font": "Roboto-Regular SDF",
+    "active": true
+  },
+  {
+    "scene": "Tutorial Module",
+    "path": "TutorialSystem/TutorialPanels/Main Tutorial Canvas/WelcomePanel/Music Credit",
+    "text": "Happy Alley by Kevin MacLeod (incompetech.com)  •  CC BY 4.0  •  creativecommons.org/licenses/by/4.0",
+    "font": "Roboto-Regular SDF",
+    "active": true
+  },
+  {
+    "scene": "Tutorial Module",
+    "path": "TutorialSystem/TutorialPanels/Main Tutorial Canvas/Marker1Panel/Title",
+    "text": "Move to the marker",
+    "font": "Roboto-Regular SDF",
+    "active": false
+  },
+  {
+    "scene": "Tutorial Module",
+    "path": "TutorialSystem/TutorialPanels/Main Tutorial Canvas/Marker1Panel/Instructions",
+    "text": "Use the <b>left thumbstick</b> to move toward the highlighted area.",
+    "font": "Roboto-Regular SDF",
+    "active": false
+  },
+  {
+    "scene": "Tutorial Module",
+    "path": "TutorialSystem/TutorialPanels/Main Tutorial Canvas/Marker1Panel/Brand",
+    "text": "MARISOLE  /  VR BASICS",
+    "font": "Roboto-Regular SDF",
+    "active": false
+  },
+  {
+    "scene": "Tutorial Module",
+    "path": "TutorialSystem/TutorialPanels/Main Tutorial Canvas/Marker1Panel/Step Label",
+    "text": "LESSON 01 / 04",
+    "font": "Roboto-Regular SDF",
+    "active": false
+  },
+  {
+    "scene": "Tutorial Module",
+    "path": "TutorialSystem/TutorialPanels/Main Tutorial Canvas/Marker1Panel/Control Hint",
+    "text": "LEFT THUMBSTICK",
+    "font": "Roboto-Regular SDF",
+    "active": false
+  },
+  {
+    "scene": "Tutorial Module",
+    "path": "TutorialSystem/TutorialPanels/Main Tutorial Canvas/LookPanel/Title",
+    "text": "Look around",
+    "font": "Roboto-Regular SDF",
+    "active": false
+  },
+  {
+    "scene": "Tutorial Module",
+    "path": "TutorialSystem/TutorialPanels/Main Tutorial Canvas/LookPanel/Instructions",
+    "text": "Hold the <b>right thumbstick</b> briefly to the left or right to look around.",
+    "font": "Roboto-Regular SDF",
+    "active": false
+  },
+  {
+    "scene": "Tutorial Module",
+    "path": "TutorialSystem/TutorialPanels/Main Tutorial Canvas/LookPanel/Brand",
+    "text": "MARISOLE  /  VR BASICS",
+    "font": "Roboto-Regular SDF",
+    "active": false
+  },
+  {
+    "scene": "Tutorial Module",
+    "path": "TutorialSystem/TutorialPanels/Main Tutorial Canvas/LookPanel/Step Label",
+    "text": "LESSON 02 / 04",
+    "font": "Roboto-Regular SDF",
+    "active": false
+  },
+  {
+    "scene": "Tutorial Module",
+    "path": "TutorialSystem/TutorialPanels/Main Tutorial Canvas/LookPanel/Control Hint",
+    "text": "RIGHT THUMBSTICK",
+    "font": "Roboto-Regular SDF",
+    "active": false
+  },
+  {
+    "scene": "Tutorial Module",
+    "path": "TutorialSystem/TutorialPanels/Main Tutorial Canvas/Marker2Panel/Title",
+    "text": "Move to the next marker",
+    "font": "Roboto-Regular SDF",
+    "active": false
+  },
+  {
+    "scene": "Tutorial Module",
+    "path": "TutorialSystem/TutorialPanels/Main Tutorial Canvas/Marker2Panel/Instructions",
+    "text": "Use the <b>left thumbstick</b> to reach the next highlighted area.",
+    "font": "Roboto-Regular SDF",
+    "active": false
+  },
+  {
+    "scene": "Tutorial Module",
+    "path": "TutorialSystem/TutorialPanels/Main Tutorial Canvas/Marker2Panel/Brand",
+    "text": "MARISOLE  /  VR BASICS",
+    "font": "Roboto-Regular SDF",
+    "active": false
+  },
+  {
+    "scene": "Tutorial Module",
+    "path": "TutorialSystem/TutorialPanels/Main Tutorial Canvas/Marker2Panel/Step Label",
+    "text": "LESSON 03 / 04",
+    "font": "Roboto-Regular SDF",
+    "active": false
+  },
+  {
+    "scene": "Tutorial Module",
+    "path": "TutorialSystem/TutorialPanels/Main Tutorial Canvas/Marker2Panel/Control Hint",
+    "text": "LEFT THUMBSTICK",
+    "font": "Roboto-Regular SDF",
+    "active": false
+  },
+  {
+    "scene": "Tutorial Module",
+    "path": "TutorialSystem/TutorialPanels/Main Tutorial Canvas/GrabPanel/Title",
+    "text": "Pick up a tool",
+    "font": "Roboto-Regular SDF",
+    "active": false
+  },
+  {
+    "scene": "Tutorial Module",
+    "path": "TutorialSystem/TutorialPanels/Main Tutorial Canvas/GrabPanel/Instructions",
+    "text": "Press the <b>grip button</b> on either controller to pick up a tool.",
+    "font": "Roboto-Regular SDF",
+    "active": false
+  },
+  {
+    "scene": "Tutorial Module",
+    "path": "TutorialSystem/TutorialPanels/Main Tutorial Canvas/GrabPanel/Brand",
+    "text": "MARISOLE  /  VR BASICS",
+    "font": "Roboto-Regular SDF",
+    "active": false
+  },
+  {
+    "scene": "Tutorial Module",
+    "path": "TutorialSystem/TutorialPanels/Main Tutorial Canvas/GrabPanel/Step Label",
+    "text": "LESSON 04 / 04",
+    "font": "Roboto-Regular SDF",
+    "active": false
+  },
+  {
+    "scene": "Tutorial Module",
+    "path": "TutorialSystem/TutorialPanels/Main Tutorial Canvas/GrabPanel/Control Hint",
+    "text": "GRIP ON EITHER CONTROLLER",
+    "font": "Roboto-Regular SDF",
+    "active": false
+  },
+  {
+    "scene": "Tutorial Module",
+    "path": "TutorialSystem/TutorialPanels/Main Tutorial Canvas/CompletePanel/Title",
+    "text": "You're ready!",
+    "font": "Roboto-Regular SDF",
+    "active": false
+  },
+  {
+    "scene": "Tutorial Module",
+    "path": "TutorialSystem/TutorialPanels/Main Tutorial Canvas/CompletePanel/Instructions",
+    "text": "Point either controller at <b>Exit Tutorial</b>, then press the <b>index trigger</b>.",
+    "font": "Roboto-Regular SDF",
+    "active": false
+  },
+  {
+    "scene": "Tutorial Module",
+    "path": "TutorialSystem/TutorialPanels/Main Tutorial Canvas/CompletePanel/EXIT TUTORIAL Button/Label",
+    "text": "EXIT TUTORIAL",
+    "font": "Roboto-Regular SDF",
+    "active": false
+  },
+  {
+    "scene": "Tutorial Module",
+    "path": "TutorialSystem/TutorialPanels/Main Tutorial Canvas/CompletePanel/Brand",
+    "text": "MARISOLE  /  VR BASICS",
+    "font": "Roboto-Regular SDF",
+    "active": false
+  },
+  {
+    "scene": "Tutorial Module",
+    "path": "TutorialSystem/TutorialPanels/Main Tutorial Canvas/CompletePanel/Step Label",
+    "text": "TUTORIAL COMPLETE",
+    "font": "Roboto-Regular SDF",
+    "active": false
+  },
+  {
+    "scene": "Tutorial Module",
+    "path": "TutorialSystem/TutorialPanels/Main Tutorial Canvas/CompletePanel/Control Hint",
+    "text": "INDEX TRIGGER",
+    "font": "Roboto-Regular SDF",
+    "active": false
+  },
+  {
+    "scene": "Tutorial Module",
+    "path": "TutorialSystem/TutorialPanels/Main Tutorial Canvas/CompletePanel/Exit Hint",
+    "text": "Point at the button, then press the trigger",
+    "font": "Roboto-Regular SDF",
+    "active": false
+  },
+  {
+    "scene": "Tutorial Module",
+    "path": "TutorialSystem/GrabTutorial/TABLE GRAB Indicator/GRAB ANY TOOL Label/Text",
+    "text": "GRAB ANY TOOL",
+    "font": "LiberationSans SDF",
+    "active": false
+  },
+  {
+    "scene": "Tutorial Module",
+    "path": "MariSole Settings Canvas/Settings Surface/Brand",
+    "text": "MARISOLE  /  VR",
+    "font": "Fredoka-Regular SDF",
+    "active": false
+  },
+  {
+    "scene": "Tutorial Module",
+    "path": "MariSole Settings Canvas/Settings Surface/Title",
+    "text": "Settings",
+    "font": "Fredoka-Regular SDF",
+    "active": false
+  },
+  {
+    "scene": "Tutorial Module",
+    "path": "MariSole Settings Canvas/Settings Surface/Status",
+    "text": "TUTORIAL  /  PAUSED",
+    "font": "Fredoka-Regular SDF",
+    "active": false
+  },
+  {
+    "scene": "Tutorial Module",
+    "path": "MariSole Settings Canvas/Settings Surface/Audio/Label",
+    "text": "Audio",
+    "font": "Fredoka-Regular SDF",
+    "active": false
+  },
+  {
+    "scene": "Tutorial Module",
+    "path": "MariSole Settings Canvas/Settings Surface/Control Guide/Label",
+    "text": "Control Guide",
+    "font": "Fredoka-Regular SDF",
+    "active": false
+  },
+  {
+    "scene": "Tutorial Module",
+    "path": "MariSole Settings Canvas/Settings Surface/Credits/Label",
+    "text": "Credits",
+    "font": "Fredoka-Regular SDF",
+    "active": false
+  },
+  {
+    "scene": "Tutorial Module",
+    "path": "MariSole Settings Canvas/Settings Surface/Help/Label",
+    "text": "Help",
+    "font": "Fredoka-Regular SDF",
+    "active": false
+  },
+  {
+    "scene": "Tutorial Module",
+    "path": "MariSole Settings Canvas/Settings Surface/Sidebar hint",
+    "text": "YOUR PREFERENCES\nSaved automatically",
+    "font": "Fredoka-Regular SDF",
+    "active": false
+  },
+  {
+    "scene": "Tutorial Module",
+    "path": "MariSole Settings Canvas/Settings Surface/Category content/Audio Page/Page title",
+    "text": "Audio",
+    "font": "Fredoka-Regular SDF",
+    "active": false
+  },
+  {
+    "scene": "Tutorial Module",
+    "path": "MariSole Settings Canvas/Settings Surface/Category content/Audio Page/Page subtitle",
+    "text": "Changes apply to Tutorial and Workshop.",
+    "font": "Fredoka-Regular SDF",
+    "active": false
+  },
+  {
+    "scene": "Tutorial Module",
+    "path": "MariSole Settings Canvas/Settings Surface/Category content/Audio Page/Master Volume label",
+    "text": "Master Volume  100%",
+    "font": "Fredoka-Regular SDF",
+    "active": false
+  },
+  {
+    "scene": "Tutorial Module",
+    "path": "MariSole Settings Canvas/Settings Surface/Category content/Audio Page/Background Music label",
+    "text": "Background Music  100%",
+    "font": "Fredoka-Regular SDF",
+    "active": false
+  },
+  {
+    "scene": "Tutorial Module",
+    "path": "MariSole Settings Canvas/Settings Surface/Category content/Audio Page/Sound Effects label",
+    "text": "Sound Effects  100%",
+    "font": "Fredoka-Regular SDF",
+    "active": false
+  },
+  {
+    "scene": "Tutorial Module",
+    "path": "MariSole Settings Canvas/Settings Surface/Category content/Audio Page/Instruction Voice label",
+    "text": "Instruction Voice  100%",
+    "font": "Fredoka-Regular SDF",
+    "active": false
+  },
+  {
+    "scene": "Tutorial Module",
+    "path": "MariSole Settings Canvas/Settings Surface/Category content/Control Guide Page/Guide title",
+    "text": "Move",
+    "font": "Fredoka-Regular SDF",
+    "active": false
+  },
+  {
+    "scene": "Tutorial Module",
+    "path": "MariSole Settings Canvas/Settings Surface/Category content/Control Guide Page/Guide instructions",
+    "text": "<b>LEFT THUMBSTICK</b>\n\nPush the left thumbstick to move around. In the Tutorial, walk toward the highlighted markers.",
+    "font": "Fredoka-Regular SDF",
+    "active": false
+  },
+  {
+    "scene": "Tutorial Module",
+    "path": "MariSole Settings Canvas/Settings Surface/Category content/Control Guide Page/Previous/Label",
+    "text": "Previous",
+    "font": "Fredoka-Regular SDF",
+    "active": false
+  },
+  {
+    "scene": "Tutorial Module",
+    "path": "MariSole Settings Canvas/Settings Surface/Category content/Control Guide Page/Next/Label",
+    "text": "Next",
+    "font": "Fredoka-Regular SDF",
+    "active": false
+  },
+  {
+    "scene": "Tutorial Module",
+    "path": "MariSole Settings Canvas/Settings Surface/Category content/Control Guide Page/Guide counter",
+    "text": "1 / 4",
+    "font": "Fredoka-Regular SDF",
+    "active": false
+  },
+  {
+    "scene": "Tutorial Module",
+    "path": "MariSole Settings Canvas/Settings Surface/Category content/Credits Page/Page title",
+    "text": "Credits",
+    "font": "Fredoka-Regular SDF",
+    "active": false
+  },
+  {
+    "scene": "Tutorial Module",
+    "path": "MariSole Settings Canvas/Settings Surface/Category content/Credits Page/Page subtitle",
+    "text": "The people and resources behind MariSole.",
+    "font": "Fredoka-Regular SDF",
+    "active": false
+  },
+  {
+    "scene": "Tutorial Module",
+    "path": "MariSole Settings Canvas/Settings Surface/Category content/Credits Page/Credits body",
+    "text": "<b>MARISOLE VR</b>\nCreated by the MariSole Development Team.\n\n<b>MUSIC</b>\nWorkshop: Laid Back Guitars\nTutorial: Happy Alley\nKevin MacLeod (incompetech.com)\nCC BY 4.0\ncreativecommons.org/licenses/by/4.0\n\n<b>BUILT WITH</b>\nUnity and XR Interaction Toolkit",
+    "font": "Fredoka-Regular SDF",
+    "active": false
+  },
+  {
+    "scene": "Tutorial Module",
+    "path": "MariSole Settings Canvas/Settings Surface/Category content/Help Page/Page title",
+    "text": "Help",
+    "font": "Fredoka-Regular SDF",
+    "active": false
+  },
+  {
+    "scene": "Tutorial Module",
+    "path": "MariSole Settings Canvas/Settings Surface/Category content/Help Page/Page subtitle",
+    "text": "A little guidance, whenever you need it.",
+    "font": "Fredoka-Regular SDF",
+    "active": false
+  },
+  {
+    "scene": "Tutorial Module",
+    "path": "MariSole Settings Canvas/Settings Surface/Category content/Help Page/Help body",
+    "text": "Follow the markers, look around, then pick up two tools.\n\nUse Control Guide to review the buttons. Put down tools before opening Settings. Resume continues your lesson.",
+    "font": "Fredoka-Regular SDF",
+    "active": false
+  },
+  {
+    "scene": "Tutorial Module",
+    "path": "MariSole Settings Canvas/Settings Surface/Category content/Help Page/Reset View/Label",
+    "text": "Reset View",
+    "font": "Fredoka-Regular SDF",
+    "active": false
+  },
+  {
+    "scene": "Tutorial Module",
+    "path": "MariSole Settings Canvas/Settings Surface/Category content/Help Page/Return to Station/Label",
+    "text": "Return to Station",
+    "font": "Fredoka-Regular SDF",
+    "active": false
+  },
+  {
+    "scene": "Tutorial Module",
+    "path": "MariSole Settings Canvas/Settings Surface/Category content/Help Page/Scoring Mechanics/Label",
+    "text": "Scoring Mechanics",
+    "font": "Fredoka-Regular SDF",
+    "active": false
+  },
+  {
+    "scene": "Tutorial Module",
+    "path": "MariSole Settings Canvas/Settings Surface/Category content/Help Page/Restart Workshop/Label",
+    "text": "Restart Tutorial",
+    "font": "Fredoka-Regular SDF",
+    "active": false
+  },
+  {
+    "scene": "Tutorial Module",
+    "path": "MariSole Settings Canvas/Settings Surface/Confirmation and information/Detail title",
+    "text": "Exit to Main Menu?",
+    "font": "Fredoka-Regular SDF",
+    "active": false
+  },
+  {
+    "scene": "Tutorial Module",
+    "path": "MariSole Settings Canvas/Settings Surface/Confirmation and information/Detail body",
+    "text": "This ends the current run. Unfinished progress and scores will not be kept.",
+    "font": "Fredoka-Regular SDF",
+    "active": false
+  },
+  {
+    "scene": "Tutorial Module",
+    "path": "MariSole Settings Canvas/Settings Surface/Confirmation and information/Cancel/Label",
+    "text": "Cancel",
+    "font": "Fredoka-Regular SDF",
+    "active": false
+  },
+  {
+    "scene": "Tutorial Module",
+    "path": "MariSole Settings Canvas/Settings Surface/Confirmation and information/Confirm/Label",
+    "text": "Confirm",
+    "font": "Fredoka-Regular SDF",
+    "active": false
+  },
+  {
+    "scene": "Tutorial Module",
+    "path": "MariSole Settings Canvas/Settings Surface/Resume/Label",
+    "text": "Resume",
+    "font": "Fredoka-Regular SDF",
+    "active": false
+  },
+  {
+    "scene": "Tutorial Module",
+    "path": "MariSole Settings Canvas/Settings Surface/Exit to Main Menu/Label",
+    "text": "Exit to Main Menu",
+    "font": "Fredoka-Regular SDF",
+    "active": false
+  },
+  {
+    "scene": "Tutorial Module",
+    "path": "MariSole Settings Canvas/Settings Surface/Close shortcut",
+    "text": "Y / Esc to resume    •    Point and press Trigger to select",
+    "font": "Fredoka-Regular SDF",
+    "active": false
+  },
+  {
+    "scene": "History Module",
+    "path": "History Tour System/History Tour Complete Panel/Completion Message",
+    "text": "HISTORY TOUR COMPLETE",
+    "font": "LiberationSans SDF",
+    "active": false
+  },
+  {
+    "scene": "History Module",
+    "path": "History Tour System/History Welcome Panel/Welcome Narration Panel/Title",
+    "text": "THE STORY OF MARIKINA SHOES",
+    "font": "LiberationSans SDF",
+    "active": false
+  },
+  {
+    "scene": "History Module",
+    "path": "History Tour System/History Welcome Panel/Welcome Narration Panel/Instructions",
+    "text": "As you look around, it’s hard to imagine that long before becoming the country's footwear capital, Marikina was once just a quiet town of vast rice fields. Join us as we step back in time to explore the remarkable story of Marikina shoes from its founding father, Don Laureano \"Kapitan Moy\" Guevarra, and his dedicated pioneer predecessors, to the continuous evolution of world-class craftsmanship that defines the city today.",
+    "font": "LiberationSans SDF",
+    "active": false
+  },
+  {
+    "scene": "History Module",
+    "path": "History Tour System/History Welcome Panel/Welcome Intro Panel/Title",
+    "text": "WELCOME",
+    "font": "LiberationSans SDF",
+    "active": false
+  },
+  {
+    "scene": "History Module",
+    "path": "History Tour System/History Welcome Panel/Welcome Intro Panel/Instructions",
+    "text": "<b>MARIKINA SHOE\nHISTORY MODULE</b>",
+    "font": "LiberationSans SDF",
+    "active": false
+  },
+  {
+    "scene": "History Module",
+    "path": "History Tour System/History Welcome Panel/Welcome Narration Panel/Title",
+    "text": "THE STORY OF MARIKINA SHOES",
+    "font": "LiberationSans SDF",
+    "active": false
+  },
+  {
+    "scene": "History Module",
+    "path": "History Tour System/History Welcome Panel/Welcome Narration Panel/Instructions",
+    "text": "As you look around, it’s hard to imagine that long before becoming the country's footwear capital, Marikina was once just a quiet town of vast rice fields. Join us as we step back in time to explore the remarkable story of Marikina shoes from its founding father, Don Laureano \"Kapitan Moy\" Guevarra, and his dedicated pioneer predecessors, to the continuous evolution of world-class craftsmanship that defines the city today.",
+    "font": "LiberationSans SDF",
+    "active": false
+  },
+  {
+    "scene": "History Module",
+    "path": "History Tour System/History Welcome Panel/Welcome Intro Panel/Title",
+    "text": "WELCOME",
+    "font": "LiberationSans SDF",
+    "active": false
+  },
+  {
+    "scene": "History Module",
+    "path": "History Tour System/History Welcome Panel/Welcome Intro Panel/Instructions",
+    "text": "<b>MARIKINA SHOE\nHISTORY MODULE</b>",
+    "font": "LiberationSans SDF",
+    "active": false
+  },
+  {
+    "scene": "History Module",
+    "path": "History Tour System/History Tour Complete Panel/Completion Message",
+    "text": "HISTORY TOUR COMPLETE",
+    "font": "LiberationSans SDF",
+    "active": false
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "LeatherMaterialTable/Leather Hover Label - Edit Here",
+    "text": "Black Leather",
+    "font": "Fredoka-Regular SDF",
+    "active": false
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/Module Checklist Panel/Checklist Title",
+    "text": "MODULE CHECKLIST\nPATTERN MAKING / TRACING",
+    "font": "LiberationSans SDF",
+    "active": false
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/Module Checklist Panel/Checklist Step 1/Label",
+    "text": ">  Place the leather",
+    "font": "LiberationSans SDF",
+    "active": false
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/Module Checklist Panel/Checklist Step 2/Label",
+    "text": "[ ]  Get the chalk",
+    "font": "LiberationSans SDF",
+    "active": false
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/Module Checklist Panel/Checklist Step 3/Label",
+    "text": "[ ]  Trace all patterns",
+    "font": "LiberationSans SDF",
+    "active": false
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/Module Checklist Panel/Checklist Step 4/Label",
+    "text": "○  Checklist step",
+    "font": "LiberationSans SDF",
+    "active": false
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/Module Checklist Panel/Checklist Step 5/Label",
+    "text": "○  Checklist step",
+    "font": "LiberationSans SDF",
+    "active": false
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/Module Checklist Panel/Checklist Step 6/Label",
+    "text": "○  Checklist step",
+    "font": "LiberationSans SDF",
+    "active": false
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/Module Checklist Panel/Checklist Step 7/Label",
+    "text": "○  Checklist step",
+    "font": "LiberationSans SDF",
+    "active": false
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/Module Checklist Panel/Checklist Step 8/Label",
+    "text": "○  Checklist step",
+    "font": "LiberationSans SDF",
+    "active": false
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/Module Checklist Panel/Checklist Step 9/Label",
+    "text": "○  Checklist step",
+    "font": "LiberationSans SDF",
+    "active": false
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/Module Checklist Panel/Checklist Step 10/Label",
+    "text": "○  Checklist step",
+    "font": "LiberationSans SDF",
+    "active": false
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/Left Wrist Guiding Panel/Guide Title",
+    "text": "CURRENT INSTRUCTION",
+    "font": "LiberationSans SDF",
+    "active": false
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/Left Wrist Guiding Panel/Guide Status",
+    "text": "Current step status",
+    "font": "LiberationSans SDF",
+    "active": false
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/Left Wrist Guiding Panel/Tutorial Text",
+    "text": "Short tutorial instruction appears here.",
+    "font": "LiberationSans SDF",
+    "active": false
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/Feedback Toast Panel/Feedback Text",
+    "text": "✓ Step completed",
+    "font": "LiberationSans SDF",
+    "active": false
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/Stage Assessment Panel/Assessment Title",
+    "text": "STAGE ASSESSMENT",
+    "font": "LiberationSans SDF",
+    "active": false
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/Stage Assessment Panel/Assessment Results",
+    "text": "Stage scoring details",
+    "font": "LiberationSans SDF",
+    "active": false
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/Stage Assessment Panel/Assessment Feedback",
+    "text": "Feedback appears here.",
+    "font": "LiberationSans SDF",
+    "active": false
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/Stage Assessment Panel/Retry Button/Label",
+    "text": "RETRY",
+    "font": "LiberationSans SDF",
+    "active": false
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/Stage Assessment Panel/Continue Button/Label",
+    "text": "CONTINUE",
+    "font": "LiberationSans SDF",
+    "active": false
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/Overall Assessment Panel/Overall Title",
+    "text": "OVERALL WORKSHOP ASSESSMENT",
+    "font": "LiberationSans SDF",
+    "active": false
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/Overall Assessment Panel/Stage Scores",
+    "text": "Tracing: 100%\nCutting: 90%\nBonding & Gluing: 80%",
+    "font": "LiberationSans SDF",
+    "active": false
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/Overall Assessment Panel/Overall Footer",
+    "text": "Simulation completion message",
+    "font": "LiberationSans SDF",
+    "active": false
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/001 - ALIGN THE HIGHLIGHTED EDGES/Title - Edit Me",
+    "text": "ALIGN THE HIGHLIGHTED EDGES",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/001 - ALIGN THE HIGHLIGHTED EDGES/Status - Edit Me",
+    "text": "{GetPieceDisplayName(piece)} is outside the assembly guide.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/001 - ALIGN THE HIGHLIGHTED EDGES/Instruction - Edit Me",
+    "text": "Grab the part again and release it inside the highlighted area.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/002 - ALIGN THE MIDSOLE/Title - Edit Me",
+    "text": "ALIGN THE MIDSOLE",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/002 - ALIGN THE MIDSOLE/Status - Edit Me",
+    "text": "The Midsole is outside its placement guide.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/002 - ALIGN THE MIDSOLE/Instruction - Edit Me",
+    "text": "Place it inside the green guide and release Grip again.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/003 - ALIGN THE OUTSOLE/Title - Edit Me",
+    "text": "ALIGN THE OUTSOLE",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/003 - ALIGN THE OUTSOLE/Status - Edit Me",
+    "text": "The Outsole is outside the green sole guide.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/003 - ALIGN THE OUTSOLE/Instruction - Edit Me",
+    "text": "Move it over the bottom of the upper and release Grip again.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/004 - APPLY RUGBY BEFORE STRETCHING/Title - Edit Me",
+    "text": "APPLY RUGBY BEFORE STRETCHING",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/004 - APPLY RUGBY BEFORE STRETCHING/Status - Edit Me",
+    "text": "Midsole installed. Blue points mark the lasting glue margin.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/004 - APPLY RUGBY BEFORE STRETCHING/Instruction - Edit Me",
+    "text": "Dip the Glue Brush in Rugby, then cover the blue points around the lower edge of the upper.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/005 - APPLY RUGBY FOR THE OUTSOLE/Title - Edit Me",
+    "text": "APPLY RUGBY FOR THE OUTSOLE",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/005 - APPLY RUGBY FOR THE OUTSOLE/Status - Edit Me",
+    "text": "The finished stretched upper is ready. Blue points mark the sole bonding margin.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/005 - APPLY RUGBY FOR THE OUTSOLE/Instruction - Edit Me",
+    "text": "Dip the Glue Brush in Rugby and cover the blue points before attaching the Outsole.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/006 - ARRANGE PATTERNS FOR GLUING/Title - Edit Me",
+    "text": "ARRANGE PATTERNS FOR GLUING",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/006 - ARRANGE PATTERNS FOR GLUING/Status - Edit Me",
+    "text": "Next pattern: <b>{orderedNames[activeIndex]}</b>\n\" +\r\n            $\"Sequence: {activeIndex + 1}/{orderedPieces.Count}",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/006 - ARRANGE PATTERNS FOR GLUING/Instruction - Edit Me",
+    "text": "Grab the required piece from the tray and release it over the blue highlighted slot.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/007 - ASSEMBLY POSITION ACCEPTED/Title - Edit Me",
+    "text": "ASSEMBLY POSITION ACCEPTED",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/007 - ASSEMBLY POSITION ACCEPTED/Status - Edit Me",
+    "text": "Creating <b>{step.DisplayName}</b>.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/007 - ASSEMBLY POSITION ACCEPTED/Instruction - Edit Me",
+    "text": "Keep the completed assembly on the bonding surface.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/008 - ATTACH INSOLE/Title - Edit Me",
+    "text": "ATTACH INSOLE",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/008 - ATTACH INSOLE/Status - Edit Me",
+    "text": "An insole has been dispensed into your hand.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/008 - ATTACH INSOLE/Instruction - Edit Me",
+    "text": "Place and release it inside the highlighted shoe opening.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/009 - ATTACH THE OUTSOLE/Title - Edit Me",
+    "text": "ATTACH THE OUTSOLE",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/009 - ATTACH THE OUTSOLE/Status - Edit Me",
+    "text": "Rugby coverage is complete.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/009 - ATTACH THE OUTSOLE/Instruction - Edit Me",
+    "text": "Grab the Outsole, align it with the green sole guide, then release Grip.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/010 - BONDING FLOW STOPPED/Title - Edit Me",
+    "text": "BONDING FLOW STOPPED",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/010 - BONDING FLOW STOPPED/Status - Edit Me",
+    "text": "[KEEP RUNTIME VALUE]",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/010 - BONDING FLOW STOPPED/Instruction - Edit Me",
+    "text": "Check the Oxford assembly recipe and GluePoint hierarchy.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/011 - BONDING RECIPE INCOMPLETE/Title - Edit Me",
+    "text": "BONDING RECIPE INCOMPLETE",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/011 - BONDING RECIPE INCOMPLETE/Status - Edit Me",
+    "text": "[KEEP RUNTIME VALUE]",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/011 - BONDING RECIPE INCOMPLETE/Instruction - Edit Me",
+    "text": "Complete the selected shoe's ordered assembly recipe.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/012 - BOXING SETUP INCOMPLETE/Title - Edit Me",
+    "text": "BOXING SETUP INCOMPLETE",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/012 - BOXING SETUP INCOMPLETE/Status - Edit Me",
+    "text": "[KEEP RUNTIME VALUE]",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/012 - BOXING SETUP INCOMPLETE/Instruction - Edit Me",
+    "text": "Check the saved Workshop Module hierarchy.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/013 - BOXING- CLOSE BOX/Title - Edit Me",
+    "text": "BOXING: CLOSE BOX",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/013 - BOXING- CLOSE BOX/Status - Edit Me",
+    "text": "The tissue paper now covers the shoe. The Lid is detached beside the box.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/013 - BOXING- CLOSE BOX/Instruction - Edit Me",
+    "text": "Pick up the Lid, carry it to the green guide, then release it to close the box.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/014 - BOXING- COVER SHOE/Title - Edit Me",
+    "text": "BOXING: COVER SHOE",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/014 - BOXING- COVER SHOE/Status - Edit Me",
+    "text": "OxfordFinishingShoeLeft is positioned inside the box.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/014 - BOXING- COVER SHOE/Instruction - Edit Me",
+    "text": "Grip the highlighted upright TissueTop. It will fold automatically toward the green cover guide.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/015 - BOXING- FOLDING PAPER/Title - Edit Me",
+    "text": "BOXING: FOLDING PAPER",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/015 - BOXING- FOLDING PAPER/Status - Edit Me",
+    "text": "TissueTop is moving into its covered position.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/015 - BOXING- FOLDING PAPER/Instruction - Edit Me",
+    "text": "Follow the green cover guide. The Lid will unlock when the fold is complete.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/016 - BOXING- PREPARE PAPER/Title - Edit Me",
+    "text": "BOXING: PREPARE PAPER",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/016 - BOXING- PREPARE PAPER/Status - Edit Me",
+    "text": "The shoebox is open and ready.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/016 - BOXING- PREPARE PAPER/Instruction - Edit Me",
+    "text": "Grab TissuePaperMaterials and release it over the green paper guide inside the box.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/017 - CLEANING COMPLETE/Title - Edit Me",
+    "text": "CLEANING COMPLETE",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/017 - CLEANING COMPLETE/Status - Edit Me",
+    "text": "All four shoe sections are clean.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/017 - CLEANING COMPLETE/Instruction - Edit Me",
+    "text": "Grip the ShoePolish lid and lift it away before taking cream.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/018 - COLLECT THE CUT PIECES/Title - Edit Me",
+    "text": "COLLECT THE CUT PIECES",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/018 - COLLECT THE CUT PIECES/Status - Edit Me",
+    "text": "Patterns in tray: <b>{collected}/{required}</b>",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/018 - COLLECT THE CUT PIECES/Instruction - Edit Me",
+    "text": "Grab each leather cutout with Grip and place it inside the PatternTray.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/019 - DRYING/Title - Edit Me",
+    "text": "DRYING",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/019 - DRYING/Status - Edit Me",
+    "text": "Drying time: <b>{DryingDuration:0} seconds</b>",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/019 - DRYING/Instruction - Edit Me",
+    "text": "Leave the lasting assembly inside the DryingZone.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/020 - DRYING COMPLETE/Title - Edit Me",
+    "text": "DRYING COMPLETE",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/020 - DRYING COMPLETE/Status - Edit Me",
+    "text": "The stretched upper has finished drying on the Shoe Last.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/020 - DRYING COMPLETE/Instruction - Edit Me",
+    "text": "The assembly is grabbable again. Pick it up, return it to the stand, then remove the Nails using the Hammer claw.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/021 - DRYING ZONE MISSING/Title - Edit Me",
+    "text": "DRYING ZONE MISSING",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/021 - DRYING ZONE MISSING/Status - Edit Me",
+    "text": "No DryingZone was found under DryingRack.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/021 - DRYING ZONE MISSING/Instruction - Edit Me",
+    "text": "Restore DryingZone in the hierarchy and restart Play Mode.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/022 - FINISHING/Title - Edit Me",
+    "text": "FINISHING",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/022 - FINISHING/Status - Edit Me",
+    "text": "Bring OxfordFinalLeft from the lasting station.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/022 - FINISHING/Instruction - Edit Me",
+    "text": "Place and release it over OxfordFinishingShoeLeft Placement.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/023 - FINISHING TEST START/Title - Edit Me",
+    "text": "FINISHING TEST START",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/023 - FINISHING TEST START/Status - Edit Me",
+    "text": "OxfordFinal is ready at the end of the lasting station.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/023 - FINISHING TEST START/Instruction - Edit Me",
+    "text": "Grab it, bring it to OxfordFinishingShoeLeft Placement, and release Grip to begin cleaning.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/024 - FINISHING- MOVE THE SHOE ASIDE/Title - Edit Me",
+    "text": "FINISHING: MOVE THE SHOE ASIDE",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/024 - FINISHING- MOVE THE SHOE ASIDE/Status - Edit Me",
+    "text": "[KEEP RUNTIME VALUE]",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/024 - FINISHING- MOVE THE SHOE ASIDE/Instruction - Edit Me",
+    "text": "Grab and release the finished shoe over its guide. The shoebox will move to the centre only after placement is complete.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/025 - GLUE APPLICATION COMPLETE/Title - Edit Me",
+    "text": "GLUE APPLICATION COMPLETE",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/025 - GLUE APPLICATION COMPLETE/Status - Edit Me",
+    "text": "All required GluePoints are covered.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/025 - GLUE APPLICATION COMPLETE/Instruction - Edit Me",
+    "text": "Keep the parts on the Gluing Table. Assembly will begin next.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/026 - GLUE COVERAGE COMPLETE/Title - Edit Me",
+    "text": "GLUE COVERAGE COMPLETE",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/026 - GLUE COVERAGE COMPLETE/Status - Edit Me",
+    "text": "<b>{activeGluePieceName}</b> is fully prepared.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/026 - GLUE COVERAGE COMPLETE/Instruction - Edit Me",
+    "text": "Finish applying Rugby to all required parts before assembly.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/027 - GLUING LAYOUT READY/Title - Edit Me",
+    "text": "GLUING LAYOUT READY",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/027 - GLUING LAYOUT READY/Status - Edit Me",
+    "text": "All <b>{orderedPieces.Count}</b> patterns are correctly positioned.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/027 - GLUING LAYOUT READY/Instruction - Edit Me",
+    "text": "The ordered layout is complete. Glue application will begin in the next stage.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/028 - GLUING SETUP INCOMPLETE/Title - Edit Me",
+    "text": "GLUING SETUP INCOMPLETE",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/028 - GLUING SETUP INCOMPLETE/Status - Edit Me",
+    "text": "Missing pattern: <b>{pattern.DisplayName}</b>",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/028 - GLUING SETUP INCOMPLETE/Instruction - Edit Me",
+    "text": "Check that every selected-shoe pattern was traced, cut, and placed in the tray.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/029 - HAMMER NAIL/Title - Edit Me",
+    "text": "HAMMER NAIL {activeNailTarget + 1}",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/029 - HAMMER NAIL/Status - Edit Me",
+    "text": "Nail locked at {GetNailTargetLabel()}. Strikes: <b>0/{HammerHitsPerNail}</b>",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/029 - HAMMER NAIL/Instruction - Edit Me",
+    "text": "Lift the Hammer away, then strike the Nail head directly—not from the side.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/030 - INSOLE ATTACHED/Title - Edit Me",
+    "text": "INSOLE ATTACHED",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/030 - INSOLE ATTACHED/Status - Edit Me",
+    "text": "Cleaning, polishing, and insole attachment are complete. Shoelacing is deferred.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/030 - INSOLE ATTACHED/Instruction - Edit Me",
+    "text": "Move the finished shoe to the highlighted side zone. The shoebox will move to the centre after the shoe is placed there.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/031 - INSTALL THE THREAD SPOOL/Title - Edit Me",
+    "text": "INSTALL THE THREAD SPOOL",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/031 - INSTALL THE THREAD SPOOL/Status - Edit Me",
+    "text": "The bonded upper is locked on the SewingMat until the machine is threaded.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/031 - INSTALL THE THREAD SPOOL/Instruction - Edit Me",
+    "text": "Pick up the Spool from the SpoolContainer and release it over the SpoolPin. The ThreadString will appear when it snaps into place.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/032 - LAST REMOVAL SETUP INCOMPLETE/Title - Edit Me",
+    "text": "LAST REMOVAL SETUP INCOMPLETE",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/032 - LAST REMOVAL SETUP INCOMPLETE/Status - Edit Me",
+    "text": "Pull, LastingPull1, or LastingPull2 could not be found.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/032 - LAST REMOVAL SETUP INCOMPLETE/Instruction - Edit Me",
+    "text": "Keep the Pull root and both numbered pull meshes in the Workshop Module hierarchy.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/033 - LASTING COMPLETE/Title - Edit Me",
+    "text": "LASTING COMPLETE",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/033 - LASTING COMPLETE/Status - Edit Me",
+    "text": "The Outsole is glued. The left Oxford shoe is finished.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/033 - LASTING COMPLETE/Instruction - Edit Me",
+    "text": "The shoe is ready for the Finishing and Boxing module.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/034 - LASTING GLUE SETUP INCOMPLETE/Title - Edit Me",
+    "text": "LASTING GLUE SETUP INCOMPLETE",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/034 - LASTING GLUE SETUP INCOMPLETE/Status - Edit Me",
+    "text": "No glue guide could be generated from StretchPointsFinished.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/034 - LASTING GLUE SETUP INCOMPLETE/Instruction - Edit Me",
+    "text": "Confirm that OxfordLastingLeft contains numbered StretchedPoint objects.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/035 - LASTING PLIER NOT FOUND/Title - Edit Me",
+    "text": "LASTING PLIER NOT FOUND",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/035 - LASTING PLIER NOT FOUND/Status - Edit Me",
+    "text": "No active LastingPlier controller was found.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/035 - LASTING PLIER NOT FOUND/Instruction - Edit Me",
+    "text": "Confirm the tool is named LastingPlier and restart Play Mode.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/036 - LASTING SETUP INCOMPLETE/Title - Edit Me",
+    "text": "LASTING SETUP INCOMPLETE",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/036 - LASTING SETUP INCOMPLETE/Status - Edit Me",
+    "text": "Missing scene object: <b>{missing}</b>",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/036 - LASTING SETUP INCOMPLETE/Instruction - Edit Me",
+    "text": "Restore that object in the Workshop Module hierarchy, then restart Play Mode.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/037 - LASTING TEST MODE/Title - Edit Me",
+    "text": "LASTING TEST MODE",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/037 - LASTING TEST MODE/Status - Edit Me",
+    "text": "FinishedStitchforTesting was picked up. Earlier workshop processes are bypassed for this Play Mode run.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/037 - LASTING TEST MODE/Instruction - Edit Me",
+    "text": "Bring it over the left Shoe Last on the Lasting Table and release Grip.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/038 - LASTING TEST SETUP INCOMPLETE/Title - Edit Me",
+    "text": "LASTING TEST SETUP INCOMPLETE",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/038 - LASTING TEST SETUP INCOMPLETE/Status - Edit Me",
+    "text": "OxfordLastingLeft or the plain Shoe Last is missing.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/038 - LASTING TEST SETUP INCOMPLETE/Instruction - Edit Me",
+    "text": "Restore the lasting test objects in the Workshop Module hierarchy.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/039 - LEFT SEAM PASSED/Title - Edit Me",
+    "text": "LEFT SEAM PASSED",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/039 - LEFT SEAM PASSED/Status - Edit Me",
+    "text": "Coverage: {leftPath.CoveragePercent:0}% | Off-path: {seamOffPath} | Time: {elapsed:0.0}s",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/039 - LEFT SEAM PASSED/Instruction - Edit Me",
+    "text": "The right seam guide is now active.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/040 - LOOSEN THE HEEL/Title - Edit Me",
+    "text": "LOOSEN THE HEEL",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/040 - LOOSEN THE HEEL/Status - Edit Me",
+    "text": "All holding Nails are removed. The highlighted heel is ready.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/040 - LOOSEN THE HEEL/Instruction - Edit Me",
+    "text": "Grip the highlighted heel once. It will bend smoothly into its pulled position.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/041 - MACHINE THREADED/Title - Edit Me",
+    "text": "MACHINE THREADED",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/041 - MACHINE THREADED/Status - Edit Me",
+    "text": "The Spool is locked on the SpoolPin and the ThreadString is ready.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/041 - MACHINE THREADED/Instruction - Edit Me",
+    "text": "Hold the Oxford upper with either or both hands. Keep the active point beneath the needle, then press the Right Index Trigger.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/042 - MIDSOLE SETUP INCOMPLETE/Title - Edit Me",
+    "text": "MIDSOLE SETUP INCOMPLETE",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/042 - MIDSOLE SETUP INCOMPLETE/Status - Edit Me",
+    "text": "OxfordLastingLeft has no child named <b>Midsole</b>.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/042 - MIDSOLE SETUP INCOMPLETE/Instruction - Edit Me",
+    "text": "Add the Midsole reference under OxfordLastingLeft and restart Play Mode.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/043 - MOVE TO BONDING/Title - Edit Me",
+    "text": "MOVE TO BONDING",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/043 - MOVE TO BONDING/Status - Edit Me",
+    "text": "All <b>{patterns.Count}</b> patterns are in the tray.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/043 - MOVE TO BONDING/Instruction - Edit Me",
+    "text": "Grab the PatternTray and place it in the highlighted zone on the Gluing Table.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/044 - MOVE TO DRYING RACK/Title - Edit Me",
+    "text": "MOVE TO DRYING RACK",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/044 - MOVE TO DRYING RACK/Status - Edit Me",
+    "text": "All {NailTargetCount} holding Nails are secured.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/044 - MOVE TO DRYING RACK/Instruction - Edit Me",
+    "text": "Grab the lasting assembly, remove it from the stand, and release it inside the green DryingZone.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/045 - MOVE TO SHOE LAST STAND/Title - Edit Me",
+    "text": "MOVE TO SHOE LAST STAND",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/045 - MOVE TO SHOE LAST STAND/Status - Edit Me",
+    "text": "The assembly is outside the stand snap area.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/045 - MOVE TO SHOE LAST STAND/Instruction - Edit Me",
+    "text": "Move it inside the green guide and release Grip again.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/046 - MOVE TO THE OUTSOLE GLUING ZONE/Title - Edit Me",
+    "text": "MOVE TO THE OUTSOLE GLUING ZONE",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/046 - MOVE TO THE OUTSOLE GLUING ZONE/Status - Edit Me",
+    "text": "The shoe returned to its unbent form: Upper Mesh, Midsole, and finished stretch sections are visible.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/046 - MOVE TO THE OUTSOLE GLUING ZONE/Instruction - Edit Me",
+    "text": "Grab the removed shoe and release it inside OutsoleGluingZone with the sole side facing upward.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/047 - NEEDLE SAFETY STOP/Title - Edit Me",
+    "text": "NEEDLE SAFETY STOP",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/047 - NEEDLE SAFETY STOP/Status - Edit Me",
+    "text": "A guiding hand is too close to the needle.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/047 - NEEDLE SAFETY STOP/Instruction - Edit Me",
+    "text": "Move both hands away from the red needle indicator before pressing the Right Index Trigger.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/048 - OUTSOLE GLUE SETUP INCOMPLETE/Title - Edit Me",
+    "text": "OUTSOLE GLUE SETUP INCOMPLETE",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/048 - OUTSOLE GLUE SETUP INCOMPLETE/Status - Edit Me",
+    "text": "No SoleBondGlue guide could be generated.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/048 - OUTSOLE GLUE SETUP INCOMPLETE/Instruction - Edit Me",
+    "text": "Confirm that StretchPointsFinished still contains numbered StretchedPoint objects.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/049 - OUTSOLE GLUING ZONE MISSING/Title - Edit Me",
+    "text": "OUTSOLE GLUING ZONE MISSING",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/049 - OUTSOLE GLUING ZONE MISSING/Status - Edit Me",
+    "text": "No object named OutsoleGluingZone was found in the saved scene.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/049 - OUTSOLE GLUING ZONE MISSING/Instruction - Edit Me",
+    "text": "Save that zone in the Workshop Module scene, then restart Play Mode.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/050 - OUTSOLE MISSING/Title - Edit Me",
+    "text": "OUTSOLE MISSING",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/050 - OUTSOLE MISSING/Status - Edit Me",
+    "text": "No root object named Outsole was found.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/050 - OUTSOLE MISSING/Instruction - Edit Me",
+    "text": "Add the Oxford Outsole to the Lasting station and restart Play Mode.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/051 - OVERALL WORKSHOP ASSESSMENT/Title - Edit Me",
+    "text": "OVERALL WORKSHOP ASSESSMENT",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/051 - OVERALL WORKSHOP ASSESSMENT/Status - Edit Me",
+    "text": "[KEEP RUNTIME VALUE]",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/051 - OVERALL WORKSHOP ASSESSMENT/Instruction - Edit Me",
+    "text": "[KEEP RUNTIME VALUE]",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/052 - OXFORD SECURED/Title - Edit Me",
+    "text": "OXFORD SECURED",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/052 - OXFORD SECURED/Status - Edit Me",
+    "text": "The upper stays flat on the Matte while you guide it horizontally.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/052 - OXFORD SECURED/Instruction - Edit Me",
+    "text": "Slide it left/right or forward/back. When the yellow StitchPoint is beneath the highlighted NeedlePoint, press the Right Index Trigger.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/053 - OXFORD SECURED ON THE MAT/Title - Edit Me",
+    "text": "OXFORD SECURED ON THE MAT",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/053 - OXFORD SECURED ON THE MAT/Status - Edit Me",
+    "text": "The upper remains at its last valid sewing position. All completed stitches were preserved.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/053 - OXFORD SECURED ON THE MAT/Instruction - Edit Me",
+    "text": "Grip the upper, then slide it left/right or forward/back until the yellow StitchPoint is under the highlighted NeedlePoint.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/054 - PLACE NAIL/Title - Edit Me",
+    "text": "PLACE NAIL {activeNailTarget + 1}",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/054 - PLACE NAIL/Status - Edit Me",
+    "text": "The Nail was released outside the active green guide.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/054 - PLACE NAIL/Instruction - Edit Me",
+    "text": "Place it at {GetNailTargetLabel()} and release Grip.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/055 - PLACE NAIL 1/Title - Edit Me",
+    "text": "PLACE NAIL 1",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/055 - PLACE NAIL 1/Status - Edit Me",
+    "text": "The lasting assembly requires <b>{NailTargetCount}</b> holding Nails.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/055 - PLACE NAIL 1/Instruction - Edit Me",
+    "text": "Take a Nail from NailBox and release it on the green guide at {GetNailTargetLabel()}.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/056 - PLACE ON DRYING RACK/Title - Edit Me",
+    "text": "PLACE ON DRYING RACK",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/056 - PLACE ON DRYING RACK/Status - Edit Me",
+    "text": "The lasting assembly is outside the DryingZone.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/056 - PLACE ON DRYING RACK/Instruction - Edit Me",
+    "text": "Move it inside the green rack guide and release Grip again.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/057 - PLACE THE MIDSOLE/Title - Edit Me",
+    "text": "PLACE THE MIDSOLE",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/057 - PLACE THE MIDSOLE/Status - Edit Me",
+    "text": "The left lasting assembly is locked on the stand.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/057 - PLACE THE MIDSOLE/Instruction - Edit Me",
+    "text": "Pick up the Midsole from the Lasting Table and release it inside the green guide under the upper.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/058 - PLACE THE REMOVED SHOE IN THE ZONE/Title - Edit Me",
+    "text": "PLACE THE REMOVED SHOE IN THE ZONE",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/058 - PLACE THE REMOVED SHOE IN THE ZONE/Status - Edit Me",
+    "text": "The shoe is outside OutsoleGluingZone.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/058 - PLACE THE REMOVED SHOE IN THE ZONE/Instruction - Edit Me",
+    "text": "Move it into the highlighted zone and release Grip again.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/059 - PLACE UPPER ON SEWING MATTE/Title - Edit Me",
+    "text": "PLACE UPPER ON SEWING MATTE",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/059 - PLACE UPPER ON SEWING MATTE/Status - Edit Me",
+    "text": "Place the upper on the blue StitchingSnapZone attached to the Matte.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/059 - PLACE UPPER ON SEWING MATTE/Instruction - Edit Me",
+    "text": "Align it and release Grip. Walk and teleport are paused, but you may lean and look around naturally.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/060 - POINT/Title - Edit Me",
+    "text": "POINT {current.Index} HELD",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/060 - POINT/Status - Edit Me",
+    "text": "The lasting plier is gripping the leather point.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/060 - POINT/Instruction - Edit Me",
+    "text": "Keep holding the Index Trigger and pull it toward the matching position on the Midsole.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/061 - POLISH CREAM READY/Title - Edit Me",
+    "text": "POLISH CREAM READY",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/061 - POLISH CREAM READY/Status - Edit Me",
+    "text": "Cream is on your finger for <b>{sections[activeSectionIndex].Name}</b>.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/061 - POLISH CREAM READY/Instruction - Edit Me",
+    "text": "Touch the highlighted shoe section with the cream-covered fingertip.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/062 - POLISHING COMPLETE/Title - Edit Me",
+    "text": "POLISHING COMPLETE",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/062 - POLISHING COMPLETE/Status - Edit Me",
+    "text": "The shoe is clean and polished.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/062 - POLISHING COMPLETE/Instruction - Edit Me",
+    "text": "Grip/select the InsoleContainer to receive one insole automatically.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/063 - PREPARING CUT PIECES/Title - Edit Me",
+    "text": "PREPARING CUT PIECES",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/063 - PREPARING CUT PIECES/Status - Edit Me",
+    "text": "Cutting is complete.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/063 - PREPARING CUT PIECES/Instruction - Edit Me",
+    "text": "Please wait while the excess leather is removed.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/064 - PULL NAIL/Title - Edit Me",
+    "text": "PULL NAIL {activeRemovalNail + 1}",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/064 - PULL NAIL/Status - Edit Me",
+    "text": "The Hammer claw is hooked under the Nail head.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/064 - PULL NAIL/Instruction - Edit Me",
+    "text": "Keep holding the Hammer and pull the claw away from the shoe.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/065 - PULL THE SHOE FROM THE LAST/Title - Edit Me",
+    "text": "PULL THE SHOE FROM THE LAST",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/065 - PULL THE SHOE FROM THE LAST/Status - Edit Me",
+    "text": "The heel end is now loosened and locked in its pulled position.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/065 - PULL THE SHOE FROM THE LAST/Instruction - Edit Me",
+    "text": "Grip the whole shoe and pull it away from the Shoe Last, then release Grip to finish the removal.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/066 - PULLING SETUP INCOMPLETE/Title - Edit Me",
+    "text": "PULLING SETUP INCOMPLETE",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/066 - PULLING SETUP INCOMPLETE/Status - Edit Me",
+    "text": "PullFromLasting or its child PullPart could not be found.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/066 - PULLING SETUP INCOMPLETE/Instruction - Edit Me",
+    "text": "Save the new pulling asset in the scene using those exact names, then restart Play Mode.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/067 - READY TO STRETCH/Title - Edit Me",
+    "text": "READY TO STRETCH",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/067 - READY TO STRETCH/Status - Edit Me",
+    "text": "The Midsole is installed and the first rugby layer is complete.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/067 - READY TO STRETCH/Instruction - Edit Me",
+    "text": "Get the Leather Pliers. Stretch UnstretchPoint1 toward its matching Midsole target.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/068 - RECEIVE GLUED UPPER/Title - Edit Me",
+    "text": "RECEIVE GLUED UPPER",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/068 - RECEIVE GLUED UPPER/Status - Edit Me",
+    "text": "Bring the <b>Oxford Glued Upper</b> to the sewing machine.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/068 - RECEIVE GLUED UPPER/Instruction - Edit Me",
+    "text": "Stand on SewingMarkplane while holding the upper.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/069 - REMOVE THE HOLDING NAILS/Title - Edit Me",
+    "text": "REMOVE THE HOLDING NAILS",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/069 - REMOVE THE HOLDING NAILS/Status - Edit Me",
+    "text": "Assembly locked on the stand. Nails remaining: <b>{pokedNailPoses.Count}</b>",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/069 - REMOVE THE HOLDING NAILS/Instruction - Edit Me",
+    "text": "Place the Hammer claw around the first Nail, then pull the claw away from the shoe.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/070 - REMOVE THE SHOE LAST - PULL 1 OF 2/Title - Edit Me",
+    "text": "REMOVE THE SHOE LAST - PULL 1 OF 2",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/070 - REMOVE THE SHOE LAST - PULL 1 OF 2/Status - Edit Me",
+    "text": "All holding Nails have been removed.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/070 - REMOVE THE SHOE LAST - PULL 1 OF 2/Instruction - Edit Me",
+    "text": "Grip the shoe at the Pull asset, pull it away from the stand, then release Grip.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/071 - REMOVE THE SHOE LAST - PULL 2 OF 2/Title - Edit Me",
+    "text": "REMOVE THE SHOE LAST - PULL 2 OF 2",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/071 - REMOVE THE SHOE LAST - PULL 2 OF 2/Status - Edit Me",
+    "text": "The Shoe Last is partially removed.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/071 - REMOVE THE SHOE LAST - PULL 2 OF 2/Instruction - Edit Me",
+    "text": "Grip the second Pull asset, pull it away from the stand, then release Grip.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/072 - REMOVING THE SHOE LAST/Title - Edit Me",
+    "text": "REMOVING THE SHOE LAST",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/072 - REMOVING THE SHOE LAST/Status - Edit Me",
+    "text": "The heel is loosened.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/072 - REMOVING THE SHOE LAST/Instruction - Edit Me",
+    "text": "The upper is now being pulled smoothly away from the Shoe Last.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/073 - RETURN TO SHOE LAST STAND/Title - Edit Me",
+    "text": "RETURN TO SHOE LAST STAND",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/073 - RETURN TO SHOE LAST STAND/Status - Edit Me",
+    "text": "The dried assembly is outside the stand snap area.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/073 - RETURN TO SHOE LAST STAND/Instruction - Edit Me",
+    "text": "Move it inside the green stand guide and release Grip again.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/074 - RIGHT SEAM PASSED/Title - Edit Me",
+    "text": "RIGHT SEAM PASSED",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/074 - RIGHT SEAM PASSED/Status - Edit Me",
+    "text": "Coverage: {rightPath.CoveragePercent:0}% | Off-path: {seamOffPath} | Time: {elapsed:0.0}s",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/074 - RIGHT SEAM PASSED/Instruction - Edit Me",
+    "text": "The vertical seam guide is now active.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/075 - SEAM ASSESSMENT - RETRY/Title - Edit Me",
+    "text": "SEAM ASSESSMENT - RETRY",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/075 - SEAM ASSESSMENT - RETRY/Status - Edit Me",
+    "text": "Coverage: {activePath.CoveragePercent:0}% | Off-path: {seamOffPath} | Time: {elapsed:0.0}s",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/075 - SEAM ASSESSMENT - RETRY/Instruction - Edit Me",
+    "text": "Only this seam will reset.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/076 - START LASTING - LEFT SHOE/Title - Edit Me",
+    "text": "START LASTING - LEFT SHOE",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/076 - START LASTING - LEFT SHOE/Status - Edit Me",
+    "text": "The left Shoe Last is ready on the Lasting Table.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/076 - START LASTING - LEFT SHOE/Instruction - Edit Me",
+    "text": "Bring <b>Oxford_StitchUpper</b> over the Shoe Last and release Grip to fit it.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/077 - START LASTING - TEST MODE/Title - Edit Me",
+    "text": "START LASTING - TEST MODE",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/077 - START LASTING - TEST MODE/Status - Edit Me",
+    "text": "The finished stitched upper and left Shoe Last are ready.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/077 - START LASTING - TEST MODE/Instruction - Edit Me",
+    "text": "Grab FinishedStitchforTesting, place it over the Shoe Last, and release Grip to fit it.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/078 - STEP/Title - Edit Me",
+    "text": "STEP {flowStep} OF 8 - APPLY THE RUGBY",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/078 - STEP/Status - Edit Me",
+    "text": "Pattern: <b>{activeGluePieceName}</b>",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/078 - STEP/Instruction - Edit Me",
+    "text": "Dip the Glue Brush into the Rugby, then brush across every blue GluePoint.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/079 - STEP 8 OF 8 - FINAL BONDING/Title - Edit Me",
+    "text": "STEP 8 OF 8 - FINAL BONDING",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/079 - STEP 8 OF 8 - FINAL BONDING/Status - Edit Me",
+    "text": "All individual Oxford parts have been assembled.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/079 - STEP 8 OF 8 - FINAL BONDING/Instruction - Edit Me",
+    "text": "Finalizing the complete Glued Upper.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/080 - STEP 8 OF 8 - GLUED UPPER COMPLETE/Title - Edit Me",
+    "text": "STEP 8 OF 8 - GLUED UPPER COMPLETE",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/080 - STEP 8 OF 8 - GLUED UPPER COMPLETE/Status - Edit Me",
+    "text": "The Oxford Glued Upper is ready.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/080 - STEP 8 OF 8 - GLUED UPPER COMPLETE/Instruction - Edit Me",
+    "text": "Grab the Oxford Glued Upper and bring it to the sewing machine.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/081 - STITCHING ASSESSMENT PASSED/Title - Edit Me",
+    "text": "STITCHING ASSESSMENT PASSED",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/081 - STITCHING ASSESSMENT PASSED/Status - Edit Me",
+    "text": "Coverage: {(leftPath.Coverage + rightPath.Coverage + verticalPath.Coverage) / 3f * 100f:0}%\nCorrect order: Yes\nOff-path: {totalOffPath}\nTime: {firstSeamTime + secondSeamTime + verticalSeamTime:0.0}s",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/081 - STITCHING ASSESSMENT PASSED/Instruction - Edit Me",
+    "text": "[KEEP RUNTIME VALUE]",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/082 - STITCHING COMPLETE/Title - Edit Me",
+    "text": "STITCHING COMPLETE",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/082 - STITCHING COMPLETE/Status - Edit Me",
+    "text": "The <b>Oxford Stitch Upper</b> is ready.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/082 - STITCHING COMPLETE/Instruction - Edit Me",
+    "text": "Movement is unlocked. Proceed to Lasting.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/083 - STITCHING PATH ERROR/Title - Edit Me",
+    "text": "STITCHING PATH ERROR",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/083 - STITCHING PATH ERROR/Status - Edit Me",
+    "text": "The {nextStage} path has no usable StitchPoints.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/083 - STITCHING PATH ERROR/Instruction - Edit Me",
+    "text": "Confirm that Oxford(1-3)Stitch contains StitchPoint01 through StitchPoint28.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/084 - STITCHING SETUP INCOMPLETE/Title - Edit Me",
+    "text": "STITCHING SETUP INCOMPLETE",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/084 - STITCHING SETUP INCOMPLETE/Status - Edit Me",
+    "text": "Missing object: <b>{missing}</b>",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/084 - STITCHING SETUP INCOMPLETE/Instruction - Edit Me",
+    "text": "Check the sewing station hierarchy.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/085 - STRETCH POINT/Title - Edit Me",
+    "text": "STRETCH POINT {current.Index}",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/085 - STRETCH POINT/Status - Edit Me",
+    "text": "The plier closed outside the active leather point.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/085 - STRETCH POINT/Instruction - Edit Me",
+    "text": "Open the jaws, place JawPoint over the active point, then hold the Index Trigger.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/086 - STRETCH SETUP INCOMPLETE/Title - Edit Me",
+    "text": "STRETCH SETUP INCOMPLETE",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/086 - STRETCH SETUP INCOMPLETE/Status - Edit Me",
+    "text": "UnstretchPoints or StretchPointsFinished is missing.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/086 - STRETCH SETUP INCOMPLETE/Instruction - Edit Me",
+    "text": "Both containers need matching numbered point objects.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/087 - TRAY SETUP REQUIRED/Title - Edit Me",
+    "text": "TRAY SETUP REQUIRED",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/087 - TRAY SETUP REQUIRED/Status - Edit Me",
+    "text": "Missing: <b>{missing}</b>",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/087 - TRAY SETUP REQUIRED/Instruction - Edit Me",
+    "text": "Stop Play Mode and create the editable tray handoff setup from the MariSole Tools menu.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/088 - UPPER FITTED/Title - Edit Me",
+    "text": "UPPER FITTED",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/088 - UPPER FITTED/Status - Edit Me",
+    "text": "The stitched upper and left Shoe Last are now one lasting assembly.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/088 - UPPER FITTED/Instruction - Edit Me",
+    "text": "Grab the assembly, bring it to the green Shoe Last Stand guide, then release Grip.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/089 - UPPER NOT YET ON THE SEWING MAT/Title - Edit Me",
+    "text": "UPPER NOT YET ON THE SEWING MAT",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/089 - UPPER NOT YET ON THE SEWING MAT/Status - Edit Me",
+    "text": "The upper is still outside the SewingMat placement area.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/089 - UPPER NOT YET ON THE SEWING MAT/Instruction - Edit Me",
+    "text": "Move it over the red Oxford-shaped guide and release Grip again. Rotation will align automatically.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/090 - WRONG PATTERN/Title - Edit Me",
+    "text": "WRONG PATTERN",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/090 - WRONG PATTERN/Status - Edit Me",
+    "text": "Required: <b>{orderedNames[activeIndex]}</b>",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/All Guide Panels - Edit Here/090 - WRONG PATTERN/Instruction - Edit Me",
+    "text": "Return this piece to the tray and use the currently required pattern.",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/Station Checklists/Checklist - PATTERN & CUTTING/Checklist Title",
+    "text": "PATTERN & CUTTING\nCHECKLIST  0 / 8",
+    "font": "LiberationSans SDF",
+    "active": false
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/Station Checklists/Checklist - PATTERN & CUTTING/Checklist Step 1/Label",
+    "text": "[ ]  Tracing: Place the leather",
+    "font": "LiberationSans SDF",
+    "active": false
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/Station Checklists/Checklist - PATTERN & CUTTING/Checklist Step 2/Label",
+    "text": "[ ]  Tracing: Get the chalk",
+    "font": "LiberationSans SDF",
+    "active": false
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/Station Checklists/Checklist - PATTERN & CUTTING/Checklist Step 3/Label",
+    "text": "[ ]  Tracing: Trace all patterns",
+    "font": "LiberationSans SDF",
+    "active": false
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/Station Checklists/Checklist - PATTERN & CUTTING/Checklist Step 4/Label",
+    "text": "[ ]  Cutting: Get the scissors",
+    "font": "LiberationSans SDF",
+    "active": false
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/Station Checklists/Checklist - PATTERN & CUTTING/Checklist Step 5/Label",
+    "text": "[ ]  Cutting: Cut all pattern outlines",
+    "font": "LiberationSans SDF",
+    "active": false
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/Station Checklists/Checklist - PATTERN & CUTTING/Checklist Step 6/Label",
+    "text": "[ ]  Cutting: Review the cutting score",
+    "font": "LiberationSans SDF",
+    "active": false
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/Station Checklists/Checklist - PATTERN & CUTTING/Checklist Step 7/Label",
+    "text": "[ ]  Cutting: Collect all cut pieces",
+    "font": "LiberationSans SDF",
+    "active": false
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/Station Checklists/Checklist - PATTERN & CUTTING/Checklist Step 8/Label",
+    "text": "[ ]  Cutting: Deliver the tray to the gluing table",
+    "font": "LiberationSans SDF",
+    "active": false
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/Station Checklists/Checklist - PATTERN & CUTTING/Checklist Step 9/Label",
+    "text": "○  Checklist step",
+    "font": "LiberationSans SDF",
+    "active": false
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/Station Checklists/Checklist - PATTERN & CUTTING/Checklist Step 10/Label",
+    "text": "○  Checklist step",
+    "font": "LiberationSans SDF",
+    "active": false
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/Station Checklists/Checklist - BONDING & GLUING/Checklist Title",
+    "text": "BONDING & GLUING\nCHECKLIST  0 / 5",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/Station Checklists/Checklist - BONDING & GLUING/Checklist Step 1/Label",
+    "text": "[ ]  Place the first required pieces in the BondingZone",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/Station Checklists/Checklist - BONDING & GLUING/Checklist Step 2/Label",
+    "text": "[ ]  Glue and assemble the first upper",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/Station Checklists/Checklist - BONDING & GLUING/Checklist Step 3/Label",
+    "text": "[ ]  Glue and assemble the second upper",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/Station Checklists/Checklist - BONDING & GLUING/Checklist Step 4/Label",
+    "text": "[ ]  Place both glued uppers in the PatternTray",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/Station Checklists/Checklist - BONDING & GLUING/Checklist Step 5/Label",
+    "text": "[ ]  Deliver the tray to the stitching table",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/Station Checklists/Checklist - BONDING & GLUING/Checklist Step 6/Label",
+    "text": "[ ]  Deliver the tray to the stitching table",
+    "font": "LiberationSans SDF",
+    "active": false
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/Station Checklists/Checklist - BONDING & GLUING/Checklist Step 7/Label",
+    "text": "○  Checklist step",
+    "font": "LiberationSans SDF",
+    "active": false
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/Station Checklists/Checklist - BONDING & GLUING/Checklist Step 8/Label",
+    "text": "○  Checklist step",
+    "font": "LiberationSans SDF",
+    "active": false
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/Station Checklists/Checklist - BONDING & GLUING/Checklist Step 9/Label",
+    "text": "○  Checklist step",
+    "font": "LiberationSans SDF",
+    "active": false
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/Station Checklists/Checklist - BONDING & GLUING/Checklist Step 10/Label",
+    "text": "○  Checklist step",
+    "font": "LiberationSans SDF",
+    "active": false
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/Station Checklists/Checklist - STITCHING/Checklist Title",
+    "text": "STITCHING\nCHECKLIST  0 / 5",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/Station Checklists/Checklist - STITCHING/Checklist Step 1/Label",
+    "text": "[ ]  Stitch the first upper",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/Station Checklists/Checklist - STITCHING/Checklist Step 2/Label",
+    "text": "[ ]  Place the first stitched upper in the tray",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/Station Checklists/Checklist - STITCHING/Checklist Step 3/Label",
+    "text": "[ ]  Stitch the second upper",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/Station Checklists/Checklist - STITCHING/Checklist Step 4/Label",
+    "text": "[ ]  Place the second stitched upper in the tray",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/Station Checklists/Checklist - STITCHING/Checklist Step 5/Label",
+    "text": "[ ]  Deliver the tray to the lasting table",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/Station Checklists/Checklist - STITCHING/Checklist Step 6/Label",
+    "text": "[ ]  Release the completed stitched upper",
+    "font": "LiberationSans SDF",
+    "active": false
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/Station Checklists/Checklist - STITCHING/Checklist Step 7/Label",
+    "text": "○  Checklist step",
+    "font": "LiberationSans SDF",
+    "active": false
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/Station Checklists/Checklist - STITCHING/Checklist Step 8/Label",
+    "text": "○  Checklist step",
+    "font": "LiberationSans SDF",
+    "active": false
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/Station Checklists/Checklist - STITCHING/Checklist Step 9/Label",
+    "text": "○  Checklist step",
+    "font": "LiberationSans SDF",
+    "active": false
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/Station Checklists/Checklist - STITCHING/Checklist Step 10/Label",
+    "text": "○  Checklist step",
+    "font": "LiberationSans SDF",
+    "active": false
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/Station Checklists/Checklist - LASTING/Checklist Title",
+    "text": "LASTING\nCHECKLIST  0 / 10",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/Station Checklists/Checklist - LASTING/Checklist Step 1/Label",
+    "text": "[ ]  Fit the upper and place it on the stand",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/Station Checklists/Checklist - LASTING/Checklist Step 2/Label",
+    "text": "[ ]  Place the midsole",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/Station Checklists/Checklist - LASTING/Checklist Step 3/Label",
+    "text": "[ ]  Apply lasting adhesive",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/Station Checklists/Checklist - LASTING/Checklist Step 4/Label",
+    "text": "[ ]  Stretch all upper points",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/Station Checklists/Checklist - LASTING/Checklist Step 5/Label",
+    "text": "[ ]  Place and hammer all nails",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/Station Checklists/Checklist - LASTING/Checklist Step 6/Label",
+    "text": "[ ]  Dry the lasted shoe",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/Station Checklists/Checklist - LASTING/Checklist Step 7/Label",
+    "text": "[ ]  Remove all holding nails",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/Station Checklists/Checklist - LASTING/Checklist Step 8/Label",
+    "text": "[ ]  Remove the shoe from the last",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/Station Checklists/Checklist - LASTING/Checklist Step 9/Label",
+    "text": "[ ]  Apply outsole adhesive",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/Station Checklists/Checklist - LASTING/Checklist Step 10/Label",
+    "text": "[ ]  Attach the outsole",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/Station Checklists/Checklist - FINISHING & BOXING/Checklist Title",
+    "text": "FINISHING & BOXING\nCHECKLIST  0 / 10",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/Station Checklists/Checklist - FINISHING & BOXING/Checklist Step 1/Label",
+    "text": "[ ]  Place the shoe at the finishing station",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/Station Checklists/Checklist - FINISHING & BOXING/Checklist Step 2/Label",
+    "text": "[ ]  Clean every shoe section",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/Station Checklists/Checklist - FINISHING & BOXING/Checklist Step 3/Label",
+    "text": "[ ]  Open the polish container",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/Station Checklists/Checklist - FINISHING & BOXING/Checklist Step 4/Label",
+    "text": "[ ]  Apply and buff every polish section",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/Station Checklists/Checklist - FINISHING & BOXING/Checklist Step 5/Label",
+    "text": "[ ]  Attach the insole",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/Station Checklists/Checklist - FINISHING & BOXING/Checklist Step 6/Label",
+    "text": "[ ]  Park the finished shoes",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/Station Checklists/Checklist - FINISHING & BOXING/Checklist Step 7/Label",
+    "text": "[ ]  Place tissue paper in the box",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/Station Checklists/Checklist - FINISHING & BOXING/Checklist Step 8/Label",
+    "text": "[ ]  Place the required shoes in the box",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/Station Checklists/Checklist - FINISHING & BOXING/Checklist Step 9/Label",
+    "text": "[ ]  Fold the paper over the shoes",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/Station Checklists/Checklist - FINISHING & BOXING/Checklist Step 10/Label",
+    "text": "[ ]  Close the box lid",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/Station Checklists/Checklist - TRACING/Checklist Title",
+    "text": "TRACING\nCHECKLIST  0 / 3",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/Station Checklists/Checklist - TRACING/Checklist Step 1/Label",
+    "text": "[ ]  Place the leather",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/Station Checklists/Checklist - TRACING/Checklist Step 2/Label",
+    "text": "[ ]  Get the chalk",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/Station Checklists/Checklist - TRACING/Checklist Step 3/Label",
+    "text": "[ ]  Trace all patterns",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/Station Checklists/Checklist - TRACING/Checklist Step 4/Label",
+    "text": "○  Checklist step",
+    "font": "LiberationSans SDF",
+    "active": false
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/Station Checklists/Checklist - TRACING/Checklist Step 5/Label",
+    "text": "○  Checklist step",
+    "font": "LiberationSans SDF",
+    "active": false
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/Station Checklists/Checklist - TRACING/Checklist Step 6/Label",
+    "text": "○  Checklist step",
+    "font": "LiberationSans SDF",
+    "active": false
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/Station Checklists/Checklist - TRACING/Checklist Step 7/Label",
+    "text": "○  Checklist step",
+    "font": "LiberationSans SDF",
+    "active": false
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/Station Checklists/Checklist - TRACING/Checklist Step 8/Label",
+    "text": "○  Checklist step",
+    "font": "LiberationSans SDF",
+    "active": false
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/Station Checklists/Checklist - TRACING/Checklist Step 9/Label",
+    "text": "○  Checklist step",
+    "font": "LiberationSans SDF",
+    "active": false
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/Station Checklists/Checklist - TRACING/Checklist Step 10/Label",
+    "text": "○  Checklist step",
+    "font": "LiberationSans SDF",
+    "active": false
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/Station Checklists/Checklist - CUTTING/Checklist Title",
+    "text": "CUTTING\nCHECKLIST  0 / 5",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/Station Checklists/Checklist - CUTTING/Checklist Step 1/Label",
+    "text": "[ ]  Get the scissors",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/Station Checklists/Checklist - CUTTING/Checklist Step 2/Label",
+    "text": "[ ]  Cut all pattern outlines",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/Station Checklists/Checklist - CUTTING/Checklist Step 3/Label",
+    "text": "[ ]  Review the cutting score",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/Station Checklists/Checklist - CUTTING/Checklist Step 4/Label",
+    "text": "[ ]  Collect all cut pieces",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/Station Checklists/Checklist - CUTTING/Checklist Step 5/Label",
+    "text": "[ ]  Deliver the tray to the gluing table",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/Station Checklists/Checklist - CUTTING/Checklist Step 6/Label",
+    "text": "○  Checklist step",
+    "font": "LiberationSans SDF",
+    "active": false
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/Station Checklists/Checklist - CUTTING/Checklist Step 7/Label",
+    "text": "○  Checklist step",
+    "font": "LiberationSans SDF",
+    "active": false
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/Station Checklists/Checklist - CUTTING/Checklist Step 8/Label",
+    "text": "○  Checklist step",
+    "font": "LiberationSans SDF",
+    "active": false
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/Station Checklists/Checklist - CUTTING/Checklist Step 9/Label",
+    "text": "○  Checklist step",
+    "font": "LiberationSans SDF",
+    "active": false
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/Station Checklists/Checklist - CUTTING/Checklist Step 10/Label",
+    "text": "○  Checklist step",
+    "font": "LiberationSans SDF",
+    "active": false
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/Shoe Selection Canvas/Panel Background/Title",
+    "text": "SELECT YOUR SHOE",
+    "font": "Fredoka-SemiBold SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/Shoe Selection Canvas/Panel Background/Subtitle",
+    "text": "Choose a shoe style to start your shoemaking experience.",
+    "font": "Fredoka-Regular SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/Shoe Selection Canvas/Panel Background/Feedback",
+    "text": "Point at a shoe card and press the index trigger. Oxford is available for the current simulation.",
+    "font": "Fredoka-Regular SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/Shoe Selection Canvas/Panel Background/Shoe Cards - Edit Here/OXFORD Shoe Card/Shoe Name - Edit Text Here",
+    "text": "OXFORD SHOES",
+    "font": "Fredoka-SemiBold SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/Shoe Selection Canvas/Panel Background/Shoe Cards - Edit Here/OXFORD Shoe Card/Availability Label",
+    "text": "AVAILABLE",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/Shoe Selection Canvas/Panel Background/Shoe Cards - Edit Here/DERBY Shoe Card/Shoe Name - Edit Text Here",
+    "text": "DERBY SHOES",
+    "font": "Fredoka-SemiBold SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/Shoe Selection Canvas/Panel Background/Shoe Cards - Edit Here/DERBY Shoe Card/Availability Label",
+    "text": "AVAILABLE",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/Shoe Selection Canvas/Panel Background/Shoe Cards - Edit Here/PENNY LOAFER Shoe Card/Shoe Name - Edit Text Here",
+    "text": "PENNY LOAFERS",
+    "font": "Fredoka-SemiBold SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/Shoe Selection Canvas/Panel Background/Shoe Cards - Edit Here/PENNY LOAFER Shoe Card/Availability Label",
+    "text": "COMING SOON",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/Shoe Selection Canvas/Panel Background/Shoe Cards - Edit Here/COURT Shoe Card/Shoe Name - Edit Text Here",
+    "text": "COURT HEELS",
+    "font": "Fredoka-SemiBold SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/Shoe Selection Canvas/Panel Background/Shoe Cards - Edit Here/COURT Shoe Card/Availability Label",
+    "text": "COMING SOON",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Workshop UI Authoring/Shoe Selection Canvas/Panel Background/Music Credit",
+    "text": "Music: Laid Back Guitars - Kevin MacLeod (incompetech.com)\nLicensed under Creative Commons Attribution 4.0\nhttps://creativecommons.org/licenses/by/4.0/",
+    "font": "Fredoka-Regular SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Overall Assessment - Edit Here/Results Board/Header/Title",
+    "text": "OVERALL WORKSHOP ASSESSMENT",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Overall Assessment - Edit Here/Results Board/01 - Scoring Assessment/Section Title",
+    "text": "SCORING ASSESSMENT",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Overall Assessment - Edit Here/Results Board/01 - Scoring Assessment/Overall Score - Runtime Value",
+    "text": "—",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Overall Assessment - Edit Here/Results Board/01 - Scoring Assessment/Overall Label",
+    "text": "Overall score • measured stages",
+    "font": "Fredoka-Regular SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Overall Assessment - Edit Here/Results Board/01 - Scoring Assessment/Tracing/Stage Name",
+    "text": "Tracing",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Overall Assessment - Edit Here/Results Board/01 - Scoring Assessment/Tracing/Score - Runtime Value",
+    "text": "—",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Overall Assessment - Edit Here/Results Board/01 - Scoring Assessment/Cutting/Stage Name",
+    "text": "Cutting",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Overall Assessment - Edit Here/Results Board/01 - Scoring Assessment/Cutting/Score - Runtime Value",
+    "text": "—",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Overall Assessment - Edit Here/Results Board/01 - Scoring Assessment/Bonding & Gluing/Stage Name",
+    "text": "Bonding & Gluing",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Overall Assessment - Edit Here/Results Board/01 - Scoring Assessment/Bonding & Gluing/Score - Runtime Value",
+    "text": "—",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Overall Assessment - Edit Here/Results Board/01 - Scoring Assessment/Stitching/Stage Name",
+    "text": "Stitching",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Overall Assessment - Edit Here/Results Board/01 - Scoring Assessment/Stitching/Score - Runtime Value",
+    "text": "—",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Overall Assessment - Edit Here/Results Board/01 - Scoring Assessment/Lasting/Stage Name",
+    "text": "Lasting",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Overall Assessment - Edit Here/Results Board/01 - Scoring Assessment/Lasting/Score - Runtime Value",
+    "text": "—",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Overall Assessment - Edit Here/Results Board/01 - Scoring Assessment/Finishing & Boxing/Stage Name",
+    "text": "Finishing & Boxing",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Overall Assessment - Edit Here/Results Board/01 - Scoring Assessment/Finishing & Boxing/Score - Runtime Value",
+    "text": "—",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Overall Assessment - Edit Here/Results Board/01 - Scoring Assessment/Retry Label",
+    "text": "Total retries",
+    "font": "Fredoka-Regular SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Overall Assessment - Edit Here/Results Board/01 - Scoring Assessment/Retry Count - Runtime Value",
+    "text": "—",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Overall Assessment - Edit Here/Results Board/01 - Scoring Assessment/Sequential Validation",
+    "text": "Sequence",
+    "font": "Fredoka-Regular SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Overall Assessment - Edit Here/Results Board/01 - Scoring Assessment/Rules Validation",
+    "text": "Rules",
+    "font": "Fredoka-Regular SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Overall Assessment - Edit Here/Results Board/01 - Scoring Assessment/Sequence - Runtime Value",
+    "text": "—",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Overall Assessment - Edit Here/Results Board/01 - Scoring Assessment/Rules - Runtime Value",
+    "text": "—",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Overall Assessment - Edit Here/Results Board/02 - Floating Shoe Display/Section Title",
+    "text": "YOUR FINISHED SHOES",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Overall Assessment - Edit Here/Results Board/02 - Floating Shoe Display/Shoe Name - Runtime Value",
+    "text": "Finished Shoes",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Overall Assessment - Edit Here/Results Board/02 - Floating Shoe Display/Leather - Runtime Value",
+    "text": "Selected leather",
+    "font": "Fredoka-Regular SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Overall Assessment - Edit Here/Results Board/03 - Marikina Shoe Shops/Section Title",
+    "text": "MARIKINA SHOE SHOPS",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Overall Assessment - Edit Here/Results Board/03 - Marikina Shoe Shops/Suggestions Subtitle",
+    "text": "Find similar styles in Marikina",
+    "font": "Fredoka-Regular SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Overall Assessment - Edit Here/Results Board/03 - Marikina Shoe Shops/Shops Scroll View/Masked Viewport/Shop Cards - Add or Edit Here/Bristol Shoes/Shop Photo - Assign Sprite/Photo Placeholder - Hide when assigned",
+    "text": "PHOTO",
+    "font": "Fredoka-Regular SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Overall Assessment - Edit Here/Results Board/03 - Marikina Shoe Shops/Shops Scroll View/Masked Viewport/Shop Cards - Add or Edit Here/Bristol Shoes/Shop Name",
+    "text": "Bristol Shoes",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Overall Assessment - Edit Here/Results Board/03 - Marikina Shoe Shops/Shops Scroll View/Masked Viewport/Shop Cards - Add or Edit Here/Bristol Shoes/Location",
+    "text": "Marikina Flagship Store",
+    "font": "Fredoka-Regular SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Overall Assessment - Edit Here/Results Board/03 - Marikina Shoe Shops/Shops Scroll View/Masked Viewport/Shop Cards - Add or Edit Here/Bristol Shoes/Style",
+    "text": "Derby shoes",
+    "font": "Fredoka-Regular SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Overall Assessment - Edit Here/Results Board/03 - Marikina Shoe Shops/Shops Scroll View/Masked Viewport/Shop Cards - Add or Edit Here/Bristol Shoes/Website",
+    "text": "bristolshoes.ph",
+    "font": "Fredoka-Regular SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Overall Assessment - Edit Here/Results Board/03 - Marikina Shoe Shops/Shops Scroll View/Masked Viewport/Shop Cards - Add or Edit Here/Mariqueño PH/Shop Photo - Assign Sprite/Photo Placeholder - Hide when assigned",
+    "text": "PHOTO",
+    "font": "Fredoka-Regular SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Overall Assessment - Edit Here/Results Board/03 - Marikina Shoe Shops/Shops Scroll View/Masked Viewport/Shop Cards - Add or Edit Here/Mariqueño PH/Shop Name",
+    "text": "Mariqueño PH",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Overall Assessment - Edit Here/Results Board/03 - Marikina Shoe Shops/Shops Scroll View/Masked Viewport/Shop Cards - Add or Edit Here/Mariqueño PH/Location",
+    "text": "Concepcion Uno",
+    "font": "Fredoka-Regular SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Overall Assessment - Edit Here/Results Board/03 - Marikina Shoe Shops/Shops Scroll View/Masked Viewport/Shop Cards - Add or Edit Here/Mariqueño PH/Style",
+    "text": "Oxford shoes",
+    "font": "Fredoka-Regular SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Overall Assessment - Edit Here/Results Board/03 - Marikina Shoe Shops/Shops Scroll View/Masked Viewport/Shop Cards - Add or Edit Here/Mariqueño PH/Website",
+    "text": "mariquenoph.com",
+    "font": "Fredoka-Regular SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Overall Assessment - Edit Here/Results Board/03 - Marikina Shoe Shops/Shops Scroll View/Masked Viewport/Shop Cards - Add or Edit Here/Godfather Shoes/Shop Photo - Assign Sprite/Photo Placeholder - Hide when assigned",
+    "text": "PHOTO",
+    "font": "Fredoka-Regular SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Overall Assessment - Edit Here/Results Board/03 - Marikina Shoe Shops/Shops Scroll View/Masked Viewport/Shop Cards - Add or Edit Here/Godfather Shoes/Shop Name",
+    "text": "Godfather Shoes",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Overall Assessment - Edit Here/Results Board/03 - Marikina Shoe Shops/Shops Scroll View/Masked Viewport/Shop Cards - Add or Edit Here/Godfather Shoes/Location",
+    "text": "Marikina • Contact first",
+    "font": "Fredoka-Regular SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Overall Assessment - Edit Here/Results Board/03 - Marikina Shoe Shops/Shops Scroll View/Masked Viewport/Shop Cards - Add or Edit Here/Godfather Shoes/Style",
+    "text": "Oxford shoes",
+    "font": "Fredoka-Regular SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Overall Assessment - Edit Here/Results Board/03 - Marikina Shoe Shops/Shops Scroll View/Masked Viewport/Shop Cards - Add or Edit Here/Godfather Shoes/Website",
+    "text": "godfathershoes.ph",
+    "font": "Fredoka-Regular SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Overall Assessment - Edit Here/Results Board/03 - Marikina Shoe Shops/Scroll Up - Unused/Label",
+    "text": "Up",
+    "font": "LiberationSans SDF",
+    "active": false
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Overall Assessment - Edit Here/Results Board/03 - Marikina Shoe Shops/Play Again/Label",
+    "text": "Play Again",
+    "font": "LiberationSans SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "Overall Assessment - Edit Here/Results Board/03 - Marikina Shoe Shops/Availability Note",
+    "text": "Ask the shop about availability.",
+    "font": "Fredoka-Regular SDF",
+    "active": true
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "MariSole Settings Canvas/Settings Surface/Brand",
+    "text": "MARISOLE  /  VR",
+    "font": "Fredoka-Regular SDF",
+    "active": false
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "MariSole Settings Canvas/Settings Surface/Title",
+    "text": "Settings",
+    "font": "Fredoka-Regular SDF",
+    "active": false
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "MariSole Settings Canvas/Settings Surface/Status",
+    "text": "WORKSHOP  /  PAUSED",
+    "font": "Fredoka-Regular SDF",
+    "active": false
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "MariSole Settings Canvas/Settings Surface/Audio/Label",
+    "text": "Audio",
+    "font": "Fredoka-Regular SDF",
+    "active": false
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "MariSole Settings Canvas/Settings Surface/Control Guide/Label",
+    "text": "Control Guide",
+    "font": "Fredoka-Regular SDF",
+    "active": false
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "MariSole Settings Canvas/Settings Surface/Credits/Label",
+    "text": "Credits",
+    "font": "Fredoka-Regular SDF",
+    "active": false
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "MariSole Settings Canvas/Settings Surface/Help/Label",
+    "text": "Help",
+    "font": "Fredoka-Regular SDF",
+    "active": false
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "MariSole Settings Canvas/Settings Surface/Sidebar hint",
+    "text": "YOUR PREFERENCES\nSaved automatically",
+    "font": "Fredoka-Regular SDF",
+    "active": false
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "MariSole Settings Canvas/Settings Surface/Category content/Audio Page/Page title",
+    "text": "Audio",
+    "font": "Fredoka-Regular SDF",
+    "active": false
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "MariSole Settings Canvas/Settings Surface/Category content/Audio Page/Page subtitle",
+    "text": "Changes apply to Tutorial and Workshop.",
+    "font": "Fredoka-Regular SDF",
+    "active": false
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "MariSole Settings Canvas/Settings Surface/Category content/Audio Page/Master Volume label",
+    "text": "Master Volume  100%",
+    "font": "Fredoka-Regular SDF",
+    "active": false
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "MariSole Settings Canvas/Settings Surface/Category content/Audio Page/Background Music label",
+    "text": "Background Music  100%",
+    "font": "Fredoka-Regular SDF",
+    "active": false
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "MariSole Settings Canvas/Settings Surface/Category content/Audio Page/Sound Effects label",
+    "text": "Sound Effects  100%",
+    "font": "Fredoka-Regular SDF",
+    "active": false
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "MariSole Settings Canvas/Settings Surface/Category content/Audio Page/Instruction Voice label",
+    "text": "Instruction Voice  100%",
+    "font": "Fredoka-Regular SDF",
+    "active": false
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "MariSole Settings Canvas/Settings Surface/Category content/Control Guide Page/Guide title",
+    "text": "Move",
+    "font": "Fredoka-Regular SDF",
+    "active": false
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "MariSole Settings Canvas/Settings Surface/Category content/Control Guide Page/Guide instructions",
+    "text": "<b>LEFT THUMBSTICK</b>\n\nPush the left thumbstick to move around. In the Tutorial, walk toward the highlighted markers.",
+    "font": "Fredoka-Regular SDF",
+    "active": false
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "MariSole Settings Canvas/Settings Surface/Category content/Control Guide Page/Previous/Label",
+    "text": "Previous",
+    "font": "Fredoka-Regular SDF",
+    "active": false
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "MariSole Settings Canvas/Settings Surface/Category content/Control Guide Page/Next/Label",
+    "text": "Next",
+    "font": "Fredoka-Regular SDF",
+    "active": false
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "MariSole Settings Canvas/Settings Surface/Category content/Control Guide Page/Guide counter",
+    "text": "1 / 4",
+    "font": "Fredoka-Regular SDF",
+    "active": false
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "MariSole Settings Canvas/Settings Surface/Category content/Credits Page/Page title",
+    "text": "Credits",
+    "font": "Fredoka-Regular SDF",
+    "active": false
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "MariSole Settings Canvas/Settings Surface/Category content/Credits Page/Page subtitle",
+    "text": "The people and resources behind MariSole.",
+    "font": "Fredoka-Regular SDF",
+    "active": false
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "MariSole Settings Canvas/Settings Surface/Category content/Credits Page/Credits body",
+    "text": "<b>MARISOLE VR</b>\nCreated by the MariSole Development Team.\n\n<b>MUSIC</b>\nWorkshop: Laid Back Guitars\nTutorial: Happy Alley\nKevin MacLeod (incompetech.com)\nCC BY 4.0\ncreativecommons.org/licenses/by/4.0\n\n<b>BUILT WITH</b>\nUnity and XR Interaction Toolkit",
+    "font": "Fredoka-Regular SDF",
+    "active": false
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "MariSole Settings Canvas/Settings Surface/Category content/Help Page/Page title",
+    "text": "Help",
+    "font": "Fredoka-Regular SDF",
+    "active": false
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "MariSole Settings Canvas/Settings Surface/Category content/Help Page/Page subtitle",
+    "text": "A little guidance, whenever you need it.",
+    "font": "Fredoka-Regular SDF",
+    "active": false
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "MariSole Settings Canvas/Settings Surface/Category content/Help Page/Help body",
+    "text": "Follow the station and wrist instructions.\n\nYour timer pauses here. Put down held tools before opening Settings. Review scoring or return to your station below.",
+    "font": "Fredoka-Regular SDF",
+    "active": false
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "MariSole Settings Canvas/Settings Surface/Category content/Help Page/Reset View/Label",
+    "text": "Reset View",
+    "font": "Fredoka-Regular SDF",
+    "active": false
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "MariSole Settings Canvas/Settings Surface/Category content/Help Page/Return to Station/Label",
+    "text": "Return to Station",
+    "font": "Fredoka-Regular SDF",
+    "active": false
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "MariSole Settings Canvas/Settings Surface/Category content/Help Page/Scoring Mechanics/Label",
+    "text": "Scoring Mechanics",
+    "font": "Fredoka-Regular SDF",
+    "active": false
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "MariSole Settings Canvas/Settings Surface/Category content/Help Page/Restart Workshop/Label",
+    "text": "Restart Workshop",
+    "font": "Fredoka-Regular SDF",
+    "active": false
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "MariSole Settings Canvas/Settings Surface/Confirmation and information/Detail title",
+    "text": "Exit to Main Menu?",
+    "font": "Fredoka-Regular SDF",
+    "active": false
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "MariSole Settings Canvas/Settings Surface/Confirmation and information/Detail body",
+    "text": "This ends the current run. Unfinished progress and scores will not be kept.",
+    "font": "Fredoka-Regular SDF",
+    "active": false
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "MariSole Settings Canvas/Settings Surface/Confirmation and information/Cancel/Label",
+    "text": "Cancel",
+    "font": "Fredoka-Regular SDF",
+    "active": false
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "MariSole Settings Canvas/Settings Surface/Confirmation and information/Confirm/Label",
+    "text": "Confirm",
+    "font": "Fredoka-Regular SDF",
+    "active": false
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "MariSole Settings Canvas/Settings Surface/Resume/Label",
+    "text": "Resume",
+    "font": "Fredoka-Regular SDF",
+    "active": false
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "MariSole Settings Canvas/Settings Surface/Exit to Main Menu/Label",
+    "text": "Exit to Main Menu",
+    "font": "Fredoka-Regular SDF",
+    "active": false
+  },
+  {
+    "scene": "Workshop Module",
+    "path": "MariSole Settings Canvas/Settings Surface/Close shortcut",
+    "text": "Y / Esc to resume    •    Point and press Trigger to select",
+    "font": "Fredoka-Regular SDF",
+    "active": false
+  },
+  {
+    "scene": "MariSole Intro",
+    "path": "Introduction Typography/MariSole Title Reveal/TRADISYON · LIKHA · KARANASAN",
+    "text": "TRADISYON · LIKHA · KARANASAN",
+    "font": "Intro Typography",
+    "active": true
+  },
+  {
+    "scene": "MariSole Intro",
+    "path": "Introduction Typography/MariSole Title Reveal/SHOE MAKING SIMULATION",
+    "text": "SHOE MAKING SIMULATION",
+    "font": "Intro Typography",
+    "active": true
+  },
+  {
+    "scene": "MariSole Intro",
+    "path": "Introduction Typography/Nagsisimula sa isang pundasyon.",
+    "text": "Nagsisimula sa isang pundasyon.",
+    "font": "Intro Typography",
+    "active": true
+  },
+  {
+    "scene": "MariSole Intro",
+    "path": "Introduction Typography/Continue — Existing Start Scene/Pumasok sa Menu/PUMASOK SA MENU  →",
+    "text": "PUMASOK SA MENU  →",
+    "font": "Intro Typography",
+    "active": true
+  },
+  {
+    "scene": "MariSole Intro",
+    "path": "Introduction Typography/Continue — Existing Start Scene/Continue Hint",
+    "text": "I-click para magpatuloy",
+    "font": "Intro Typography",
+    "active": true
+  }
+]

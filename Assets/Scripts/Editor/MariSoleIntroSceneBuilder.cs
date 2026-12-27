@@ -130,7 +130,7 @@ public static class MariSoleIntroSceneBuilder
             colors.highlightedColor = new Color(1.1f, 1.1f, 1.1f);
             colors.pressedColor = new Color(.8f, .8f, .8f);
             button.colors = colors;
-            TMP_Text continueLabel = Label(buttonRect, "PUMASOK SA MENU  →", 17, Vector2.zero, new Vector2(350, 60), new Color32(61, 41, 17, 255));
+            TMP_Text continueLabel = Label(buttonRect, "PUMASOK SA MENU", 17, Vector2.zero, new Vector2(350, 60), new Color32(61, 41, 17, 255));
             TMP_Text continueHint = Label(entryRoot, "I-click para magpatuloy", 14, new Vector2(0, -305), new Vector2(800, 30), new Color32(212, 189, 150, 255));
 
             GameObject controllerObject = Child(null, "MariSole Intro Controller");
@@ -394,23 +394,10 @@ public static class MariSoleIntroSceneBuilder
     private static void Assign(SerializedObject o,string name,Object value)=>o.FindProperty(name).objectReferenceValue=value;
     private static TMP_FontAsset IntroFont()
     {
-        string path = Folder + "/Intro Typography.asset";
-        TMP_FontAsset asset = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(path);
-        if (asset != null) return asset;
-        Font source = AssetDatabase.LoadAssetAtPath<Font>("Assets/TextMesh Pro/Fonts/LiberationSans.ttf");
-        asset = TMP_FontAsset.CreateFontAsset(source, 64, 7, UnityEngine.TextCore.LowLevel.GlyphRenderMode.SDFAA,
-            1024, 1024, AtlasPopulationMode.Dynamic, false);
-        asset.name = "MariSole Intro Typography";
-        string characters = new string(Enumerable.Range(32, 95).Select(i => (char)i).ToArray()) + "·→";
-        asset.TryAddCharacters(characters, out string missing);
-        if (!string.IsNullOrEmpty(missing)) throw new InvalidOperationException("Intro font is missing: " + missing);
-        asset.atlasPopulationMode = AtlasPopulationMode.Static;
-        asset.fallbackFontAssetTable = new List<TMP_FontAsset>();
-        AssetDatabase.CreateAsset(asset, path);
-        AssetDatabase.AddObjectToAsset(asset.material, asset);
-        foreach (Texture2D atlas in asset.atlasTextures) AssetDatabase.AddObjectToAsset(atlas, asset);
-        EditorUtility.SetDirty(asset);
-        return asset;
+        var font = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(
+            "Assets/UI/MariSole/Fonts/Fredoka/Fredoka-Regular SDF.asset");
+        if (font == null) throw new InvalidOperationException("The existing Fredoka font is missing.");
+        return font;
     }
     private static void EnsureFolder(string path){if(AssetDatabase.IsValidFolder(path))return;int slash=path.LastIndexOf('/');EnsureFolder(path.Substring(0,slash));AssetDatabase.CreateFolder(path.Substring(0,slash),path.Substring(slash+1));}
 }

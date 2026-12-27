@@ -162,13 +162,14 @@ public sealed class HistoryModuleMenu : MonoBehaviour
 
     public void ConfirmExit()
     {
+        if (MariSoleSceneLoader.IsLoading) return;
         if (!Application.CanStreamedLevelBeLoaded(exitSceneName))
         {
             Debug.LogError($"History Module exit scene '{exitSceneName}' is not enabled in Build Settings.", this);
             return;
         }
 
-        SceneManager.LoadScene(exitSceneName);
+        MariSoleSceneLoader.Load(exitSceneName);
     }
 
     private void SetMenuVisible(bool visible)

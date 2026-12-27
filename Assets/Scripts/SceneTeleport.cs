@@ -436,7 +436,7 @@ public class SceneTeleport : MonoBehaviour
 
     public void ConfirmTeleport()
     {
-        if (loadingScene)
+        if (loadingScene || MariSoleSceneLoader.IsLoading)
         {
             return;
         }
@@ -453,7 +453,7 @@ public class SceneTeleport : MonoBehaviour
         loadingScene = true;
         yesButton.interactable = false;
         noButton.interactable = false;
-        SceneManager.LoadSceneAsync(sceneName, LoadSceneMode.Single);
+        MariSoleSceneLoader.Load(sceneName);
     }
 
     public void CancelTeleport()

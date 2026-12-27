@@ -89,7 +89,7 @@ public sealed class MariSoleIntroController : MonoBehaviour
         ConfigureInput(vr);
         foreach (Canvas canvas in FindObjectsByType<Canvas>(FindObjectsInactive.Include, FindObjectsSortMode.None))
             if (canvas.gameObject.scene == gameObject.scene) canvas.worldCamera = viewCamera;
-        continueLabel.text = vr ? "PRESS A TO CONTINUE" : "PUMASOK SA MENU  →";
+        continueLabel.text = vr ? "PRESS A TO CONTINUE" : "PUMASOK SA MENU";
         continueHint.text = vr ? "Right controller" : "I-click para magpatuloy";
         elapsed = 0f;
         fade.alpha = 1f;
@@ -161,7 +161,7 @@ public sealed class MariSoleIntroController : MonoBehaviour
 
     public void ContinueToMenu()
     {
-        if (!ready || loading) return;
+        if (!ready || loading || MariSoleSceneLoader.IsLoading) return;
         if (!Application.CanStreamedLevelBeLoaded(MenuScene))
         {
             Debug.LogError("MariSole Intro: existing Start Scene is not enabled in Build Settings.", this);
@@ -170,40 +170,7 @@ public sealed class MariSoleIntroController : MonoBehaviour
         loading = true;
         entry.interactable = false;
         continueButton.interactable = false;
-        StartCoroutine(EnterExistingMenu());
-    }
-
-    private IEnumerator EnterExistingMenu()
-    {
-        // Only the fade and its controller survive; the workbench/XR player/UI unload normally.
-        fade.transform.SetParent(transform, true);
-        DontDestroyOnLoad(gameObject);
-        SceneManager.sceneLoaded += AttachToMenuCamera;
-        yield return FadeTo(1f, .65f);
-        yield return SceneManager.LoadSceneAsync(MenuScene, LoadSceneMode.Single);
-        yield return null;
-        yield return FadeTo(0f, .65f);
-        SceneManager.sceneLoaded -= AttachToMenuCamera;
-        Destroy(gameObject);
-    }
-
-    private void AttachToMenuCamera(Scene scene, LoadSceneMode mode)
-    {
-        if (scene.name != MenuScene) return;
-        viewCamera = Camera.main;
-        fade.GetComponent<Canvas>().worldCamera = viewCamera;
-        PlaceFade();
-    }
-
-    private IEnumerator FadeTo(float target, float duration)
-    {
-        float start = fade.alpha;
-        for (float t = 0f; t < duration; t += Time.unscaledDeltaTime)
-        {
-            fade.alpha = Mathf.Lerp(start, target, Ease(t / duration));
-            yield return null;
-        }
-        fade.alpha = target;
+        MariSoleSceneLoader.Load(MenuScene, viewCamera);
     }
 
     private void PlaceFade()
@@ -215,7 +182,6 @@ public sealed class MariSoleIntroController : MonoBehaviour
 
     private void OnDestroy()
     {
-        SceneManager.sceneLoaded -= AttachToMenuCamera;
         continueWithA?.Dispose();
     }
     private static float Ease(float value) => Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(value));

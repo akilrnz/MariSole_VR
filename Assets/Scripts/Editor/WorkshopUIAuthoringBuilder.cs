@@ -84,7 +84,7 @@ public static class WorkshopUIAuthoringBuilder
         GameObject checklist = CreateCanvasPanel(
             root.transform, "Module Checklist Panel", galleryOrigin, new Vector2(650f, 820f));
         TMP_Text checklistTitle = CreateText(
-            checklist.transform, "Checklist Title", "MODULE CHECKLIST", 42f,
+            checklist.transform, "Checklist Title", "MODULE CHECKLIST", 40f,
             new Vector2(0f, 340f), new Vector2(570f, 80f), TextAlignmentOptions.Center,
             new Color(0.96f, 0.81f, 0.34f));
         WorkshopEditablePanels.ChecklistRow[] rows = new WorkshopEditablePanels.ChecklistRow[10];
@@ -291,10 +291,10 @@ public static class WorkshopUIAuthoringBuilder
                     if (string.IsNullOrWhiteSpace(match) || !seen.Add(match))
                         continue;
 
-                    string status = TryPreviewString(args[1], out string statusText)
+                    string status = TryPreviewString(args[1], out string statusText) && !MariSolePanelCopy.IsTemplate(statusText)
                         ? statusText
                         : WorkshopPanelContentEntry.RuntimeValueMarker;
-                    string instruction = TryPreviewString(args[2], out string instructionText)
+                    string instruction = TryPreviewString(args[2], out string instructionText) && !MariSolePanelCopy.IsTemplate(instructionText)
                         ? instructionText
                         : WorkshopPanelContentEntry.RuntimeValueMarker;
                     result.Add(new GuideCopy(match, prefix, title, status, instruction));
@@ -459,7 +459,8 @@ public static class WorkshopUIAuthoringBuilder
     {
         GameObject result = CreateRect(parent, name, position, size);
         TextMeshProUGUI text = result.AddComponent<TextMeshProUGUI>();
-        text.text = value;
+        text.text = MariSolePanelCopy.IsTemplate(value) ? value : MariSolePanelCopy.Clean(value);
+        MariSoleTypography.Apply(text);
         text.fontSize = fontSize;
         text.alignment = alignment;
         text.color = color;

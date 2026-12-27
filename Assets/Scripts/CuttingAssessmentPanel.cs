@@ -157,6 +157,7 @@ public sealed class CuttingAssessmentPanel : MonoBehaviour
             return;
         }
 
+        MariSolePanelCopy.CleanGuide(title, ref title, ref status, ref instruction);
         ShowFinalSummary(title, status, instruction);
     }
 

@@ -60,7 +60,7 @@ public static class MariSoleTutorialPanelDesign
             Label(root, "Step Label", steps[i], new Vector2(0f, 211f), new Vector2(768f, 34f), 23f, Gold);
             var title = root.Find("Title").GetComponent<TMP_Text>();
             StyleText(title, 46f, Gold, TextAlignmentOptions.MidlineLeft);
-            title.text = titles[i];
+            title.text = MariSolePanelCopy.Clean(titles[i]);
             Rect(title.rectTransform, new Vector2(0f, 150f), new Vector2(768f, 80f));
             Bar(root, "Title Divider", new Vector2(0f, 96f), new Vector2(768f, 1.5f), new Color(Gold.r, Gold.g, Gold.b, 0.3f));
             var body = root.Find("Instructions").GetComponent<TMP_Text>();
@@ -68,7 +68,7 @@ public static class MariSoleTutorialPanelDesign
             body.lineSpacing = 6f;
             body.paragraphSpacing = 4f;
             Rect(body.rectTransform, new Vector2(0f, -32f), new Vector2(768f, 220f));
-            if (i == 0) body.text = "Before exploring the virtual workshop, let's learn how to move and use your VR controllers.";
+            if (i == 0) body.text = "Learn to move, turn, select buttons, and grab tools.";
             if (i == 5)
             {
                 body.text = "<b>Great job, shoemaker!</b>\nYou're ready for the History and Workshop Modules.\n\nPoint at <b>EXIT TUTORIAL</b>, then press the <b>TRIGGER</b>.";
@@ -157,7 +157,7 @@ public static class MariSoleTutorialPanelDesign
         graphic.raycastTarget = false;
         Rect(graphic.rectTransform, new Vector2(193f, -91f), new Vector2(382f, 354f));
 
-        body.text = instructions;
+        body.text = MariSolePanelCopy.Clean(instructions);
         Rect(body.rectTransform, new Vector2(-204f, -11f), new Vector2(360f, 185f));
         var exitHint = root.Find("Exit Hint");
         if (exitHint != null)
@@ -175,7 +175,7 @@ public static class MariSoleTutorialPanelDesign
 
     private static void StyleText(TMP_Text text, float size, Color color, TextAlignmentOptions alignment)
     {
-        text.font = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>("Assets/Fonts/roboto/Roboto-Regular SDF.asset") ?? text.font;
+        text.font = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>("Assets/UI/MariSole/Fonts/Fredoka/Fredoka-Regular SDF.asset") ?? text.font;
         text.fontSize = size;
         text.fontStyle = text.name == "Title" ? FontStyles.Bold : FontStyles.Normal;
         text.color = color;
@@ -218,7 +218,7 @@ public static class MariSoleTutorialPanelDesign
     {
         var go = Child(parent, name, typeof(TextMeshProUGUI));
         var text = go.GetComponent<TMP_Text>();
-        text.text = value;
+        text.text = MariSolePanelCopy.Clean(value);
         StyleText(text, fontSize, color, TextAlignmentOptions.MidlineLeft);
         Rect(text.rectTransform, position, size);
     }

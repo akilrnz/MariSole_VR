@@ -85,6 +85,9 @@ public sealed class MariSoleTutorialManager : MonoBehaviour
     private TMP_Text feedbackBody;
     private Coroutine feedbackRoutine;
     private bool feedbackActive;
+    private float narrationBaseVolume = 1f;
+    private TMP_Text settingsHint;
+    private float settingsHintUntil;
     private readonly HashSet<int> grabbedObjectIds = new();
     private readonly List<Behaviour> welcomeDisabledMoveProviders = new();
 
@@ -102,9 +105,13 @@ public sealed class MariSoleTutorialManager : MonoBehaviour
 
     private void Awake()
     {
+        if (GetComponent<WorkshopSettingsMenu>() == null)
+            gameObject.AddComponent<WorkshopSettingsMenu>();
         playerCamera ??= Camera.main;
         EnsureInteractionManagerIsActive();
         EnsureNarrationSource();
+        narrationBaseVolume = narrationSource.volume;
+        ApplySettingsAudio();
         CreateFeedbackPanel();
         BindEvents();
         SetState(MariSoleTutorialState.Welcome);
@@ -126,6 +133,9 @@ public sealed class MariSoleTutorialManager : MonoBehaviour
 
     private void Update()
     {
+        if (settingsHint != null && settingsHint.gameObject.activeSelf && Time.unscaledTime >= settingsHintUntil)
+            settingsHint.gameObject.SetActive(false);
+        if (WorkshopSettingsMenu.IsOpen || MariSoleSceneLoader.IsLoading) return;
         if (!feedbackActive && state == MariSoleTutorialState.Look)
             UpdateRightStickLookObjective();
 
@@ -134,6 +144,8 @@ public sealed class MariSoleTutorialManager : MonoBehaviour
 
     private void LateUpdate()
     {
+        if (WorkshopSettingsMenu.IsOpen || MariSoleSceneLoader.IsLoading) return;
+        if (narrationSource != null) narrationSource.volume = narrationBaseVolume * WorkshopSettingsMenu.VoiceGain;
         FollowPlayer();
         if (backgroundMusic != null)
             backgroundMusic.volume = Mathf.MoveTowards(
@@ -141,11 +153,37 @@ public sealed class MariSoleTutorialManager : MonoBehaviour
     }
 
     private float TutorialMusicVolume() =>
-        narrationSource != null && narrationSource.isPlaying ? 0.025f : 0.06f;
+        (narrationSource != null && narrationSource.isPlaying ? 0.025f : 0.06f) * WorkshopSettingsMenu.MusicGain;
+
+    internal void ApplySettingsAudio()
+    {
+        if (narrationSource != null) narrationSource.volume = narrationBaseVolume * WorkshopSettingsMenu.VoiceGain;
+        if (backgroundMusic != null) backgroundMusic.volume = TutorialMusicVolume();
+    }
+
+    internal void ShowSettingsHint()
+    {
+        if (mainPanelAnchor == null) return;
+        if (settingsHint == null)
+        {
+            var go = new GameObject("Settings Hint", typeof(RectTransform), typeof(TextMeshProUGUI));
+            go.transform.SetParent(mainPanelAnchor, false);
+            settingsHint = go.GetComponent<TMP_Text>();
+            settingsHint.rectTransform.anchoredPosition = new Vector2(0f, -350f);
+            settingsHint.rectTransform.sizeDelta = new Vector2(840f, 65f);
+            settingsHint.fontSize = 27f;
+            settingsHint.color = new Color(1f, 0.86f, 0.64f);
+            settingsHint.alignment = TextAlignmentOptions.Center;
+            settingsHint.raycastTarget = false;
+        }
+        settingsHint.text = "Put down the held tool, then press Y again.";
+        settingsHint.gameObject.SetActive(true);
+        settingsHintUntil = Time.unscaledTime + 4f;
+    }
 
     public void ReachMarker(int markerIndex)
     {
-        if (feedbackActive)
+        if (feedbackActive || WorkshopSettingsMenu.IsOpen || MariSoleSceneLoader.IsLoading)
             return;
 
         int expected = state switch
@@ -183,7 +221,7 @@ public sealed class MariSoleTutorialManager : MonoBehaviour
 
     public void EnterWorkshop()
     {
-        if (state != MariSoleTutorialState.Complete)
+        if (state != MariSoleTutorialState.Complete || WorkshopSettingsMenu.IsOpen || MariSoleSceneLoader.IsLoading)
             return;
 
         if (!Application.CanStreamedLevelBeLoaded(nextSceneName))
@@ -193,7 +231,7 @@ public sealed class MariSoleTutorialManager : MonoBehaviour
             return;
         }
 
-        SceneManager.LoadScene(nextSceneName);
+        MariSoleSceneLoader.Load(nextSceneName);
     }
 
     private void BindEvents()
@@ -282,7 +320,7 @@ public sealed class MariSoleTutorialManager : MonoBehaviour
 
     private void OnGrabbed(SelectEnterEventArgs args)
     {
-        if (state != MariSoleTutorialState.Grab || feedbackActive || args?.interactableObject == null)
+        if (WorkshopSettingsMenu.IsOpen || MariSoleSceneLoader.IsLoading || state != MariSoleTutorialState.Grab || feedbackActive || args?.interactableObject == null)
             return;
 
         int grabbedId = args.interactableObject.transform.GetInstanceID();
@@ -486,9 +524,9 @@ public sealed class MariSoleTutorialManager : MonoBehaviour
         if (countdownText != null)
             countdownText.gameObject.SetActive(false);
         if (feedbackTitle != null)
-            feedbackTitle.text = title;
+            feedbackTitle.text = MariSolePanelCopy.Clean(title);
         if (feedbackBody != null)
-            feedbackBody.text = body;
+            feedbackBody.text = MariSolePanelCopy.Clean(body);
         if (feedbackPanel != null)
             feedbackPanel.SetActive(true);
 
@@ -504,7 +542,12 @@ public sealed class MariSoleTutorialManager : MonoBehaviour
         float duration,
         MariSoleTutorialState? nextState)
     {
-        yield return new WaitForSecondsRealtime(duration);
+        float remaining = duration;
+        while (remaining > 0f)
+        {
+            yield return null;
+            if (!WorkshopSettingsMenu.IsOpen && !MariSoleSceneLoader.IsLoading) remaining -= Time.unscaledDeltaTime;
+        }
 
         feedbackRoutine = null;
         feedbackActive = false;
@@ -592,10 +635,10 @@ public sealed class MariSoleTutorialManager : MonoBehaviour
     private string Line(int index, string label, bool current)
     {
         if (completed[index])
-            return $"<color=#2F7D32>✓ {label}</color>";
+            return $"<color=#2F7D32>[x] {label}</color>";
         if (current)
-            return $"<b><color=#C47A2C>● {label}</color></b>";
-        return $"<color=#6D6259>○ {label}</color>";
+            return $"<b><color=#C47A2C>> {label}</color></b>";
+        return $"<color=#6D6259>[ ] {label}</color>";
     }
 
     private static void EnsureInteractionManagerIsActive()

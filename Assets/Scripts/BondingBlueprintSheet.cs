@@ -130,7 +130,7 @@ public sealed class BondingBlueprintSheet : MonoBehaviour
                 Label(page, "+", 340f, top + 4f, 44f, rowHeight - 8f, 36f, Ink);
                 DrawCell(page, secondary, 389f, top, rowHeight);
             }
-            Label(page, "→", 610f, top + 4f, 55f, rowHeight - 8f, 36f, Ink);
+            Label(page, ">", 610f, top + 4f, 55f, rowHeight - 8f, 36f, Ink);
             DrawCell(page, output, 671f, top, rowHeight);
             previous = output;
             row++;

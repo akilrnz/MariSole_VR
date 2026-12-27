@@ -36,6 +36,8 @@ public sealed class MariSoleUITheme : MonoBehaviour
     {
         if (Time.unscaledTime < nextScanTime) return;
         nextScanTime = Time.unscaledTime + RescanInterval;
+        foreach (TMP_Text label in FindObjectsByType<TMP_Text>(FindObjectsSortMode.None))
+            MariSoleTypography.Apply(label);
         foreach (Canvas canvas in FindObjectsByType<Canvas>(FindObjectsInactive.Include, FindObjectsSortMode.None))
         {
             if (canvas != null && IsMariSoleCanvas(canvas)) Apply(canvas);
@@ -45,9 +47,10 @@ public sealed class MariSoleUITheme : MonoBehaviour
     public static void Apply(Canvas canvas)
     {
         if (canvas == null) return;
+        MariSoleTypography.Apply(canvas);
         // This board is curated directly in the scene. Do not replace its
         // colors, card surfaces, or text styling at runtime.
-        if (canvas.GetComponent<ShoeSelectionPanel>() != null) return;
+        if (canvas.GetComponent<ShoeSelectionPanel>() != null || canvas.GetComponent<WorkshopSettingsCanvas>() != null) return;
         // Flexible workshop cards own their surface and readable text colors.
         if (canvas.GetComponent<WorkshopFlexiblePanel>() != null) return;
         bool isStartMenu = IsStartMenuCanvas(canvas);

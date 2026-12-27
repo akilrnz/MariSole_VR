@@ -294,6 +294,7 @@ public sealed class HistoryTourSystem : MonoBehaviour
 
     public void ProceedToWorkshop()
     {
+        if (MariSoleSceneLoader.IsLoading) return;
         if (CurrentState != HistoryTourState.Complete)
             return;
 
@@ -305,7 +306,7 @@ public sealed class HistoryTourSystem : MonoBehaviour
             return;
         }
 
-        SceneManager.LoadScene(workshopSceneName);
+        MariSoleSceneLoader.Load(workshopSceneName);
     }
 
     public void ExploreMuseum()

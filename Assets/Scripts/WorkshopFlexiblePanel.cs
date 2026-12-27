@@ -213,6 +213,7 @@ public sealed class WorkshopFlexiblePanel : MonoBehaviour
 
     private static void PrepareText(TMP_Text text)
     {
+        MariSoleTypography.Apply(text);
         text.enableAutoSizing = false;
         text.textWrappingMode = TextWrappingModes.Normal;
         text.overflowMode = TextOverflowModes.Overflow;

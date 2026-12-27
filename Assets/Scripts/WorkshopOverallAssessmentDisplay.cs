@@ -176,7 +176,7 @@ public sealed class WorkshopOverallAssessmentDisplay : MonoBehaviour
 
     public void PlayAgain()
     {
-        if (!shown || restarting) return;
+        if (!shown || restarting || MariSoleSceneLoader.IsLoading) return;
         Scene scene = gameObject.scene;
         if (scene.buildIndex < 0)
         {
@@ -187,7 +187,7 @@ public sealed class WorkshopOverallAssessmentDisplay : MonoBehaviour
         if (playAgain != null) playAgain.interactable = false;
         WorkshopSessionManager.Instance?.RecordEvent("WorkshopReplayRequested", "Starting a new Workshop run.");
         WorkshopSessionManager.BeginReplay();
-        SceneManager.LoadSceneAsync(scene.buildIndex, LoadSceneMode.Single);
+        MariSoleSceneLoader.Load(scene.buildIndex);
     }
 
     private void LateUpdate()

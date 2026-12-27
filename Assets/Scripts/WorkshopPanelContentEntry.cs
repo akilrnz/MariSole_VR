@@ -41,7 +41,7 @@ public sealed class WorkshopPanelContentEntry : MonoBehaviour
     {
         return value != null &&
                !string.IsNullOrWhiteSpace(value.text) &&
-               !value.text.StartsWith(RuntimeValueMarker, System.StringComparison.OrdinalIgnoreCase);
+               !MariSolePanelCopy.IsTemplate(value.text);
     }
 
 #if UNITY_EDITOR

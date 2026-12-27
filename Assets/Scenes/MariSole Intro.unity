@@ -1558,14 +1558,14 @@ MonoBehaviour:
       m_Calls: []
   m_text: SHOE MAKING SIMULATION
   m_isRightToLeft: 0
-  m_fontAsset: {fileID: 11400000, guid: 7fdc3b370bbd55b47b62d904f08a55e7, type: 2}
-  m_sharedMaterial: {fileID: 8197715375753241519, guid: 7fdc3b370bbd55b47b62d904f08a55e7, type: 2}
+  m_fontAsset: {fileID: 11400000, guid: 212a71f38fa8f374cb73ccb44ccf7c39, type: 2}
+  m_sharedMaterial: {fileID: -5254983972033369637, guid: 212a71f38fa8f374cb73ccb44ccf7c39, type: 2}
   m_fontSharedMaterials: []
   m_fontMaterial: {fileID: 0}
   m_fontMaterials: []
   m_fontColor32:
     serializedVersion: 2
-    rgba: 4294967295
+    rgba: 4290240497
   m_fontColor: {r: 0.94509804, g: 0.8745098, b: 0.7176471, a: 1}
   m_enableVertexGradient: 0
   m_colorMode: 3
@@ -1578,7 +1578,7 @@ MonoBehaviour:
   m_spriteAsset: {fileID: 0}
   m_tintAllSprites: 0
   m_StyleSheet: {fileID: 0}
-  m_TextStyleHashCode: 0
+  m_TextStyleHashCode: -1183493901
   m_overrideHtmlColors: 0
   m_faceColor:
     serializedVersion: 2
@@ -6565,16 +6565,16 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: "PUMASOK SA MENU  \u2192"
+  m_text: PUMASOK SA MENU
   m_isRightToLeft: 0
-  m_fontAsset: {fileID: 11400000, guid: 7fdc3b370bbd55b47b62d904f08a55e7, type: 2}
-  m_sharedMaterial: {fileID: 8197715375753241519, guid: 7fdc3b370bbd55b47b62d904f08a55e7, type: 2}
+  m_fontAsset: {fileID: 11400000, guid: 1d14463e5114c7a4d88ff0a4579945b8, type: 2}
+  m_sharedMaterial: {fileID: -446835451789309916, guid: 1d14463e5114c7a4d88ff0a4579945b8, type: 2}
   m_fontSharedMaterials: []
   m_fontMaterial: {fileID: 0}
   m_fontMaterials: []
   m_fontColor32:
     serializedVersion: 2
-    rgba: 4294967295
+    rgba: 4279314749
   m_fontColor: {r: 0.23921569, g: 0.16078432, b: 0.06666667, a: 1}
   m_enableVertexGradient: 0
   m_colorMode: 3
@@ -6587,7 +6587,7 @@ MonoBehaviour:
   m_spriteAsset: {fileID: 0}
   m_tintAllSprites: 0
   m_StyleSheet: {fileID: 0}
-  m_TextStyleHashCode: 0
+  m_TextStyleHashCode: -1183493901
   m_overrideHtmlColors: 0
   m_faceColor:
     serializedVersion: 2
@@ -8733,7 +8733,7 @@ Canvas:
   m_OverridePixelPerfect: 0
   m_SortingBucketNormalizedSize: 0
   m_VertexColorAlwaysGammaSpace: 0
-  m_AdditionalShaderChannelsFlag: 0
+  m_AdditionalShaderChannelsFlag: 25
   m_UpdateRectTransformForStandalone: 0
   m_SortingLayerID: 0
   m_SortingOrder: 0
@@ -10824,14 +10824,14 @@ MonoBehaviour:
       m_Calls: []
   m_text: Nagsisimula sa isang pundasyon.
   m_isRightToLeft: 0
-  m_fontAsset: {fileID: 11400000, guid: 7fdc3b370bbd55b47b62d904f08a55e7, type: 2}
-  m_sharedMaterial: {fileID: 8197715375753241519, guid: 7fdc3b370bbd55b47b62d904f08a55e7, type: 2}
+  m_fontAsset: {fileID: 11400000, guid: 212a71f38fa8f374cb73ccb44ccf7c39, type: 2}
+  m_sharedMaterial: {fileID: -5254983972033369637, guid: 212a71f38fa8f374cb73ccb44ccf7c39, type: 2}
   m_fontSharedMaterials: []
   m_fontMaterial: {fileID: 0}
   m_fontMaterials: []
   m_fontColor32:
     serializedVersion: 2
-    rgba: 4294967295
+    rgba: 4290240497
   m_fontColor: {r: 0.94509804, g: 0.8745098, b: 0.7176471, a: 1}
   m_enableVertexGradient: 0
   m_colorMode: 3
@@ -10844,7 +10844,7 @@ MonoBehaviour:
   m_spriteAsset: {fileID: 0}
   m_tintAllSprites: 0
   m_StyleSheet: {fileID: 0}
-  m_TextStyleHashCode: 0
+  m_TextStyleHashCode: -1183493901
   m_overrideHtmlColors: 0
   m_faceColor:
     serializedVersion: 2
@@ -18351,14 +18351,14 @@ MonoBehaviour:
       m_Calls: []
   m_text: I-click para magpatuloy
   m_isRightToLeft: 0
-  m_fontAsset: {fileID: 11400000, guid: 7fdc3b370bbd55b47b62d904f08a55e7, type: 2}
-  m_sharedMaterial: {fileID: 8197715375753241519, guid: 7fdc3b370bbd55b47b62d904f08a55e7, type: 2}
+  m_fontAsset: {fileID: 11400000, guid: 212a71f38fa8f374cb73ccb44ccf7c39, type: 2}
+  m_sharedMaterial: {fileID: -5254983972033369637, guid: 212a71f38fa8f374cb73ccb44ccf7c39, type: 2}
   m_fontSharedMaterials: []
   m_fontMaterial: {fileID: 0}
   m_fontMaterials: []
   m_fontColor32:
     serializedVersion: 2
-    rgba: 4294967295
+    rgba: 4288069076
   m_fontColor: {r: 0.83137256, g: 0.7411765, b: 0.5882353, a: 1}
   m_enableVertexGradient: 0
   m_colorMode: 3
@@ -18371,7 +18371,7 @@ MonoBehaviour:
   m_spriteAsset: {fileID: 0}
   m_tintAllSprites: 0
   m_StyleSheet: {fileID: 0}
-  m_TextStyleHashCode: 0
+  m_TextStyleHashCode: -1183493901
   m_overrideHtmlColors: 0
   m_faceColor:
     serializedVersion: 2
@@ -18920,14 +18920,14 @@ MonoBehaviour:
       m_Calls: []
   m_text: "TRADISYON \xB7 LIKHA \xB7 KARANASAN"
   m_isRightToLeft: 0
-  m_fontAsset: {fileID: 11400000, guid: 7fdc3b370bbd55b47b62d904f08a55e7, type: 2}
-  m_sharedMaterial: {fileID: 8197715375753241519, guid: 7fdc3b370bbd55b47b62d904f08a55e7, type: 2}
+  m_fontAsset: {fileID: 11400000, guid: 212a71f38fa8f374cb73ccb44ccf7c39, type: 2}
+  m_sharedMaterial: {fileID: -5254983972033369637, guid: 212a71f38fa8f374cb73ccb44ccf7c39, type: 2}
   m_fontSharedMaterials: []
   m_fontMaterial: {fileID: 0}
   m_fontMaterials: []
   m_fontColor32:
     serializedVersion: 2
-    rgba: 4294967295
+    rgba: 4287479769
   m_fontColor: {r: 0.8509804, g: 0.7490196, b: 0.5529412, a: 1}
   m_enableVertexGradient: 0
   m_colorMode: 3
@@ -18940,7 +18940,7 @@ MonoBehaviour:
   m_spriteAsset: {fileID: 0}
   m_tintAllSprites: 0
   m_StyleSheet: {fileID: 0}
-  m_TextStyleHashCode: 0
+  m_TextStyleHashCode: -1183493901
   m_overrideHtmlColors: 0
   m_faceColor:
     serializedVersion: 2

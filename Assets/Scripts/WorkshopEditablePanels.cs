@@ -89,6 +89,7 @@ public sealed class WorkshopEditablePanels : MonoBehaviour
     private Vector3 toastHomePosition;
     private Quaternion toastHomeRotation;
     private WorkshopPanelContentEntry[] authoredGuideEntries;
+    private string lastGuideError;
 
     private static readonly Color PendingColor = new(0.35f, 0.40f, 0.42f, 1f);
     private static readonly Color CurrentColor = new(1f, 0.76f, 0.16f, 1f);
@@ -318,7 +319,7 @@ public sealed class WorkshopEditablePanels : MonoBehaviour
         hintButton.interactable = assist.CanAsk;
         string caption = assist.HintSideLabel == null ? "Get Hint" : $"Get Hint · {assist.HintSideLabel}";
         if (hintButtonLabel.text != caption) hintButtonLabel.text = caption;
-        string message = assist.HintText ?? string.Empty;
+        string message = MariSolePanelCopy.Clean(assist.HintText ?? string.Empty);
         if (hintText.text != message) hintText.text = message;
         hintText.transform.parent.gameObject.SetActive(message.Length > 0);
         Vector3 center = leftWrist.position + Vector3.up * (wristWorldOffset.y + 0.035f) +
@@ -427,9 +428,17 @@ public sealed class WorkshopEditablePanels : MonoBehaviour
 
     private void ShowGuide(string title, string status, string instruction)
     {
+        string sourceTitle = title;
+        if (MariSolePanelCopy.IsSetupIssue(title))
+        {
+            string diagnostic = title + ": " + status + "\n" + instruction;
+            if (lastGuideError != diagnostic) Debug.LogWarning(diagnostic, this);
+            lastGuideError = diagnostic;
+        }
         WorkshopPanelContentEntry authored = FindAuthoredGuide(title);
         if (authored != null)
             authored.Resolve(ref title, ref status, ref instruction);
+        MariSolePanelCopy.CleanGuide(sourceTitle, ref title, ref status, ref instruction);
 
         if (wristGuideTitle != null) wristGuideTitle.text = title;
         if (wristGuideStatus != null) wristGuideStatus.text = status;
@@ -483,7 +492,7 @@ public sealed class WorkshopEditablePanels : MonoBehaviour
 
     private void ShowToastContent(string message)
     {
-        if (feedbackToastText != null) feedbackToastText.text = message;
+        if (feedbackToastText != null) feedbackToastText.text = MariSolePanelCopy.Clean(message);
         if (feedbackToastPanel != null) feedbackToastPanel.SetActive(true);
         toastHideAt = Time.time + toastDuration;
     }
@@ -509,7 +518,7 @@ public sealed class WorkshopEditablePanels : MonoBehaviour
 
     internal void ClearToastIfCurrent(string message)
     {
-        if (feedbackToastText != null && feedbackToastText.text == message)
+        if (feedbackToastText != null && feedbackToastText.text == MariSolePanelCopy.Clean(message))
         {
             feedbackToastPanel?.SetActive(false);
             RestoreToastPosition();
@@ -589,9 +598,9 @@ public sealed class WorkshopEditablePanels : MonoBehaviour
         if (onSkip != null)
             SetAssessmentButtonLabel(timedTracingSkipButton, skipLabel);
 
-        if (stageAssessmentTitle != null) stageAssessmentTitle.text = title;
-        if (stageAssessmentResult != null) stageAssessmentResult.text = body;
-        if (stageAssessmentFeedback != null) stageAssessmentFeedback.text = footer;
+        if (stageAssessmentTitle != null) stageAssessmentTitle.text = MariSolePanelCopy.Clean(title);
+        if (stageAssessmentResult != null) stageAssessmentResult.text = MariSolePanelCopy.Clean(body);
+        if (stageAssessmentFeedback != null) stageAssessmentFeedback.text = MariSolePanelCopy.Clean(footer);
         ConfigureButton(stageContinueButton, BindAssessmentChoice(onContinue), true);
         ConfigureButton(stageRetryButton, BindAssessmentChoice(onRetry), onRetry != null);
         ConfigureButton(timedTracingSkipButton, BindAssessmentChoice(onSkip), onSkip != null);
@@ -615,9 +624,9 @@ public sealed class WorkshopEditablePanels : MonoBehaviour
     {
         if (wristGuidePanel != null) wristGuidePanel.SetActive(false);
         if (stageAssessmentPanel != null) stageAssessmentPanel.SetActive(false);
-        if (overallAssessmentTitle != null) overallAssessmentTitle.text = title;
-        if (overallAssessmentBody != null) overallAssessmentBody.text = body;
-        if (overallAssessmentFooter != null) overallAssessmentFooter.text = footer;
+        if (overallAssessmentTitle != null) overallAssessmentTitle.text = MariSolePanelCopy.Clean(title);
+        if (overallAssessmentBody != null) overallAssessmentBody.text = MariSolePanelCopy.Clean(body);
+        if (overallAssessmentFooter != null) overallAssessmentFooter.text = MariSolePanelCopy.Clean(footer);
         RefreshChecklistRows();
         PositionPanelInFront(overallAssessmentPanel, assessmentDistance + 0.15f);
         if (overallAssessmentPanel != null) overallAssessmentPanel.SetActive(true);
@@ -646,7 +655,7 @@ public sealed class WorkshopEditablePanels : MonoBehaviour
                 $"Raw Score: {result.rawScore:0.0}%\nRetries: {result.retryCount}\n" +
                 $"Rule Violations: {result.ruleViolationCount}\n\n{result.details}";
         if (stageAssessmentFeedback != null)
-            stageAssessmentFeedback.text = "Stage complete. Continue when you are ready to proceed to the next station.";
+            stageAssessmentFeedback.text = "Stage complete. Select Continue.";
         // Completed production stages have no rollback path. Cutting keeps
         // its detailed Retry/Continue assessment before tray handoff.
         ConfigureButton(stageRetryButton, null, false);
@@ -773,7 +782,7 @@ public sealed class WorkshopEditablePanels : MonoBehaviour
                 : i < currentChecklistStep;
             bool current = !summary && !completed && i == currentChecklistStep;
             if (row.label != null)
-                row.label.text = (completed ? "[x]" : current ? ">" : "[ ]") + "  " + activeStepLabels[i];
+                row.label.text = (completed ? "[x]" : current ? ">" : "[ ]") + "  " + MariSolePanelCopy.Clean(activeStepLabels[i]);
             if (row.checkbox != null)
                 row.checkbox.color = completed ? CompletedColor : current ? CurrentColor : PendingColor;
         }
