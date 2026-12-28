@@ -38,6 +38,7 @@ public sealed class ToolSortingActivity : MonoBehaviour
     private readonly List<ToolEntry> entries = new();
     private int currentIndex;
     private bool configured;
+    private Material nameplateMaterial;
 
     private void Start()
     {
@@ -117,6 +118,8 @@ public sealed class ToolSortingActivity : MonoBehaviour
                 continue;
             }
 
+            ConfigureNameplate(categoryVisual, placement.CategoryLabel);
+
             entries.Add(new ToolEntry
             {
                 identity = identity,
@@ -130,6 +133,66 @@ public sealed class ToolSortingActivity : MonoBehaviour
         }
 
         configured = entries.Count == ToolOrder.Length;
+    }
+
+    private void OnDestroy()
+    {
+        if (nameplateMaterial != null)
+            Destroy(nameplateMaterial);
+    }
+
+    private void ConfigureNameplate(GameObject categoryVisual, string label)
+    {
+        if (categoryVisual == null)
+            return;
+
+        Transform plaque = categoryVisual.transform.Find("Cube");
+        Transform bakedText = categoryVisual.transform.Find("Text.001");
+        if (plaque == null || bakedText == null ||
+            !plaque.TryGetComponent(out MeshRenderer plate) ||
+            !bakedText.TryGetComponent(out MeshRenderer lettering))
+            return;
+
+        if (nameplateMaterial == null)
+        {
+            nameplateMaterial = new Material(plate.sharedMaterial) { name = "Sorting Nameplate Matte" };
+            nameplateMaterial.SetTexture("_BaseMap", Texture2D.whiteTexture);
+            nameplateMaterial.SetColor("_BaseColor", new Color32(46, 39, 34, 255));
+            nameplateMaterial.SetFloat("_Metallic", 0f);
+            nameplateMaterial.SetFloat("_Smoothness", 0f);
+            nameplateMaterial.SetFloat("_SpecularHighlights", 0f);
+            nameplateMaterial.SetFloat("_EnvironmentReflections", 0f);
+            nameplateMaterial.EnableKeyword("_SPECULARHIGHLIGHTS_OFF");
+            nameplateMaterial.EnableKeyword("_ENVIRONMENTREFLECTIONS_OFF");
+        }
+
+        plate.sharedMaterial = nameplateMaterial;
+        lettering.enabled = false;
+
+        const float canvasScale = 0.001f;
+        Bounds bounds = plate.localBounds;
+        Vector3 scale = plaque.lossyScale;
+        Vector2 size = new(bounds.size.x * Mathf.Abs(scale.x) * 0.92f / canvasScale,
+            bounds.size.z * Mathf.Abs(scale.z) * 0.90f / canvasScale);
+        Vector3 faceCenter = plaque.TransformPoint(bounds.center - Vector3.up * bounds.extents.y);
+
+        var canvasObject = new GameObject("Category Name", typeof(RectTransform), typeof(Canvas));
+        var rect = (RectTransform)canvasObject.transform;
+        rect.SetParent(categoryVisual.transform, false);
+        rect.localScale = Vector3.one * (canvasScale / Mathf.Abs(categoryVisual.transform.lossyScale.x));
+        rect.sizeDelta = size;
+        rect.SetPositionAndRotation(faceCenter - plaque.up * 0.001f,
+            Quaternion.LookRotation(plaque.up, plaque.forward));
+        canvasObject.GetComponent<Canvas>().renderMode = RenderMode.WorldSpace;
+
+        var text = HistoryVrUiFactory.CreateText(rect, "Category Text", label, 28f, Vector2.zero, size);
+        text.color = new Color32(222, 227, 231, 255);
+        text.textWrappingMode = TMPro.TextWrappingModes.NoWrap;
+        text.margin = new Vector4(4f, 1f, 4f, 1f);
+        text.enableAutoSizing = true;
+        text.fontSizeMin = 14f;
+        text.fontSizeMax = 28f;
+        text.fontStyle = TMPro.FontStyles.Bold;
     }
 
     private static ToolSortingIdentity FindIdentity(ToolSortingIdentity[] identities, string id)
